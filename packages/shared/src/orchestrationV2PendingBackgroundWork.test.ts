@@ -4,6 +4,7 @@ import {
   backgroundWorkHoldsCompletion,
   derivePendingBackgroundWork,
   monitorHoldsWakeCompletion,
+  rosterCommandsDuringRun,
 } from "./orchestrationV2PendingBackgroundWork.ts";
 
 describe("backgroundWorkHoldsCompletion", () => {
@@ -309,6 +310,30 @@ describe("derivePendingBackgroundWork", () => {
         kind: "command",
       },
     ]);
+  });
+});
+
+describe("rosterCommandsDuringRun", () => {
+  it("lists the active provider thread's commands and nothing else on the roster", () => {
+    expect(
+      rosterCommandsDuringRun({
+        activeProviderThreadId: "pt-active",
+        providerThreads: [
+          {
+            id: "pt-active" as never,
+            pendingBackgroundTasks: [
+              { taskId: "call_fetch", kind: "command", description: " node fetch.mjs " },
+              { taskId: "review", kind: "subagent" },
+              { taskId: "watch", kind: "monitor" },
+            ],
+          },
+          {
+            id: "pt-replaced" as never,
+            pendingBackgroundTasks: [{ taskId: "old", kind: "command" }],
+          },
+        ],
+      }),
+    ).toEqual([{ taskId: "call_fetch", kind: "command", description: "node fetch.mjs" }]);
   });
 });
 
