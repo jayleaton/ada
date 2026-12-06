@@ -25,17 +25,19 @@ See [Install Ada](./install.md#command-line) for installation (`curl -fsSL https
 
 ## Threads, projects, and workflows
 
-| Command        | Description                                                                                                                                                                                                    |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ada thread`   | Script threads on the host (`start`, `send`, `show`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-ada-thread). |
-| `ada project`  | Manage projects on the host (e.g. `ada project add <path> --track <folder>`).                                                                                                                                  |
-| `ada workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                         |
+| Command        | Description                                                                                                                                                                                                                                                                              |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ada thread`   | Script threads on the host (`start`, `send`, `show`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`; `show` and `list` take `--environment <id>` to read a linked environment). See [Host scripts](./outside-agents.md#host-scripts-ada-thread). |
+| `ada task`     | Read agent tasks for scripts and watchers (`list`, `show <task-or-thread-id>`: status, summary, what it waits on, last update; `--environment <id>`, `--json`).                                                                                                                          |
+| `ada project`  | Manage projects on the host (e.g. `ada project add <path> --track <folder>`).                                                                                                                                                                                                            |
+| `ada workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                                                                                                   |
 
 ## Environments, auth, themes, and policy
 
 | Command           | Description                                                                                                                               |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `ada environment` | Link or manage peer environments (`ada environment link <addr> --pairing-code <code> --access <mode>`, `--from <file>`).                  |
+| `ada network`     | Device network from a terminal, for headless machines (`status`, `pause`, `resume`, `access <environment-id> <level>`).                   |
 | `ada auth`        | Manage pairing codes, and sessions (`pairing create`, `session list/revoke/issue`).                                                       |
 | `ada theme`       | Manage server-published themes (`set <id>`, `clear`, `show`). See [Appearance](./appearance.md#environment-themes).                       |
 | `ada policy`      | Validate, inspect, and generate MDM/GPO templates for [managed policies](./managed-policy.md) (`check`, `show`, `settings`, `templates`). |

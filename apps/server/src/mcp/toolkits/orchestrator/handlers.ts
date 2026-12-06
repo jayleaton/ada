@@ -27,6 +27,10 @@ import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
  * Revoking cuts a machine off everywhere, so it comes from the user or a chat on this machine:
  * never through a link or an outside client, which may be acting from the machine it would cut.
  */
+/** This machine's own CLI, which acts as its user rather than as an agent. */
+const isOwnerCli = (scope: McpInvocationContext.McpInvocationScope) =>
+  scope.thread === undefined && scope.client?.owner === true && scope.client.linked !== true;
+
 const assertMayRevoke = Effect.fn("mcp.assertMayRevoke")(function* (environmentId: EnvironmentId) {
   const caller = yield* readCaller();
   if (environmentId === caller.scope.environmentId) {
@@ -35,7 +39,10 @@ const assertMayRevoke = Effect.fn("mcp.assertMayRevoke")(function* (environmentI
       message: "This machine cannot revoke itself.",
     });
   }
-  if (caller.scope.client !== undefined || callerLinkOrigin(caller) !== undefined) {
+  if (
+    (caller.scope.client !== undefined && !isOwnerCli(caller.scope)) ||
+    callerLinkOrigin(caller) !== undefined
+  ) {
     return yield* new OrchestratorMcpFailure({
       code: "capability_denied",
       message:
@@ -375,8 +382,9 @@ export const layer = McpToolAccess.toLayer(
           if (access === "revoked") yield* assertMayRevoke(environmentId);
           const caller = yield* McpInvocationContext.McpInvocationContext;
           const devices = yield* TailnetDevices.TailnetDevices;
+          const actor = isOwnerCli(caller) ? "user" : "agent";
           const entry = yield* devices
-            .setAccess(environmentId, access, "agent", caller.client?.peerEnvironmentId)
+            .setAccess(environmentId, access, actor, caller.client?.peerEnvironmentId)
             .pipe(
               Effect.mapError(
                 (error) =>

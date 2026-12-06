@@ -20,6 +20,8 @@ import { pairCommand } from "./cli/pair.ts";
 import { extendConnectionAttemptTimeout, keepOutboundFetchOnHttp1 } from "./outboundHttp.ts";
 import { sharedServerCommandFlags } from "./cli/config.ts";
 import { projectCommand } from "./cli/project.ts";
+import { networkCommand } from "./cli/network.ts";
+import { taskCommand } from "./cli/task.ts";
 import { threadCommand } from "./cli/thread.ts";
 import { workflowCommand } from "./cli/workflow.ts";
 import { runDefaultServerCommand, serveCommand, startCommand } from "./cli/server.ts";
@@ -65,9 +67,11 @@ export const cli = Command.make(CLI_COMMAND, { ...sharedServerCommandFlags }).pi
     pairCommand,
     authCommand,
     environmentCommand,
+    networkCommand,
     browserCommand,
     projectCommand,
     threadCommand,
+    taskCommand,
     workflowCommand,
     upCommand,
     statusCommand,

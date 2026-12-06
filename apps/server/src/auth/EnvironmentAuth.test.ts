@@ -481,6 +481,29 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
       }).pipe(Effect.provide(layerEnvironmentAuth({ mode: "web", host: "192.168.1.50" }))),
     );
 
+    it.effect("marks only the CLI's own non-link MCP sessions as the owner", () =>
+      Effect.gen(function* () {
+        const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
+        const ownerOf = (input: { readonly owner?: boolean; readonly peerLink: boolean }) =>
+          serverAuth
+            .issueMcpClientSession({
+              label: "t3 network cli",
+              access: "full-access",
+              client: requestMetadata,
+              ...input,
+            })
+            .pipe(
+              Effect.flatMap((session) =>
+                serverAuth.authenticateMcpClient(makeBearerRequest(session.token)),
+              ),
+              Effect.map((client) => client.owner),
+            );
+        expect(yield* ownerOf({ owner: true, peerLink: false })).toBe(true);
+        expect(yield* ownerOf({ peerLink: false })).toBe(false);
+        expect(yield* ownerOf({ owner: true, peerLink: true })).toBe(false);
+      }).pipe(Effect.provide(layerEnvironmentAuth())),
+    );
+
     it.effect("renews a peer link's session while it is used, and no other MCP client's", () =>
       Effect.gen(function* () {
         const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;

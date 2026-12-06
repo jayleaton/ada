@@ -943,3 +943,150 @@ it("start lets a /compact launch be retitled unless --title chose it", () => {
     generateTitle: false,
   });
 });
+
+const linkedEnvironment = "env-linked";
+
+const runtimeStateLayer = Layer.mergeAll(
+  NodeServices.layer,
+  NodeCrypto.layer,
+  NetService.layer,
+  ConfigProvider.layer(ConfigProvider.fromEnv({ env: { T3CODE_PORT: "3773" } })),
+);
+
+const withRunningServer = Effect.fn(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-thread-env-" });
+  yield* persistServerRuntimeState({
+    path: path.join(baseDir, "userdata", "server-runtime.json"),
+    state: yield* makePersistedServerRuntimeState({
+      config: { host: "127.0.0.1", devUrl: undefined },
+      port: 3_773,
+    }),
+  });
+  return baseDir;
+});
+
+it.effect("show --environment reads every page of the thread on that linked environment", () =>
+  Effect.gen(function* () {
+    const baseDir = yield* withRunningServer();
+    const environments: Array<unknown> = [];
+    const thread = {
+      threadId,
+      projectId: "remote-project",
+      title: "Remote work",
+      createdBy: "user",
+      creationSource: "web",
+      status: "completed",
+      latestRunId: runId,
+      activeRunId: null,
+      providerInstanceId: "antigravity",
+      model: "gemini",
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      linkedPullRequest: null,
+      titleRegeneration: null,
+      branch: null,
+      worktreePath: null,
+      parentThreadId: null,
+      relationshipToParent: null,
+      runCount: 1,
+      itemCount: 1,
+      pendingRequestCount: 0,
+      archived: false,
+      settled: false,
+      settledAt: null,
+      snoozed: false,
+      snoozedUntil: null,
+      pendingBackgroundTasks: [{ taskId: "cmd-1", kind: "command", description: "npm run e2e" }],
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    using _session = vi.spyOn(McpBridge, "mcpToolSession").mockReturnValue(
+      Effect.succeed({
+        call: (tool, args) => {
+          environments.push(args.environmentId);
+          if (tool !== "t3_thread_read") return Effect.die(`unexpected ${tool} call`);
+          return Effect.succeed({
+            structuredContent: {
+              environmentId: linkedEnvironment,
+              thread,
+              recentRuns: [],
+              items:
+                args.view === "messages"
+                  ? [
+                      {
+                        position: 0,
+                        visibility: "local",
+                        sourceThreadId: threadId,
+                        itemId: "item-1",
+                        runId,
+                        messageId: "message-1",
+                        createdBy: "agent",
+                        creationSource: null,
+                        type: "assistant_message",
+                        status: "completed",
+                        title: null,
+                        text: "Done remotely.",
+                        textTruncated: false,
+                        updatedAt: "2026-01-01T00:00:00.000Z",
+                      },
+                    ]
+                  : [],
+              nextPosition: null,
+              hasMore: false,
+            },
+          });
+        },
+      }),
+    );
+    yield* Command.runWith(threadCommand, { version: "0.0.0" })([
+      "show",
+      threadId,
+      "--environment",
+      linkedEnvironment,
+      "--base-dir",
+      baseDir,
+    ]);
+    const lines = yield* TestConsole.logLines;
+    assert.include(lines, "Background command: npm run e2e");
+    assert.include(lines, "\n[assistant]\nDone remotely.");
+    assert.isAbove(environments.length, 1);
+    assert.isTrue(environments.every((environment) => environment === linkedEnvironment));
+  }).pipe(Effect.scoped, Effect.provide(runtimeStateLayer)),
+);
+
+it.effect("list --environment lists every project there without resolving local paths", () =>
+  Effect.gen(function* () {
+    const baseDir = yield* withRunningServer();
+    const calls: Array<{ tool: string; args: Record<string, unknown> }> = [];
+    using _session = vi.spyOn(McpBridge, "mcpToolSession").mockReturnValue(
+      Effect.succeed({
+        call: (tool, args) => {
+          calls.push({ tool, args });
+          return Effect.succeed({
+            structuredContent: {
+              projectId: null,
+              currentThreadId: null,
+              threads: [],
+              nextCursor: null,
+              total: 0,
+            },
+          });
+        },
+      }),
+    );
+    yield* Command.runWith(threadCommand, { version: "0.0.0" })([
+      "list",
+      "--environment",
+      linkedEnvironment,
+      "--json",
+      "--base-dir",
+      baseDir,
+    ]);
+    assert.deepStrictEqual(
+      calls.map(({ tool, args }) => [tool, args.environmentId, args.allProjects]),
+      [["t3_thread_list", linkedEnvironment, true]],
+    );
+  }).pipe(Effect.scoped, Effect.provide(runtimeStateLayer)),
+);
