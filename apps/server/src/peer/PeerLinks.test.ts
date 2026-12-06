@@ -786,6 +786,18 @@ it.effect(
           })
           .pipe(Effect.flip);
         expect(lanAlternate.message).toContain("plain http");
+        // A bare tailnet IPv4 is fine once Tailscale routes it, and says why when it does not.
+        const tailnet = "http://100.101.102.103:3773/";
+        expect(
+          yield* PeerLinks.peerOrigin(tailnet).pipe(
+            Effect.provideService(PeerLinks.TailnetRouted, () => true),
+          ),
+        ).toBe("http://100.101.102.103:3773");
+        const offTailnet = yield* PeerLinks.peerOrigin(tailnet).pipe(
+          Effect.provideService(PeerLinks.TailnetRouted, () => false),
+          Effect.flip,
+        );
+        expect(offTailnet.message).toContain("Tailscale is not running on this machine");
 
         yield* Ref.set(b.descriptor, laptop);
         const self = yield* a.links

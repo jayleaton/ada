@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as Queue from "effect/Queue";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import {
   DESKTOP_BOOTSTRAP_TOKEN_WINDOW_MS,
@@ -270,5 +271,35 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("PairingGrantStor
         expect(yield* Queue.take(changes)).toEqual({ type: "pairingLinkRemoved", id: issued.id });
       }
     }).pipe(Effect.scoped, Effect.provide(layerPairingGrantStore())),
+  );
+
+  it.effect("stores pairing codes only as digests, before and after use", () =>
+    Effect.gen(function* () {
+      const grants = yield* PairingGrantStore.PairingGrantStore;
+      const sql = yield* SqlClient.SqlClient;
+      const spent = yield* grants.issueOneTimeToken();
+      const unspent = yield* grants.issueOneTimeToken({ ttl: Duration.minutes(1) });
+      yield* grants.consume(spent.credential);
+      yield* TestClock.adjust(Duration.minutes(2));
+      expect((yield* Effect.flip(grants.consume(unspent.credential)))._tag).toBe(
+        "ExpiredBootstrapCredentialError",
+      );
+      const stored = yield* sql<{ readonly credential: string }>`
+        SELECT credential FROM auth_pairing_links
+      `;
+      expect(stored).toHaveLength(2);
+      for (const { credential } of stored) {
+        expect(credential).toMatch(/^sha256:[0-9a-f]{64}$/);
+        expect(credential).not.toContain(spent.credential);
+        expect(credential).not.toContain(unspent.credential);
+      }
+    }).pipe(
+      Effect.provide(
+        PairingGrantStore.layer.pipe(
+          Layer.provideMerge(SqlitePersistence.layerMemory),
+          Layer.provide(layerServerConfig()),
+        ),
+      ),
+    ),
   );
 });

@@ -168,6 +168,7 @@ import ForkMigration022 from "./Migrations/fork/022_NetworkContinuity.ts";
 import ForkMigration023 from "./Migrations/fork/023_ScheduledTaskCleanup.ts";
 import ForkMigration024 from "./Migrations/fork/024_PushRegistrations.ts";
 import ForkMigration025 from "./Migrations/fork/025_ChildAttentionBaseline.ts";
+import ForkMigration026 from "./Migrations/fork/026_HashPairingCredentials.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -331,6 +332,7 @@ const forkMigrationEntries = [
   [23, "ScheduledTaskCleanup", ForkMigration023, 81],
   [24, "PushRegistrations", ForkMigration024, 81],
   [25, "ChildAttentionBaseline", ForkMigration025, 102],
+  [26, "HashPairingCredentials", ForkMigration026, 129],
 ] as const;
 
 export const forkMigrationManifest = forkMigrationEntries.map(
