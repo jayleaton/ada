@@ -395,6 +395,95 @@ export function nestAgentRuns<T extends AgentRun>(input: {
   };
 }
 
+/** A card row with whether it has children of its own, so it can fold them. */
+export interface AgentFoldableChildRun<T> extends AgentChildRun<T> {
+  readonly hasChildren: boolean;
+  readonly folded: boolean;
+}
+
+/** Hides the rows under each folded row. `rows` lists every subtree depth-first. */
+export function foldAgentChildRuns<T extends { environmentId: string; id: string }>(
+  rows: readonly AgentChildRun<T>[],
+  foldedKeys: ReadonlySet<string>,
+): AgentFoldableChildRun<T>[] {
+  const shown: AgentFoldableChildRun<T>[] = [];
+  let hiddenBelow: number | null = null;
+  rows.forEach((row, index) => {
+    if (hiddenBelow !== null && row.depth > hiddenBelow) return;
+    hiddenBelow = null;
+    const hasChildren = (rows[index + 1]?.depth ?? -1) > row.depth;
+    const folded = hasChildren && foldedKeys.has(threadKey(row.thread));
+    if (folded) hiddenBelow = row.depth;
+    shown.push({ ...row, hasChildren, folded });
+  });
+  return shown;
+}
+
+/** Keys of the rows in `rows` that have children, which "Collapse all" folds. */
+export function agentChildRunParentKeys<T extends { environmentId: string; id: string }>(
+  rows: readonly AgentChildRun<T>[],
+): string[] {
+  return rows.flatMap((row, index) =>
+    (rows[index + 1]?.depth ?? -1) > row.depth ? [threadKey(row.thread)] : [],
+  );
+}
+
+/** A card's children with a link or secret card only the user can answer. */
+export function selectAgentChildrenAwaitingUser<
+  T extends Pick<EnvironmentThreadShell, "hasPendingUserOnlyInput" | "settledAt">,
+>(children: AgentCardChildren<T> | undefined): readonly T[] {
+  return (children?.live ?? []).flatMap(({ thread }) =>
+    thread.hasPendingUserOnlyInput === true && thread.settledAt === null ? [thread] : [],
+  );
+}
+
+/**
+ * Open child chats the board otherwise never shows: they have no agent, and
+ * their parent is gone or is not on the board either. Each comes back as a
+ * card holding its own children, so they read like the board's other cards.
+ */
+export function selectOrphanedAgentRuns<
+  T extends AgentRun & Pick<EnvironmentThreadShell, "profileSnapshot" | "updatedAt">,
+>(input: {
+  readonly all: readonly T[];
+  /** Cards already on the board and the children nested in them. */
+  readonly shownKeys: ReadonlySet<string>;
+}): {
+  readonly orphaned: readonly T[];
+  readonly childrenByKey: ReadonlyMap<string, AgentCardChildren<T>>;
+} {
+  const candidates = input.all.filter(
+    (run) =>
+      run.archivedAt === null &&
+      run.settledAt === null &&
+      !run.profileSnapshot?.profileId &&
+      agentRunParentKey(run) !== null &&
+      !input.shownKeys.has(threadKey(run)),
+  );
+  if (candidates.length === 0) return { orphaned: [], childrenByKey: new Map() };
+  const candidateKeys = new Set(candidates.map(threadKey));
+  const roots = candidates
+    .filter((run) => !candidateKeys.has(agentRunParentKey(run)!))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const nested = nestAgentRuns({
+    lists: { pinned: [], active: roots, settled: [] },
+    all: candidates,
+  });
+  return { orphaned: nested.lists.active, childrenByKey: nested.childrenByKey };
+}
+
+/** Keys of `cards` and every child nested in them. */
+export function agentBoardShownKeys<T extends { environmentId: string; id: string }>(
+  cards: readonly T[],
+  childrenByKey: ReadonlyMap<string, AgentCardChildren<T>>,
+): ReadonlySet<string> {
+  const keys = new Set(cards.map(threadKey));
+  for (const { live, settled } of childrenByKey.values()) {
+    for (const { thread } of [...live, ...settled]) keys.add(threadKey(thread));
+  }
+  return keys;
+}
+
 /**
  * A card's live children, top to bottom: questions and approvals for the user,
  * then work still in flight (running, queued, or waiting on a run, a child, or

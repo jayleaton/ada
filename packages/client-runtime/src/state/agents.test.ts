@@ -27,6 +27,11 @@ import {
   agentColors,
   agentIconKey,
   arrangeAgentChildRuns,
+  foldAgentChildRuns,
+  agentChildRunParentKeys,
+  selectOrphanedAgentRuns,
+  agentBoardShownKeys,
+  selectAgentChildrenAwaitingUser,
   type AgentChildOrder,
   type AgentChildRun,
   type AgentThreadStatus,
@@ -388,6 +393,84 @@ describe("nestAgentRuns", () => {
     });
     expect(ids(nested.lists.active)).toEqual(["tests"]);
     expect(nested.childrenByKey.size).toBe(0);
+  });
+
+  it("folds a child row's own children and finds the rows that can fold", () => {
+    const nested = nestAgentRuns({
+      lists: { pinned: [], active: [coordinator, tests], settled: [] },
+      all: [coordinator, tests, deps, run("lint", "deps", { minute: 4 })],
+    });
+    const live = nested.childrenByKey.get("local:coordinator")!.live;
+    expect(agentChildRunParentKeys(live)).toEqual(["local:tests", "local:deps"]);
+    const folded = foldAgentChildRuns(live, new Set(["local:tests"]));
+    expect(folded.map((row) => [row.thread.id, row.hasChildren, row.folded])).toEqual([
+      ["tests", true, true],
+    ]);
+    expect(entries(foldAgentChildRuns(live, new Set(["local:deps"])))).toEqual([
+      ["tests", 0],
+      ["deps", 1],
+    ]);
+  });
+});
+
+describe("orphaned child chats", () => {
+  const run = (
+    id: string,
+    parentThreadId: string | null,
+    options: { agent?: string; settled?: boolean } = {},
+  ) => ({
+    ...thread(id, options.agent ?? null, options.settled ? "2026-09-25T01:00:00.000Z" : null),
+    parentThreadId: parentThreadId === null ? null : ThreadId.make(parentThreadId),
+  });
+  const board = (all: ReturnType<typeof run>[], active: ReturnType<typeof run>[], settled: ReturnType<typeof run>[] = []) => {
+    const nested = nestAgentRuns({ lists: { pinned: [], active, settled }, all });
+    return selectOrphanedAgentRuns({
+      all,
+      shownKeys: agentBoardShownKeys(
+        [...nested.lists.active, ...nested.lists.settled],
+        nested.childrenByKey,
+      ),
+    });
+  };
+
+  it("lists agentless children whose parent is gone or settled, holding their own children", () => {
+    const settledParent = run("parent", null, { agent: "write", settled: true });
+    const stranded = run("stranded", "parent");
+    const lost = run("lost", "deleted");
+    const grandchild = run("grandchild", "lost");
+    const result = board([settledParent, stranded, lost, grandchild], [], [settledParent]);
+    expect(result.orphaned.map((thread) => thread.id).toSorted()).toEqual(["lost", "stranded"]);
+    expect(result.childrenByKey.get("local:lost")?.live.map(({ thread }) => thread.id)).toEqual([
+      "grandchild",
+    ]);
+  });
+
+  it("leaves out children already in a card, top-level chats, and settled orphans", () => {
+    const parent = run("parent", null, { agent: "write" });
+    const nestedChild = run("child", "parent");
+    const plain = run("plain", null);
+    const settledOrphan = run("old", "deleted", { settled: true });
+    expect(board([parent, nestedChild, plain, settledOrphan], [parent]).orphaned).toEqual([]);
+  });
+});
+
+describe("children waiting on the user", () => {
+  it("lists live children with a link or secret card, not ordinary questions", () => {
+    const child = (id: string, userOnly: boolean, settled = false) => ({
+      thread: {
+        id,
+        hasPendingUserOnlyInput: userOnly,
+        settledAt: settled ? "2026-09-25T01:00:00.000Z" : null,
+      },
+      depth: 1,
+      siblings: [],
+    });
+    expect(
+      selectAgentChildrenAwaitingUser({
+        live: [child("link", true), child("question", false)],
+        settled: [child("old", true, true)],
+      }).map((thread) => thread.id),
+    ).toEqual(["link"]);
   });
 });
 
