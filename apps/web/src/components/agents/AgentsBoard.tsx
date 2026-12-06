@@ -174,7 +174,8 @@ function AgentThreadList({
             {orphanedOpen && <div className="agent-thread-list">{orphaned.map(linkableCard)}</div>}
           </details>
         )}
-        {(settledShelf.threads.length > 0 || settledShelf.canShowMore) && (
+        {/* Stays while open, so a shelf that loads no agent chats says so instead of vanishing. */}
+        {(settledShelf.threads.length > 0 || settledShelf.canShowMore || settledShelf.open) && (
           <details
             className="agent-settled"
             open={settledShelf.open}
@@ -188,6 +189,9 @@ function AgentThreadList({
             {settledShelf.open && (
               <div className="agent-thread-list">
                 {settledShelf.threads.map(linkableCard)}
+                {settledShelf.threads.length === 0 && !settledShelf.canShowMore && (
+                  <p className="agent-empty">No settled chats.</p>
+                )}
                 {settledShelf.canShowMore && (
                   <button
                     type="button"
