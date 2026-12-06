@@ -1,4 +1,4 @@
-import { APP_NAME } from "@t3tools/shared/branding";
+import { APP_NAME, CLI_COMMAND } from "@t3tools/shared/branding";
 import {
   EnvironmentId,
   OrchestratorMcpEnvironmentDeviceAccessResult,
@@ -51,7 +51,7 @@ const withSettings = Effect.fn("cli.network.withSettings")(function* <A, E>(
 
 const ownerFlags = (flags: CliAuthLocationFlags & { readonly json: boolean }) => ({
   ...flags,
-  clientLabel: "t3 network cli",
+  clientLabel: `${CLI_COMMAND} network cli`,
   owner: true,
 });
 

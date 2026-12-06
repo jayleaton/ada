@@ -1,3 +1,4 @@
+import { CLI_COMMAND } from "@t3tools/shared/branding";
 import { ThreadTaskListResult, type ThreadTaskView } from "@t3tools/contracts";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -43,7 +44,7 @@ const taskListCommand = Command.make("list", {
   Command.withDescription("List agent tasks with their status, worker run state, and last update."),
   Command.withHandler((flags) =>
     withThreadTools(
-      { ...flags, clientLabel: "t3 task cli" },
+      { ...flags, clientLabel: `${CLI_COMMAND} task cli` },
       Effect.fn("cli.task.list")(function* (tools) {
         const tasks = yield* readAllTasks(inEnvironment(tools, flags.environment));
         if (flags.json) return yield* printJson(tasks);
@@ -64,7 +65,7 @@ const taskShowCommand = Command.make("show", {
   Command.withDescription("Show one agent task: status, summary, what it waits on, and evidence."),
   Command.withHandler((flags) =>
     withThreadTools(
-      { ...flags, clientLabel: "t3 task cli" },
+      { ...flags, clientLabel: `${CLI_COMMAND} task cli` },
       Effect.fn("cli.task.show")(function* (tools) {
         const identifier = flags.task.trim();
         const view = findTask(
