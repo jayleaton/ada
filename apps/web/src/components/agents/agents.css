@@ -1354,3 +1354,64 @@
   background: var(--accent);
   color: var(--foreground);
 }
+.agent-thread-child-row {
+  position: relative;
+}
+.agent-thread-child-fold {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  color: var(--muted-foreground);
+  transform: translateY(-50%);
+}
+.agent-thread-child-fold:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.agent-thread-child-fold:focus-visible {
+  outline: 2px solid var(--ring);
+}
+/* Link and secret cards only the user can answer, raised from deep in a child. */
+.agent-thread-awaiting {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 5px 6px;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+.agent-thread-awaiting-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  background: color-mix(in srgb, var(--warning, #f5b775) 12%, transparent);
+}
+.agent-thread-awaiting-row:hover {
+  background: color-mix(in srgb, var(--warning, #f5b775) 20%, transparent);
+  color: var(--foreground);
+}
+.agent-thread-awaiting-row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.agent-thread-awaiting-row svg {
+  flex-shrink: 0;
+  color: var(--warning, #f5b775);
+}
+.agent-thread-awaiting-label {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--foreground);
+}
