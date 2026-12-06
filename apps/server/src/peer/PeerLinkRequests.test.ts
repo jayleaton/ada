@@ -1342,9 +1342,11 @@ const ask = (a: Laptop, args: Record<string, unknown>) =>
   });
 
 const withdraw = (a: Laptop, turnItemId: TurnItemId) =>
-  a.call({ withdraw: turnItemId }).pipe(
-    Effect.map((result) => expect(result.structuredContent).toEqual({ status: "cancelled" })),
-  );
+  a
+    .call({ withdraw: turnItemId })
+    .pipe(
+      Effect.map((result) => expect(result.structuredContent).toEqual({ status: "cancelled" })),
+    );
 
 const linkBox = (a: Laptop, b: ServedPeer, cardId: TurnItemId) =>
   Effect.gen(function* () {
