@@ -2485,6 +2485,33 @@ describe("agent handoff permissions", () => {
     });
     expect(port.settleThread).toHaveBeenCalledWith("source", "plan");
   });
+  it("lets a parent chat settle its own child without asking", async () => {
+    const port = makePort();
+    port.settleThread = vi.fn(async () => ({ status: "succeeded" as const }));
+    port.getThread = async (environmentId, threadId) => ({
+      environmentId,
+      id: threadId,
+      parentThreadId: threadId === "child" ? "captain" : "someone-else",
+      parentEnvironmentId: threadId === "child" ? "home" : null,
+    });
+    const context = { port, grants: { worker: ["lifecycle"] } as const };
+    const caller = { environmentId: "home", threadId: "captain" };
+    await expect(
+      callGatewayTool(
+        context,
+        "t3_settle_thread",
+        { environmentId: "worker", threadId: "other" },
+        { caller },
+      ),
+    ).rejects.toThrow("Ask the user");
+    await callGatewayTool(
+      context,
+      "t3_settle_thread",
+      { environmentId: "worker", threadId: "child" },
+      { caller },
+    );
+    expect(port.settleThread).toHaveBeenCalledExactlyOnceWith("worker", "child");
+  });
 });
 
 describe("agent chat lifecycle", () => {

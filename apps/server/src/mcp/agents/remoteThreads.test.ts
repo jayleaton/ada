@@ -827,6 +827,7 @@ it.effect.each([
   "with no app attached, agents reach a linked machine within its $link link",
   ({ link, settles }) => {
     const macbook = makeMacBook();
+    const record = newRecord();
     return Effect.gen(function* () {
       const listed = yield* callAgentsTool("t3_list_environments", {});
       expect(JSON.stringify(listed.structuredContent)).toContain(macBook);
@@ -847,6 +848,19 @@ it.effect.each([
       expect(macbook.called("peer:t3_thread_organize").map((call) => call.args[0])).toEqual(
         settles ? [{ threadId: child, action: "settle" }] : [],
       );
+      // So is nesting a chat there under this one, which then takes it as a task.
+      const nested = yield* callAgentsTool("t3_set_thread_parent", {
+        environmentId: macBook,
+        threadId: child,
+        parentThreadId: captain,
+      });
+      expect(nested.isError).toBe(!settles);
+      expect(macbook.called("peer:t3_set_thread_parent").map((call) => call.args[0])).toEqual(
+        settles ? [{ threadId: child, parentThreadId: captain, parentEnvironmentId: devBox }] : [],
+      );
+      expect(
+        record.assigned.map(({ env, input }) => [env, (input as { threadId: string }).threadId]),
+      ).toEqual(settles ? [[macBook, child]] : []);
       const sent = yield* callAgentsTool("t3_send_message", {
         environmentId: macBook,
         threadId: child,
@@ -860,7 +874,7 @@ it.effect.each([
       Effect.provide(
         layerAgentsToolkit.pipe(
           Layer.provideMerge(McpServer.McpServer.layer),
-          Layer.provideMerge(makeLayer(macbook, newRecord(), { noApp: true, link })),
+          Layer.provideMerge(makeLayer(macbook, record, { noApp: true, link })),
         ),
       ),
     );

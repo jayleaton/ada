@@ -962,6 +962,10 @@ export const make = Effect.gen(function* () {
         yield* PubSub.publish(changes, undefined);
       }),
     );
+    // Moved under a chat on another environment, a named child's new task reaches that parent.
+    if ((yield* getShell(workerThreadId))?.parentEnvironmentId != null) {
+      yield* ensureTask(workerThreadId);
+    }
   });
 
   /**

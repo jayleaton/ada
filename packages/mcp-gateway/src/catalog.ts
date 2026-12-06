@@ -174,8 +174,8 @@ export const TOOL_SPECS = {
     handoffInputSchema.shape,
   ],
   t3_settle_thread: [
-    "Settle a conversation only after the user explicitly chooses to settle it. Requires lifecycle scope. Does not delete the conversation. Its child chats and delegated subagents settle with it; ones still working follow this manual cascade when they finish. Do not call automatically after a handoff.",
-    { environmentId, threadId, confirmed: z.literal(true) },
+    "Settle a conversation only after the user explicitly chooses to settle it, and pass confirmed true. A parent chat may settle its own child chat without asking once the child's work is done; omit confirmed. Requires lifecycle scope. Does not delete the conversation. Its child chats and delegated subagents settle with it; ones still working follow this manual cascade when they finish. Do not call automatically after a handoff.",
+    { environmentId, threadId, confirmed: z.literal(true).optional() },
   ],
   t3_unsettle_thread: [
     "Return a settled chat to active work in its agent column, with the child chats and subagents that settled along with it. Unsettling restarts the idle clock. Requires lifecycle scope. Does not send a message or start a turn.",

@@ -411,6 +411,90 @@ it.effect("puts a launched child's approval in the digest without waiting", () =
   }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect("tells the parent once the user answered a block in the child's own chat", () =>
+  Effect.gen(function* () {
+    const t = yield* fixture;
+    const question = (childId: ThreadId, run: OrchestrationV2Run, status: "pending" | "resolved") =>
+      Effect.gen(function* () {
+        const now = yield* DateTime.now;
+        yield* t.eventSink.write({
+          events: [
+            {
+              id: EventId.make(`event:question:${childId}:${status}`),
+              type: "runtime-request.updated",
+              threadId: childId,
+              runId: run.id,
+              occurredAt: now,
+              payload: {
+                id: RuntimeRequestId.make(`request:${childId}`),
+                nodeId: run.rootNodeId!,
+                providerTurnId: null,
+                nativeRequestRef: null,
+                kind: "user_input",
+                status,
+                responseCapability: {
+                  type: "live",
+                  providerSessionId: ProviderSessionId.make("session:attention"),
+                },
+                createdAt: now,
+                resolvedAt: status === "resolved" ? now : null,
+              },
+            } satisfies OrchestrationV2DomainEvent,
+          ],
+        });
+      });
+    const byUser = ThreadId.make("thread:attention-by-user");
+    const byParent = ThreadId.make("thread:attention-by-parent");
+    yield* t.createChild(byUser, "Asked user");
+    yield* t.createChild(byParent, "Asked parent");
+    const userRun = yield* t.startRun(byUser, "first");
+    const parentRun = yield* t.startRun(byParent, "first");
+    yield* question(byUser, userRun, "pending");
+    yield* question(byParent, parentRun, "pending");
+    yield* t.service.reconcile(t.parentThreadId);
+    const [first] = yield* t.digests;
+    assert.include(first!.text, byUser);
+    assert.include(first!.text, byParent);
+
+    // The parent answers one child in the run the digest started.
+    const digestRun = (yield* t.projections.getThreadRecords(t.parentThreadId, ["runs"])).runs.find(
+      (run) => run.userMessageId === first!.id,
+    )!;
+    yield* t.setRun(digestRun, "running");
+    const startedAt = yield* DateTime.now;
+    yield* TestClock.adjust(Duration.seconds(1));
+    yield* question(byParent, parentRun, "resolved");
+    yield* TestClock.adjust(Duration.seconds(1));
+    const completedAt = yield* DateTime.now;
+    yield* t.eventSink.write({
+      events: [
+        {
+          id: EventId.make(`event:${digestRun.id}:completed`),
+          type: "run.updated",
+          threadId: t.parentThreadId,
+          runId: digestRun.id,
+          occurredAt: completedAt,
+          payload: { ...digestRun, status: "completed", startedAt, completedAt },
+        } satisfies OrchestrationV2DomainEvent,
+      ],
+    });
+    yield* t.service.reconcile(t.parentThreadId);
+    assert.lengthOf(yield* t.digests, 1);
+
+    // The user answers the other in its own chat while the parent is idle.
+    yield* TestClock.adjust(Duration.seconds(1));
+    yield* question(byUser, userRun, "resolved");
+    yield* t.service.reconcile(t.parentThreadId);
+    const digests = yield* t.digests;
+    assert.lengthOf(digests, 2);
+    assert.include(digests[1]!.text, `(threadId ${byUser}): the user answered its question`);
+    assert.notInclude(digests[1]!.text, byParent);
+
+    yield* t.service.reconcile(t.parentThreadId);
+    assert.lengthOf(yield* t.digests, 2);
+  }).pipe(Effect.provide(layerTest)),
+);
+
 it.effect("stays quiet while muted and reports once unmuted", () =>
   Effect.gen(function* () {
     const t = yield* fixture;
