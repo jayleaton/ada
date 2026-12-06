@@ -45,6 +45,10 @@ side lists and revokes it in Environments like any other session, and owns its e
   layout command still runs only with a person's approval of its text, and for an agent only from
   a thread in Full access, both checked in
   [`TaskFolders`](../../apps/server/src/workspace/TaskFolders.ts) at every run.
+- **Agent library edits cross a link as port calls, never as the agent tools.** `t3_create_agent`
+  and its siblings copy their result to every other machine, so a peer running the tool itself would
+  copy back and two machines linked to each other would echo. The linking side runs the tool and
+  sends only the stored change (`t3_peer_agent_profiles`), which the peer merges and copies nowhere.
 - **Namespace idempotency keys.** All callers on the linking side share one session on the receiving
   side, so idempotency keys must be hashed with the caller's namespace before forwarding.
 - **Clients read linked threads as standard thread streams.**
