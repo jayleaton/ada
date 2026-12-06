@@ -1,4 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
 import { LegendList } from "@legendapp/list/react-native";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
@@ -10,18 +11,25 @@ import {
 } from "@t3tools/contracts";
 import {
   AGENT_CHILD_RESORT_MS,
+  agentBoardShownKeys,
+  agentChildRunParentKeys,
   agentThreadStatus,
   agentThreadStatusLabel,
   arrangeAgentChildRuns,
   excludePinnedAgentThreads,
+  foldAgentChildRuns,
   agentRunLinkTargets,
   agentRunParentKey,
   nestAgentRuns,
+  selectAgentChildrenAwaitingUser,
   selectAgentRunPendingWork,
   selectAgentSidebarThreads,
   selectAgentWorkspaceThreads,
+  selectOrphanedAgentRuns,
   selectPinnedAgentThreads,
+  type AgentCardChildren,
   type AgentChildOrder,
+  type AgentChildRun,
   type AgentRunPendingWork,
 } from "@t3tools/client-runtime/state/agents";
 import {
@@ -50,6 +58,8 @@ import {
 } from "../../state/agents";
 import { useThreadShells } from "../../state/entities";
 import { useExpandedParents } from "../../state/expanded-parents";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { AgentChildSummary, type AgentChildAvatar } from "./AgentChildSummary";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { useEnvironments } from "../../state/environments";
@@ -117,9 +127,11 @@ type BoardRow =
       readonly depth: number;
       readonly rollup: ChildRollup | null;
       readonly pendingWork: AgentRunPendingWork | null;
+      /** Set on child rows that have children of their own. */
+      readonly folded: boolean | null;
     }
   | {
-      readonly kind: "settled" | "card-settled" | "card-more";
+      readonly kind: "settled" | "orphaned" | "card-settled" | "card-more";
       readonly key: string;
       readonly count: number;
       readonly open: boolean;
@@ -131,7 +143,45 @@ type BoardRow =
       readonly counts: ChildStatusCounts;
       readonly avatars: readonly AgentChildAvatar[];
       readonly overflow: number;
+    }
+  | {
+      readonly kind: "card-fold-all";
+      readonly key: string;
+      readonly parentKeys: readonly string[];
+      readonly allFolded: boolean;
+    }
+  | {
+      readonly kind: "card-waiting";
+      readonly key: string;
+      readonly thread: EnvironmentThreadShell;
     };
+
+const NO_FOLDED_KEYS: readonly string[] = [];
+
+/** Child rows whose own children are folded, saved on this device. */
+function useFoldedAgentRuns() {
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const savePreferences = useAtomCommand(saveMobilePreferences);
+  const stored = AsyncResult.isSuccess(preferences)
+    ? (preferences.value.foldedAgentRunKeys ?? NO_FOLDED_KEYS)
+    : NO_FOLDED_KEYS;
+  const folded = useMemo(() => new Set(stored), [stored]);
+  const setFolded = useCallback(
+    (keys: readonly string[], fold: boolean) =>
+      savePreferences({
+        transform: (current) => {
+          const next = new Set(current.foldedAgentRunKeys ?? NO_FOLDED_KEYS);
+          for (const key of keys) {
+            if (fold) next.add(key);
+            else next.delete(key);
+          }
+          return { foldedAgentRunKeys: [...next] };
+        },
+      }),
+    [savePreferences],
+  );
+  return { folded, setFolded } as const;
+}
 
 function childRollup(
   children: readonly { readonly thread: EnvironmentThreadShell }[],
@@ -239,6 +289,27 @@ export function AgentsBoard(props: {
       all: scoped,
     });
   }, [scoped, profileId, props.searchQuery]);
+  // Open child chats with no agent whose parent is not on the board; only the
+  // unfiltered board lists them, since they belong to no agent.
+  const orphans = useMemo(() => {
+    if (profileId !== null) return null;
+    const cards = [...board.lists.pinned, ...board.lists.active, ...board.lists.settled];
+    return selectOrphanedAgentRuns({
+      all: scoped,
+      shownKeys: agentBoardShownKeys(cards, board.childrenByKey),
+    });
+  }, [board, scoped, profileId]);
+  const childrenByKey = useMemo(
+    (): ReadonlyMap<string, AgentCardChildren<EnvironmentThreadShell>> =>
+      orphans ? new Map([...board.childrenByKey, ...orphans.childrenByKey]) : board.childrenByKey,
+    [board, orphans],
+  );
+  const [orphanedOpen, setOrphanedOpen] = useState(true);
+  const { folded: foldedKeys, setFolded } = useFoldedAgentRuns();
+  const toggleFold = useCallback(
+    (key: string) => setFolded([key], !foldedKeys.has(key)),
+    [foldedKeys, setFolded],
+  );
   // Settled parents sit behind one toggle row between the open and settled
   // chats; each card's settled child agents sit behind that card's own toggle,
   // so opening one never floods the list with every other card's history.
@@ -299,7 +370,7 @@ export function AgentsBoard(props: {
       string,
       ReturnType<typeof arrangeAgentChildRuns<EnvironmentThreadShell>>
     >();
-    for (const [key, children] of board.childrenByKey) {
+    for (const [key, children] of childrenByKey) {
       arranged.set(
         key,
         arrangeAgentChildRuns({
@@ -313,17 +384,25 @@ export function AgentsBoard(props: {
       );
     }
     return arranged;
-  }, [board, childOrders, now, expandedChildren, pendingWork]);
+  }, [childrenByKey, childOrders, now, expandedChildren, pendingWork]);
   if ([...arrangedChildren].some(([key, { order }]) => childOrders.get(key) !== order)) {
     setChildOrders(new Map([...arrangedChildren].map(([key, { order }]) => [key, order])));
   }
   const rows = useMemo((): BoardRow[] => {
     const workOf = (thread: EnvironmentThreadShell) =>
       pendingWork.get(`${thread.environmentId}:${thread.id}`) ?? null;
+    const childRows = (children: readonly AgentChildRun<EnvironmentThreadShell>[]): BoardRow[] =>
+      foldAgentChildRuns(children, foldedKeys).map((child) => ({
+        thread: child.thread,
+        depth: child.depth + 1,
+        rollup: null,
+        pendingWork: workOf(child.thread),
+        folded: child.hasChildren ? child.folded : null,
+      }));
     const append = (items: readonly EnvironmentThreadShell[]): BoardRow[] =>
       items.flatMap((thread) => {
         const key = `${thread.environmentId}:${thread.id}`;
-        const children = board.childrenByKey.get(key);
+        const children = childrenByKey.get(key);
         const settledChildren = children?.settled ?? [];
         const open = expandedCards.has(key);
         const live = children?.live ?? [];
@@ -334,8 +413,15 @@ export function AgentsBoard(props: {
           depth: 0,
           rollup: live.length > 0 ? childRollup(live) : null,
           pendingWork: workOf(thread),
+          folded: null,
         };
         if (live.length + settledChildren.length === 0) return [card];
+        // Links and secrets only the user can answer stay in view even with the list closed.
+        const waiting = selectAgentChildrenAwaitingUser(children).map((child): BoardRow => ({
+          kind: "card-waiting",
+          key,
+          thread: child,
+        }));
         const entries = [...live, ...settledChildren].map(({ thread: child }) => {
           const status = agentThreadStatus(child, workOf(child));
           return {
@@ -345,7 +431,8 @@ export function AgentsBoard(props: {
             statusLabel: agentThreadStatusLabel(status),
           };
         });
-        const avatars = selectChildAvatars(entries);
+        // Faces are the work in flight; settled children stay behind their own toggle.
+        const avatars = selectChildAvatars(entries.slice(0, live.length));
         const listOpen = expandedParents.has(key);
         const summary: BoardRow = {
           kind: "card-children",
@@ -360,16 +447,23 @@ export function AgentsBoard(props: {
           })),
           overflow: avatars.overflow,
         };
-        if (!listOpen) return [card, summary];
+        if (!listOpen) return [card, ...waiting, summary];
+        const parentKeys = agentChildRunParentKeys([...live, ...settledChildren]);
         return [
           card,
+          ...waiting,
           summary,
-          ...(arranged?.rows ?? []).map((child) => ({
-            thread: child.thread,
-            depth: child.depth + 1,
-            rollup: null,
-            pendingWork: workOf(child.thread),
-          })),
+          ...(parentKeys.length > 0
+            ? [
+                {
+                  kind: "card-fold-all" as const,
+                  key,
+                  parentKeys,
+                  allFolded: parentKeys.every((parentKey) => foldedKeys.has(parentKey)),
+                },
+              ]
+            : []),
+          ...childRows(arranged?.rows ?? []),
           ...(arranged && arranged.overflow > 0
             ? [
                 {
@@ -383,21 +477,26 @@ export function AgentsBoard(props: {
           ...(settledChildren.length > 0
             ? [{ kind: "card-settled" as const, key, count: settledChildren.length, open }]
             : []),
-          ...(open
-            ? settledChildren.map((child) => ({
-                thread: child.thread,
-                depth: child.depth + 1,
-                rollup: null,
-                pendingWork: workOf(child.thread),
-              }))
-            : []),
+          ...(open ? childRows(settledChildren) : []),
         ];
       });
     const settledCount = board.lists.settled.length;
+    const orphaned = orphans?.orphaned ?? [];
     // Rows carry their counts so the list re-renders them when the filter changes.
     return [
       ...append(board.lists.pinned),
       ...append(board.lists.active),
+      ...(orphaned.length > 0
+        ? [
+            {
+              kind: "orphaned" as const,
+              key: "orphaned",
+              count: orphaned.length,
+              open: orphanedOpen,
+            },
+          ]
+        : []),
+      ...(orphanedOpen ? append(orphaned) : []),
       ...(settledCount > 0
         ? [{ kind: "settled" as const, key: "settled", count: settledCount, open: settledOpen }]
         : []),
@@ -405,6 +504,10 @@ export function AgentsBoard(props: {
     ];
   }, [
     board,
+    orphans,
+    childrenByKey,
+    orphanedOpen,
+    foldedKeys,
     settledOpen,
     expandedCards,
     expandedChildren,
@@ -533,6 +636,19 @@ export function AgentsBoard(props: {
           />
         );
       }
+      if ("kind" in item && item.kind === "card-waiting") {
+        return <AwaitingUserRow thread={item.thread} onSelectThread={props.onSelectThread} />;
+      }
+      if ("kind" in item && item.kind === "card-fold-all") {
+        return (
+          <ListToggle
+            text={item.allFolded ? "Expand all" : "Collapse all"}
+            open={!item.allFolded}
+            nested
+            onToggle={() => setFolded(item.parentKeys, !item.allFolded)}
+          />
+        );
+      }
       if ("kind" in item) {
         const showOrHide = `${item.open ? "Hide" : "Show"} ${item.count}`;
         return item.kind === "settled" ? (
@@ -540,6 +656,12 @@ export function AgentsBoard(props: {
             text={`${showOrHide} ${item.count === 1 ? "settled chat" : "settled chats"}`}
             open={item.open}
             onToggle={() => setSettledOpen((open) => !open)}
+          />
+        ) : item.kind === "orphaned" ? (
+          <ListToggle
+            text={`${showOrHide} ${item.count === 1 ? "orphaned chat" : "orphaned chats"}`}
+            open={item.open}
+            onToggle={() => setOrphanedOpen((open) => !open)}
           />
         ) : item.kind === "card-more" ? (
           <ListToggle
@@ -572,6 +694,7 @@ export function AgentsBoard(props: {
           canPin={connected && capabilities?.threadPinning === true}
           moveTargets={moveTargetsFor(item.thread)}
           onSelectThread={props.onSelectThread}
+          onToggleFold={toggleFold}
           onMoveUnder={moveUnder}
           onRemoveFromParent={removeFromParent}
           settleThread={settleThread}
@@ -585,6 +708,8 @@ export function AgentsBoard(props: {
       toggleCard,
       toggleChildren,
       toggleChildList,
+      toggleFold,
+      setFolded,
       moveTargetsFor,
       moveUnder,
       removeFromParent,
@@ -770,6 +895,33 @@ function ListToggle(props: {
         <Text className="text-sm font-t3-medium text-foreground-muted">{props.text}</Text>
       </Pressable>
     </View>
+  );
+}
+
+/** A child stuck on a link or secret only the user can give, shown on its parent card. */
+function AwaitingUserRow(props: {
+  readonly thread: EnvironmentThreadShell;
+  readonly onSelectThread: (thread: EnvironmentThreadShell) => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Waiting for you: ${props.thread.title}`}
+      accessibilityHint="Opens this child chat."
+      onPress={() => props.onSelectThread(props.thread)}
+      className="my-0.5 me-4 ms-10 flex-row items-center gap-2 rounded-full bg-warning px-3 py-2 active:opacity-60"
+    >
+      <SymbolView
+        name="link"
+        size={12}
+        tintColorClassName="accent-warning-foreground"
+        type="monochrome"
+      />
+      <Text className="text-xs font-t3-bold text-warning-foreground">Waiting for you</Text>
+      <Text className="min-w-0 shrink text-xs text-foreground-secondary" numberOfLines={1}>
+        {props.thread.title}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -1146,6 +1298,8 @@ type AgentChatCardProps = Pick<
   readonly rollup: ChildRollup | null;
   /** Work outside this chat's own turn (see selectAgentRunPendingWork). */
   readonly pendingWork: AgentRunPendingWork | null;
+  /** Whether this child row's own children are folded; null when it has none. */
+  readonly folded: boolean | null;
   readonly connected: boolean;
   readonly environmentLabel: string | undefined;
   readonly canSettle: boolean;
@@ -1153,6 +1307,7 @@ type AgentChatCardProps = Pick<
   /** Open top-level chats this one may move under, for the non-drag menu path. */
   readonly moveTargets: readonly { readonly key: string; readonly title: string }[];
   readonly onSelectThread: (thread: EnvironmentThreadShell) => void;
+  readonly onToggleFold: (key: string) => void;
   readonly onMoveUnder: (thread: EnvironmentThreadShell, parentKey: string) => void;
   readonly onRemoveFromParent: (thread: EnvironmentThreadShell) => void;
 };
@@ -1248,10 +1403,30 @@ const AgentChatCard = memo(function AgentChatCard(props: AgentChatCardProps) {
         style={{ marginStart: 16 + Math.min(props.depth, 4) * 16 }}
         accessibilityHint="Long press and drag onto another chat to make it a child."
       >
+        {props.folded !== null ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${props.folded ? "Expand" : "Collapse"} ${thread.title}`}
+            accessibilityState={{ expanded: !props.folded }}
+            onPress={() => props.onToggleFold(key)}
+            hitSlop={6}
+            className="h-11 w-7 items-center justify-center ps-1.5 active:opacity-60"
+          >
+            <SymbolView
+              name={props.folded ? "chevron.right" : "chevron.down"}
+              size={12}
+              tintColorClassName="accent-icon-muted"
+              type="monochrome"
+            />
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           onPress={() => props.onSelectThread(thread)}
-          className="min-w-0 flex-1 flex-row items-center gap-3 py-3 ps-3.5 active:opacity-70"
+          className={cn(
+            "min-w-0 flex-1 flex-row items-center gap-3 py-3 active:opacity-70",
+            props.folded === null ? "ps-3.5" : "ps-1.5",
+          )}
         >
           <AgentAvatar icon={agent?.icon} color={agent?.color ?? null} size={nested ? 26 : 34} />
           <View className="min-w-0 flex-1">
