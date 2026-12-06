@@ -2,6 +2,7 @@ import { agentGatewayStatusLabel } from "@t3tools/client-runtime/gateway";
 import type { EnvironmentId } from "@t3tools/contracts";
 
 import { usePrimaryEnvironment } from "../../state/environments";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useServerAgentGatewayStatus } from "../settings/ServerAgentGatewaySettings";
 
 /** Outside the desktop app, the gateway this environment's server hosts for itself. */
@@ -37,10 +38,34 @@ function GatewayLabel({
 }) {
   return (
     <div className="agent-gateway" data-connected={connected}>
-      <span role="status" aria-live="polite">
-        <span className="agent-gateway-dot" aria-hidden="true" />
+      <AgentGatewayIndicator label={label} connected={connected} />
+    </div>
+  );
+}
+
+/** A healthy gateway shrinks to its dot so the topbar keeps its window drag space. */
+export function AgentGatewayIndicator({
+  label,
+  connected,
+  description,
+}: {
+  readonly label: string;
+  readonly connected: boolean;
+  readonly description?: string;
+}) {
+  const status = (
+    <span role="status" aria-live="polite" aria-description={description}>
+      <span className="agent-gateway-dot" aria-hidden="true" />
+      <span className={connected ? "sr-only" : undefined}>
         Agent gateway <span className="text-muted-foreground">{label}</span>
       </span>
-    </div>
+    </span>
+  );
+  if (!connected) return status;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={status} />
+      <TooltipPopup side="bottom">Agent gateway {label.toLowerCase()}</TooltipPopup>
+    </Tooltip>
   );
 }

@@ -88,6 +88,9 @@ interface ChildRunRowProps {
   onContextMenu: AgentRunContextMenu;
 }
 
+// Swapping the ref in when a run becomes current reveals it without an effect.
+const revealCurrentRun = (node: HTMLElement | null) => node?.scrollIntoView({ block: "nearest" });
+
 function AgentChildRunLink({
   child: { thread: run, depth, siblings },
   foldGutter,
@@ -110,6 +113,7 @@ function AgentChildRunLink({
     <Link
       to="/agents/$environmentId/$threadId"
       params={{ environmentId: run.environmentId, threadId: run.id }}
+      ref={isCurrent ? revealCurrentRun : undefined}
       className="agent-thread-child"
       data-current={isCurrent}
       style={
@@ -517,6 +521,7 @@ export const ThreadCard = memo(function ThreadCard({
   }, [previewOpen]);
   return (
     <div
+      ref={isCurrent ? revealCurrentRun : undefined}
       className="agent-thread-container"
       data-current={isCurrent}
       data-has-card-actions={showSettleAction || undefined}
