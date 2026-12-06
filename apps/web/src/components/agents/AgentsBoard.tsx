@@ -123,7 +123,7 @@ function AgentThreadList({
   onContextMenu: AgentRunContextMenu;
   onSettleAction: (thread: EnvironmentThreadShell) => void;
 }) {
-  const [orphanedOpen, setOrphanedOpen] = useState(false);
+  const [orphanedOpen, setOrphanedOpen] = useState(true);
   const renderCard = (thread: EnvironmentThreadShell, dragging = false) => {
     const key = `${thread.environmentId}:${thread.id}`;
     const childRuns = childrenByKey.get(key);

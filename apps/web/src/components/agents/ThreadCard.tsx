@@ -66,7 +66,6 @@ import {
   selectAgentChildrenAwaitingUser,
   type AgentChildOrder,
   type AgentCardChildren,
-  type AgentChildRun,
   type AgentFoldableChildRun,
   type AgentRunContextMenu,
   type AgentRunPendingWork,

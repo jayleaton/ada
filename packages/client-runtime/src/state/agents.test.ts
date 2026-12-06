@@ -422,7 +422,11 @@ describe("orphaned child chats", () => {
     ...thread(id, options.agent ?? null, options.settled ? "2026-09-25T01:00:00.000Z" : null),
     parentThreadId: parentThreadId === null ? null : ThreadId.make(parentThreadId),
   });
-  const board = (all: ReturnType<typeof run>[], active: ReturnType<typeof run>[], settled: ReturnType<typeof run>[] = []) => {
+  const board = (
+    all: ReturnType<typeof run>[],
+    active: ReturnType<typeof run>[],
+    settled: ReturnType<typeof run>[] = [],
+  ) => {
     const nested = nestAgentRuns({ lists: { pinned: [], active, settled }, all });
     return selectOrphanedAgentRuns({
       all,
