@@ -9,6 +9,7 @@ import {
   restartMcpGateway,
   subscribeMcpGatewayConfiguration,
 } from "../../mcpGatewayState";
+import { AgentGatewayIndicator } from "./ServerAgentGatewayStatus";
 
 const requestGatewayRestart = () => {
   try {
@@ -128,14 +129,11 @@ export function AgentGatewayStatus() {
               : "Disconnected";
   return (
     <div className="agent-gateway" data-connected={connected && !recovering}>
-      <span
-        role="status"
-        aria-live="polite"
-        aria-description="Local gateway bridge health; device connectivity is shown separately."
-      >
-        <span className="agent-gateway-dot" aria-hidden="true" />
-        Agent gateway <span className="text-muted-foreground">{label}</span>
-      </span>
+      <AgentGatewayIndicator
+        label={label}
+        connected={connected && !recovering}
+        description="Local gateway bridge health; device connectivity is shown separately."
+      />
       {available && enabled && !connected && (
         <button
           type="button"

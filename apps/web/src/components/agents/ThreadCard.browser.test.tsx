@@ -233,3 +233,34 @@ describe("agent card settle action", () => {
     expect(settleButtons()).toEqual([]);
   });
 });
+
+describe("agent card selection", () => {
+  it("marks the open chat's card current and reveals it once as it becomes current", async () => {
+    const thread = {
+      ...presentThreadShell(EnvironmentId.make("remote"), v2ThreadShell),
+      id: ThreadId.make("chat"),
+      environmentId: EnvironmentId.make("remote"),
+      title: "Agent chat",
+      updatedAt: "2026-09-10T00:00:00Z",
+      settledAt: null,
+    } satisfies EnvironmentThreadShell;
+    const reveal = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    await using screen = await renderCard(<ThreadCard thread={thread} onContextMenu={vi.fn()} />);
+    const card = () => screen.container.querySelector(".agent-thread-container")!;
+    expect(card().getAttribute("data-current")).toBe("false");
+    expect(reveal).not.toHaveBeenCalled();
+    await act(() =>
+      screen.router!.navigate({
+        to: "/agents/$environmentId/$threadId",
+        params: { environmentId: "remote", threadId: "chat" },
+      }),
+    );
+    expect(card().getAttribute("data-current")).toBe("true");
+    expect(reveal).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+    await screen.rerender(
+      <ThreadCard thread={{ ...thread, title: "Renamed" }} onContextMenu={vi.fn()} />,
+    );
+    expect(reveal).toHaveBeenCalledOnce();
+    reveal.mockRestore();
+  });
+});

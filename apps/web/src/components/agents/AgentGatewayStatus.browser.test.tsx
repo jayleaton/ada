@@ -59,8 +59,11 @@ it("requires a live bridge snapshot and invalidates health on disconnect", async
   await act(() => publishMcpGatewayStatusSnapshot(snapshot));
   expect(text(screen)).toContain("Connected");
   expect(restartButton(screen)).toBeNull();
+  // A healthy gateway shows only its dot; the words stay for screen readers.
+  expect(screen.container.querySelector(".sr-only")?.textContent).toContain("Connected");
   await act(() => publishMcpGatewayStatus("degraded"));
   expect(text(screen)).toContain("Disconnected");
+  expect(screen.container.querySelector(".sr-only")).toBeNull();
   expect(restartButton(screen)).not.toBeNull();
 });
 
