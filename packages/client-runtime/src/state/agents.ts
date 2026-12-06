@@ -128,6 +128,16 @@ export function isAgentChatInFocus(
   );
 }
 
+/** `search` is already trimmed and lowercased; an empty search matches every chat. */
+function matchesAgentSearch(thread: EnvironmentThreadShell, search: string) {
+  return (
+    !search ||
+    [thread.title, ...threadPullRequestSearchTerms(thread)].some((term) =>
+      term.toLocaleLowerCase().includes(search),
+    )
+  );
+}
+
 /** The workspace keeps completed chats visible until they are explicitly settled. */
 export function selectAgentWorkspaceThreads(
   threads: readonly EnvironmentThreadShell[],
@@ -140,10 +150,7 @@ export function selectAgentWorkspaceThreads(
       (thread) =>
         (Boolean(thread.profileSnapshot?.profileId) || (profileId === null && search.length > 0)) &&
         (profileId === null || thread.profileSnapshot?.profileId === profileId) &&
-        (!search ||
-          [thread.title, ...threadPullRequestSearchTerms(thread)].some((term) =>
-            term.toLocaleLowerCase().includes(search),
-          )),
+        matchesAgentSearch(thread, search),
     )
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return {
@@ -482,6 +489,44 @@ export function agentBoardShownKeys<T extends { environmentId: string; id: strin
     for (const { thread } of [...live, ...settled]) keys.add(threadKey(thread));
   }
   return keys;
+}
+
+/**
+ * The board's orphaned chats, found from every agent card rather than the
+ * searched ones, so a search cannot strand a child whose parent it only hides.
+ * The search then narrows the list; `keys` holds every orphan and its
+ * children, which the board's other lists leave out.
+ */
+export function selectAgentBoardOrphans(threads: readonly EnvironmentThreadShell[], query: string) {
+  const cards = threads.filter((thread) => thread.profileSnapshot?.profileId);
+  const board = nestAgentRuns({
+    lists: {
+      pinned: [],
+      active: cards.filter((thread) => thread.settledAt === null),
+      settled: cards.filter((thread) => thread.settledAt !== null),
+    },
+    all: threads,
+  });
+  const orphans = selectOrphanedAgentRuns({
+    all: threads,
+    shownKeys: agentBoardShownKeys(
+      [...board.lists.active, ...board.lists.settled],
+      board.childrenByKey,
+    ),
+  });
+  const search = query.trim().toLocaleLowerCase();
+  const matches = (orphan: EnvironmentThreadShell) => {
+    const children = orphans.childrenByKey.get(threadKey(orphan));
+    return [
+      orphan,
+      ...[...(children?.live ?? []), ...(children?.settled ?? [])].map((row) => row.thread),
+    ].some((thread) => matchesAgentSearch(thread, search));
+  };
+  return {
+    orphaned: search ? orphans.orphaned.filter(matches) : orphans.orphaned,
+    childrenByKey: orphans.childrenByKey,
+    keys: agentBoardShownKeys(orphans.orphaned, orphans.childrenByKey),
+  };
 }
 
 /**

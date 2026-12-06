@@ -49,17 +49,13 @@ import { AgentsLoadingNotice } from "./AgentsLoadingNotice";
 import { useAgentsPaneWidths } from "./useAgentsPaneWidths";
 import { RightPanelResizeHandle } from "../preview/RightPanelResizeHandle";
 import {
-  agentBoardShownKeys,
   agentColorFor,
   agentRunParentKey,
-  excludePinnedAgentThreads,
   groupAgentThreads,
-  nestAgentRuns,
   selectAgentSidebarThreads,
-  selectAgentWorkspaceThreads,
+  selectAgentsBoard,
   selectPinnedAgentThreads,
   selectAgentRunPendingWork,
-  selectOrphanedAgentRuns,
   type AgentCardChildren,
   type AgentRunContextMenu,
   type AgentRunPendingWork,
@@ -308,15 +304,11 @@ export function AgentsBoard() {
   // search is active, so they are selected outside the filtered set.
   const allPinned = selectPinnedAgentThreads(allThreads);
   // Runs another run created fold into that run's card (see nestAgentRuns).
-  const { active, settled } = selectAgentWorkspaceThreads(sidebarThreads, filter, query);
-  const { lists: nestedLists, childrenByKey } = nestAgentRuns({
-    lists: {
-      pinned: allPinned,
-      active: excludePinnedAgentThreads(active, allPinned),
-      settled: excludePinnedAgentThreads(settled, allPinned),
-    },
-    all: sidebarThreads,
-  });
+  const {
+    lists: nestedLists,
+    childrenByKey: cardChildren,
+    orphaned: orphanedChats,
+  } = selectAgentsBoard({ threads: sidebarThreads, pinned: allPinned, filter, query });
   // Every chat, subagents included: children and subagents both keep a parent busy.
   const pendingWork = selectAgentRunPendingWork(threads, scheduledWakeKeys);
   const pinned = nestedLists.pinned;
@@ -337,25 +329,6 @@ export function AgentsBoard() {
   const settledCanShowMore =
     listedSettled.length > shownSettled.length ||
     settledShelfFrontier([...settledShelf.environments.values()]) !== null;
-  // Agentless child chats whose parent card is gone, which the board would otherwise drop.
-  const orphanedRuns =
-    filter === null
-      ? selectOrphanedAgentRuns({
-          all: sidebarThreads,
-          shownKeys: agentBoardShownKeys(
-            [...nestedLists.pinned, ...nestedLists.active, ...nestedLists.settled],
-            childrenByKey,
-          ),
-        })
-      : null;
-  const orphanedChats = (orphanedRuns?.orphaned ?? []).filter(
-    (thread) =>
-      !query.trim() || thread.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-  );
-  const cardChildren =
-    orphanedRuns && orphanedRuns.childrenByKey.size > 0
-      ? new Map([...childrenByKey, ...orphanedRuns.childrenByKey])
-      : childrenByKey;
   const visible = [...nestedLists.active, ...shownSettled, ...orphanedChats];
   const runByKey = new Map(
     threads.map((thread) => [`${thread.environmentId}:${thread.id}`, thread]),

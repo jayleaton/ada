@@ -1,7 +1,14 @@
 export * from "@t3tools/client-runtime/state/agents";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { ContextMenuItem, McpGatewayProfile } from "@t3tools/contracts";
-import { agentColorFor, agentColors } from "@t3tools/client-runtime/state/agents";
+import {
+  agentColorFor,
+  agentColors,
+  excludePinnedAgentThreads,
+  nestAgentRuns,
+  selectAgentBoardOrphans,
+  selectAgentWorkspaceThreads,
+} from "@t3tools/client-runtime/state/agents";
 
 /** A run's agent as the board names it: its profile, else its snapshot name, else "Chat". */
 export function runAgentName(
@@ -131,4 +138,36 @@ export function buildAgentThreadMenuItems(state: {
     { id: "archive", label: "Archive chat", icon: "archive", separatorBefore: true },
     { id: "delete", label: "Delete", destructive: true, icon: "trash" },
   ];
+}
+
+/** The board's cards, the children nested in them, and its Orphaned chats. */
+export function selectAgentsBoard(input: {
+  readonly threads: readonly EnvironmentThreadShell[];
+  readonly pinned: readonly EnvironmentThreadShell[];
+  readonly filter: string | null;
+  readonly query: string;
+}) {
+  const { threads, pinned, filter, query } = input;
+  // Orphans belong to no agent, so only the unfiltered board lists them.
+  const orphans = filter === null ? selectAgentBoardOrphans(threads, query) : null;
+  const listed = orphans
+    ? threads.filter((thread) => !orphans.keys.has(`${thread.environmentId}:${thread.id}`))
+    : threads;
+  const { active, settled } = selectAgentWorkspaceThreads(listed, filter, query);
+  const { lists, childrenByKey } = nestAgentRuns({
+    lists: {
+      pinned,
+      active: excludePinnedAgentThreads(active, pinned),
+      settled: excludePinnedAgentThreads(settled, pinned),
+    },
+    all: listed,
+  });
+  return {
+    lists,
+    childrenByKey:
+      orphans && orphans.childrenByKey.size > 0
+        ? new Map([...childrenByKey, ...orphans.childrenByKey])
+        : childrenByKey,
+    orphaned: orphans?.orphaned ?? [],
+  };
 }

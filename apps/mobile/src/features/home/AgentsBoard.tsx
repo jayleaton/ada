@@ -11,23 +11,16 @@ import {
 } from "@t3tools/contracts";
 import {
   AGENT_CHILD_RESORT_MS,
-  agentBoardShownKeys,
   agentChildRunParentKeys,
   agentThreadStatus,
   agentThreadStatusLabel,
   arrangeAgentChildRuns,
-  excludePinnedAgentThreads,
   foldAgentChildRuns,
   agentRunLinkTargets,
   agentRunParentKey,
-  nestAgentRuns,
   selectAgentChildrenAwaitingUser,
   selectAgentRunPendingWork,
   selectAgentSidebarThreads,
-  selectAgentWorkspaceThreads,
-  selectOrphanedAgentRuns,
-  selectPinnedAgentThreads,
-  type AgentCardChildren,
   type AgentChildOrder,
   type AgentChildRun,
   type AgentRunPendingWork,
@@ -70,6 +63,7 @@ import { usePendingTaskListActions } from "./usePendingTaskListActions";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { useThreadListActions } from "./useThreadListActions";
 import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
+import { selectAgentsBoardLists } from "./agents-board-lists";
 import { agentsBoardExpandedChildrenAtom, agentsBoardSelectionAtom } from "./agents-board-state";
 import {
   AgentCardDragProvider,
@@ -275,35 +269,11 @@ export function AgentsBoard(props: {
     () => selectAgentRunPendingWork(threads, scheduledWakeKeys),
     [threads, scheduledWakeKeys],
   );
-  const board = useMemo(() => {
-    const pinned = selectPinnedAgentThreads(
-      scoped.filter(
-        (thread) =>
-          thread.profileSnapshot?.profileId &&
-          (profileId === null || thread.profileSnapshot.profileId === profileId),
-      ),
-    );
-    const { active, settled } = selectAgentWorkspaceThreads(scoped, profileId, props.searchQuery);
-    return nestAgentRuns({
-      lists: { pinned, active: excludePinnedAgentThreads(active, pinned), settled },
-      all: scoped,
-    });
-  }, [scoped, profileId, props.searchQuery]);
-  // Open child chats with no agent whose parent is not on the board; only the
-  // unfiltered board lists them, since they belong to no agent.
-  const orphans = useMemo(() => {
-    if (profileId !== null) return null;
-    const cards = [...board.lists.pinned, ...board.lists.active, ...board.lists.settled];
-    return selectOrphanedAgentRuns({
-      all: scoped,
-      shownKeys: agentBoardShownKeys(cards, board.childrenByKey),
-    });
-  }, [board, scoped, profileId]);
-  const childrenByKey = useMemo(
-    (): ReadonlyMap<string, AgentCardChildren<EnvironmentThreadShell>> =>
-      orphans ? new Map([...board.childrenByKey, ...orphans.childrenByKey]) : board.childrenByKey,
-    [board, orphans],
+  const board = useMemo(
+    () => selectAgentsBoardLists({ threads: scoped, profileId, searchQuery: props.searchQuery }),
+    [scoped, profileId, props.searchQuery],
   );
+  const childrenByKey = board.childrenByKey;
   const [orphanedOpen, setOrphanedOpen] = useState(true);
   const { folded: foldedKeys, setFolded } = useFoldedAgentRuns();
   const toggleFold = useCallback(
@@ -481,7 +451,7 @@ export function AgentsBoard(props: {
         ];
       });
     const settledCount = board.lists.settled.length;
-    const orphaned = orphans?.orphaned ?? [];
+    const orphaned = board.orphaned;
     // Rows carry their counts so the list re-renders them when the filter changes.
     return [
       ...append(board.lists.pinned),
@@ -504,7 +474,6 @@ export function AgentsBoard(props: {
     ];
   }, [
     board,
-    orphans,
     childrenByKey,
     orphanedOpen,
     foldedKeys,
