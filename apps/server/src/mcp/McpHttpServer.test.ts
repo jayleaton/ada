@@ -11,6 +11,7 @@ import {
   EnvironmentId,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
+  PEER_AGENT_PROFILES_TOOL,
   PEER_FOLLOW_PARENT_SETTLEMENT_TOOL,
   PreviewTabId,
   ProjectId,
@@ -2739,6 +2740,11 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       // This session is no link, so the call itself refuses it.
       expect(peerCall.result?.content?.[0]?.text).toContain("OrchestratorMcpFailure");
       expect(peerCall.result?.content?.[0]?.text).not.toContain("not found");
+      const agentsCall = yield* other.call(PEER_AGENT_PROFILES_TOOL, {
+        method: "listProfiles",
+        args: [],
+      });
+      expect(agentsCall.result?.content?.[0]?.text).toContain("Only another environment's link");
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

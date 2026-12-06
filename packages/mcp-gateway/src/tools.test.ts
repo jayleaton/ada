@@ -2256,7 +2256,7 @@ describe("agent profile tools", () => {
       }),
       deleteProfile: vi.fn(async (_environmentId, id) => {
         profiles = profiles.filter((profile) => profile.profileId !== id);
-        return { profileId: id, status: "succeeded" as const };
+        return { profileId: id, status: "succeeded" as const, deletedAt: "2026-01-01T00:00:00Z" };
       }),
       replicateProfiles: vi.fn(async () => {}),
       openAgents: vi.fn(async () => ({ status: "succeeded" as const })),
@@ -2324,8 +2324,53 @@ describe("agent profile tools", () => {
       environmentId: "local",
       profileId: "write",
     });
-    expect(port.replicateProfiles).toHaveBeenLastCalledWith("remote", []);
+    expect(port.replicateProfiles).toHaveBeenLastCalledWith("remote", [], {
+      write: "2026-01-01T00:00:00Z",
+    });
     expect(createThread).not.toHaveBeenCalled();
+  });
+
+  it("copies an agent only to the machines it is assigned to", async () => {
+    const port = profilesPort();
+    const context = { port, grants: { local: ["admin"], remote: ["create"] } as const };
+    await callGatewayTool(context, "t3_create_agent", { ...input, environmentIds: ["local"] });
+    await callGatewayTool(context, "t3_update_agent", {
+      environmentId: "local",
+      profileId: "write",
+      patch: { description: "Local only" },
+    });
+    expect(port.replicateProfiles).not.toHaveBeenCalled();
+
+    expect(
+      await callGatewayTool(context, "t3_update_agent", {
+        environmentId: "local",
+        profileId: "write",
+        patch: { environmentIds: ["local", "remote"] },
+      }),
+    ).toMatchObject({ sync: { failedEnvironmentIds: [] } });
+    expect(port.replicateProfiles).toHaveBeenLastCalledWith("remote", [
+      expect.objectContaining({ profileId: "write", environmentIds: ["local", "remote"] }),
+    ]);
+
+    // The machine it leaves is told, or its copy would go on saying it is assigned there.
+    await callGatewayTool(context, "t3_update_agent", {
+      environmentId: "local",
+      profileId: "write",
+      patch: { environmentIds: ["local"] },
+    });
+    expect(port.replicateProfiles).toHaveBeenLastCalledWith("remote", [
+      expect.objectContaining({ profileId: "write", environmentIds: ["local"] }),
+    ]);
+    expect(port.replicateProfiles).toHaveBeenCalledTimes(2);
+
+    // A deletion reaches every machine, which may hold a copy from an earlier assignment.
+    await callGatewayTool(context, "t3_delete_agent", {
+      environmentId: "local",
+      profileId: "write",
+    });
+    expect(port.replicateProfiles).toHaveBeenLastCalledWith("remote", [], {
+      write: "2026-01-01T00:00:00Z",
+    });
   });
 
   it("sets and clears an agent's icon and role tags", async () => {

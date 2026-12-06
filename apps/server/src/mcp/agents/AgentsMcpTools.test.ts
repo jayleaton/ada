@@ -24,7 +24,8 @@ import { McpGatewayBroker } from "../McpGatewayBroker.ts";
 import { layerAgentsToolkit } from "../McpHttpServer.ts";
 import * as McpToolAccessTestkit from "../McpToolAccess.testkit.ts";
 import { LocalGatewayPort } from "./LocalGatewayPort.ts";
-import { CODE_PAIRED_SUBJECT, layerDependencies } from "../McpGatewayBroker.testkit.ts";
+import { CODE_PAIRED_SUBJECT, layerDependencies, storedLink } from "../McpGatewayBroker.testkit.ts";
+import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 
 const localId = EnvironmentId.make("environment-local");
 const threadId = ThreadId.make("thread-agents-mcp-test");
@@ -807,4 +808,124 @@ it.effect.each(LIBRARY_WRITES)(
         method,
       ]);
     }),
+);
+
+const fullLink = "environment-full-link";
+const limitedLink = "environment-limited-link";
+const linkedAgent = {
+  profileId: "linked-agent",
+  name: "Linked",
+  runtimeMode: "approval-required",
+  interactionMode: "default",
+  environmentIds: [fullLink],
+};
+const localAgent = { ...linkedAgent, profileId: "local-agent", environmentIds: [localId] };
+const limitedAgent = { ...linkedAgent, profileId: "limited-agent", environmentIds: [limitedLink] };
+
+/** Two machines reached only over this server's links, whose agents `peerAgents` stands for. */
+const makeLinkedLayer = (
+  peerCalls: Array<{ environmentId: string; arguments: unknown }>,
+  localPort: Partial<GatewayRuntimePort>,
+  peerAgents: ReadonlyArray<unknown> = [],
+) =>
+  makeLayer([], undefined, [], undefined, localPort).pipe(
+    Layer.provide(
+      Layer.effect(McpGatewayBroker, McpGatewayBrokerModule.make).pipe(
+        Layer.provide(
+          layerDependencies({
+            environmentId: localId,
+            links: [
+              storedLink(fullLink, "full-access"),
+              storedLink(limitedLink, "approval-required"),
+            ],
+          }),
+        ),
+      ),
+    ),
+    Layer.provide(
+      Layer.succeed(PeerMcpClient.PeerMcpClient, {
+        call: ((input: PeerMcpClient.PeerCallInput<Schema.Decoder<unknown>>) =>
+          Effect.sync(() => {
+            peerCalls.push({ environmentId: input.environmentId, arguments: input.arguments });
+            return { data: input.arguments.method === "listProfiles" ? peerAgents : linkedAgent };
+          })) as never,
+      }),
+    ),
+  );
+
+it.effect("copies an edited agent over a full-access link, only to the machine it is for", () => {
+  const peerCalls: Array<{ environmentId: string; arguments: unknown }> = [];
+  return Effect.gen(function* () {
+    const result = yield* callTool("t3_update_agent", {
+      profileId: linkedAgent.profileId,
+      patch: { description: "Runs on the linked machine" },
+    });
+    expect(result.structuredContent).toMatchObject({
+      data: { sync: { failedEnvironmentIds: [] } },
+    });
+    expect(peerCalls).toEqual([
+      {
+        environmentId: fullLink,
+        arguments: { method: "replicateProfiles", args: [[linkedAgent]] },
+      },
+    ]);
+  }).pipe(
+    Effect.provide(
+      makeLinkedLayer(peerCalls, {
+        listProfiles: async () => [linkedAgent, localAgent],
+        updateProfile: async () => linkedAgent,
+      } as never),
+    ),
+  );
+});
+
+it.effect(
+  "edits an agent on a full-access linked machine and only reads on a narrower link",
+  () => {
+    const peerCalls: Array<{ environmentId: string; arguments: unknown }> = [];
+    const copiedHere: Array<ReadonlyArray<unknown>> = [];
+    const patch = { description: "Edited there" };
+    return Effect.gen(function* () {
+      const edited = yield* callTool("t3_update_agent", {
+        environmentId: fullLink,
+        profileId: linkedAgent.profileId,
+        patch,
+      });
+      expect(edited.isError).toBe(false);
+      // The peer only stores the edit; this server copies the result on, here included.
+      expect(peerCalls).toEqual([
+        {
+          environmentId: fullLink,
+          arguments: { method: "updateProfile", args: [linkedAgent.profileId, patch] },
+        },
+        { environmentId: fullLink, arguments: { method: "listProfiles", args: [] } },
+      ]);
+      expect(copiedHere).toEqual([[localId, [localAgent]]]);
+
+      peerCalls.length = 0;
+      const refused = yield* callTool("t3_delete_agent", {
+        environmentId: limitedLink,
+        profileId: linkedAgent.profileId,
+      });
+      expect(refused.isError).toBe(true);
+      expect(JSON.stringify(refused.structuredContent)).toContain("short of full access");
+      const listed = yield* callTool("t3_list_agents", { environmentId: limitedLink });
+      expect(listed.structuredContent).toMatchObject({ data: { items: [limitedAgent] } });
+      expect(peerCalls).toEqual([
+        { environmentId: limitedLink, arguments: { method: "listProfiles", args: [] } },
+      ]);
+    }).pipe(
+      Effect.provide(
+        makeLinkedLayer(
+          peerCalls,
+          {
+            replicateProfiles: async (...args: ReadonlyArray<unknown>) => {
+              copiedHere.push(args);
+            },
+          } as never,
+          [linkedAgent, localAgent, limitedAgent],
+        ),
+      ),
+    );
+  },
 );

@@ -3,7 +3,9 @@ import {
   OrchestrationV2ParentSettlement,
   OrchestrationV2ParentSettlementResult,
   OrchestratorMcpFailure,
+  PEER_AGENT_PROFILES_TOOL,
   PEER_FOLLOW_PARENT_SETTLEMENT_TOOL,
+  PeerAgentProfilesRequest,
   PEER_THREAD_TASK_TOOL,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
@@ -47,4 +49,23 @@ const PeerThreadTaskTool = Tool.make(PEER_THREAD_TASK_TOOL, {
   .annotate(Tool.Strict, true)
   .annotate(Tool.Destructive, true);
 
-export const PeerToolkit = Toolkit.make(PeerFollowParentSettlementTool, PeerThreadTaskTool);
+const PeerAgentProfilesTool = Tool.make(PEER_AGENT_PROFILES_TOOL, {
+  description: "This environment's agents, read or changed by the calling environment.",
+  parameters: PeerAgentProfilesRequest,
+  success: Schema.Struct({ data: Schema.Unknown }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return" as const,
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+  ],
+})
+  .annotate(Tool.Title, "Sync agents")
+  .annotate(Tool.Strict, true)
+  .annotate(Tool.Destructive, true);
+
+export const PeerToolkit = Toolkit.make(
+  PeerFollowParentSettlementTool,
+  PeerThreadTaskTool,
+  PeerAgentProfilesTool,
+);

@@ -27,6 +27,7 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Stream from "effect/Stream";
 import * as HttpServer from "effect/http/HttpServer";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
@@ -707,6 +708,62 @@ it.live("a declined request links nothing and tells the agent", () =>
   ),
 );
 
+it.live("linking the machine another way closes its open card and tells the agent", () =>
+  withBoth((a, b) =>
+    Effect.gen(function* () {
+      yield* seedThread(a);
+      yield* a.call({ environmentId: box.environmentId });
+      const card = yield* pendingCard(a);
+      const closed = yield* a.orchestrator
+        .streamStoredEventsFrom({ threadId, afterSequence: 0, eventType: "turn-item.updated" })
+        .pipe(
+          Stream.filter(
+            ({ event }) =>
+              event.type === "turn-item.updated" &&
+              event.payload.id === card.id &&
+              event.payload.type === "link_request" &&
+              event.payload.linkStatus === "linked",
+          ),
+          Stream.runHead,
+          Effect.forkChild,
+        );
+      // As from Settings or a tailnet device: no answer to the card.
+      yield* linkTo(a.links, b, "full-access");
+      yield* Fiber.join(closed);
+      expect(yield* cardOf(a)).toMatchObject({
+        status: "completed",
+        linkStatus: "linked",
+        linkedEnvironmentId: box.environmentId,
+        linkedAccess: "full-access",
+      });
+      const { messages } = yield* outcomeMessages(a);
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toMatchObject({ notification: { outcome: "completed" } });
+    }),
+  ),
+);
+
+it.live("the agent withdraws its own open card, which then takes no answer", () =>
+  withBoth((a, b) =>
+    Effect.gen(function* () {
+      yield* seedThread(a);
+      yield* a.call({ url: b.url });
+      const card = yield* pendingCard(a);
+      const withdrawn = yield* a.call({ withdraw: card.id });
+      expect(withdrawn.structuredContent).toEqual({ status: "cancelled" });
+      expect(yield* cardOf(a)).toMatchObject({ status: "cancelled", linkStatus: "cancelled" });
+      expect((yield* outcomeMessages(a)).messages).toEqual([]);
+      const late = yield* Effect.flip(
+        a.requests.answer({ threadId, turnItemId: card.id, answer: { type: "decline" } }),
+      );
+      expect(late.reason).toBe("already_answered");
+      expect(errorOf(yield* a.call({ withdraw: "turn-item:unknown" }))?.code).toBe(
+        "invalid_request",
+      );
+    }),
+  ),
+);
+
 it.live("stopping the thread closes its open card, which then takes no answer", () =>
   withBoth((a, b) =>
     Effect.gen(function* () {
@@ -1248,18 +1305,18 @@ it.live(
     withBoth((a, b) =>
       Effect.gen(function* () {
         yield* seedThread(a);
-        yield* a.call({ environmentId: box.environmentId });
-        const card = yield* pendingCard(a);
-        expect(card.environmentId).toBe(box.environmentId);
-        // Linked from Settings meanwhile; the card answers with that link.
-        const pairing = yield* b.auth.issuePairingCredential();
-        yield* a.links.link({ url: b.url, pairingCode: pairing.credential, access: "read-only" });
+        const named = yield* ask(a, { environmentId: box.environmentId });
+        expect(named.environmentId).toBe(box.environmentId);
+        // A card that left the pick to the user stays open when the box is linked from Settings.
+        const picked = yield* ask(a, { hint: "box", clientRequestId: "pick" });
+        yield* withdraw(a, named.id);
+        yield* linkTo(a.links, b, "read-only");
         yield* a.requests.answer({
           threadId,
-          turnItemId: card.id,
+          turnItemId: picked.id,
           answer: { type: "use-existing", environmentId: box.environmentId },
         });
-        expect(yield* cardOf(a)).toMatchObject({
+        expect((yield* linkCards(a)).find((card) => card.id === picked.id)).toMatchObject({
           linkStatus: "linked",
           linkedAccess: "read-only",
         });
@@ -1283,6 +1340,13 @@ const ask = (a: Laptop, args: Record<string, unknown>) =>
     const { turnItemId } = asked.structuredContent as { readonly turnItemId: TurnItemId };
     return (yield* linkCards(a)).find((card) => card.id === turnItemId)!;
   });
+
+const withdraw = (a: Laptop, turnItemId: TurnItemId) =>
+  a
+    .call({ withdraw: turnItemId })
+    .pipe(
+      Effect.map((result) => expect(result.structuredContent).toEqual({ status: "cancelled" })),
+    );
 
 const linkBox = (a: Laptop, b: ServedPeer, cardId: TurnItemId) =>
   Effect.gen(function* () {

@@ -26,7 +26,12 @@ import * as McpToolAccess from "../McpToolAccess.ts";
 import { loadCaller } from "../threadAccess.ts";
 import { LocalGatewayPort } from "./LocalGatewayPort.ts";
 import { assertNotLinked } from "../linkOrigin.ts";
-import { assignRemoteChild, gatewayToolContext, READ_TOOL } from "./remoteThreads.ts";
+import {
+  assignRemoteChild,
+  gatewayToolContext,
+  libraryToolOverLink,
+  READ_TOOL,
+} from "./remoteThreads.ts";
 import { APP_NAME } from "@t3tools/shared/branding";
 
 type ToolResult = {
@@ -225,34 +230,37 @@ export const layer = McpToolAccess.toLayer(
               Effect.option,
             );
             if (Option.isSome(fenced)) return agentsToolRefusal(fenced.value, args);
-            const outcome = yield* local
-              .overLink(target, linked, name, args, loaded.limits)
-              .pipe(Effect.result);
-            if (outcome._tag === "Failure") {
-              return toCallToolResult(failure(outcome.failure, requestContext(args)));
-            }
-            const taskWarning = yield* assignAdoptedRemoteChild(
-              name,
-              args,
-              caller,
-              local
-                .overLink(
-                  target,
-                  linked,
-                  "t3_get_thread",
-                  { threadId: args.threadId },
-                  loaded.limits,
-                )
-                .pipe(Effect.orElseSucceed(() => undefined)),
-            );
-            return toCallToolResult(
-              success(
-                taskWarning === undefined
-                  ? outcome.success
-                  : { ...(outcome.success as object), taskWarning },
+            // Agent library tools run below like any other, and their port reaches the link.
+            if (!libraryToolOverLink(name, linked)) {
+              const outcome = yield* local
+                .overLink(target, linked, name, args, loaded.limits)
+                .pipe(Effect.result);
+              if (outcome._tag === "Failure") {
+                return toCallToolResult(failure(outcome.failure, requestContext(args)));
+              }
+              const taskWarning = yield* assignAdoptedRemoteChild(
+                name,
                 args,
-              ),
-            );
+                caller,
+                local
+                  .overLink(
+                    target,
+                    linked,
+                    "t3_get_thread",
+                    { threadId: args.threadId },
+                    loaded.limits,
+                  )
+                  .pipe(Effect.orElseSucceed(() => undefined)),
+              );
+              return toCallToolResult(
+                success(
+                  taskWarning === undefined
+                    ? outcome.success
+                    : { ...(outcome.success as object), taskWarning },
+                  args,
+                ),
+              );
+            }
           }
           // A relayed call runs there as the app's user, and a local one as this server's own
           // client, so neither end sees the calling chat's modes; they are enforced here.

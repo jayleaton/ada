@@ -39,9 +39,15 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
-import { isLocalLoopbackHost, isTailnetHost } from "@t3tools/shared/hostClassification";
+import {
+  isLocalLoopbackHost,
+  isSharedAddressSpaceHost,
+  isTailnetHost,
+} from "@t3tools/shared/hostClassification";
+import * as NodeOS from "node:os";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import { isTailscaleInterface } from "../environment/DirectEndpoints.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { APP_NAME } from "@t3tools/shared/branding";
@@ -185,35 +191,51 @@ const failStorage = (cause: unknown) =>
   );
 
 /**
+ * Whether this machine is on a tailnet, so Tailscale routes 100.64.0.0/10 through
+ * its encrypted interface. Other VPNs and carrier NAT share that range.
+ */
+export const TailnetRouted = Context.Reference<() => boolean>("t3/peer/PeerLinks/TailnetRouted", {
+  defaultValue: () => () =>
+    Object.entries(NodeOS.networkInterfaces()).some(
+      ([name, entries = []]) =>
+        isTailscaleInterface(name, entries) &&
+        entries.some((entry) => isSharedAddressSpaceHost(entry.address)),
+    ),
+});
+
+/**
  * The base URL a peer is reached at, normalised to its origin. The pairing
  * code and then the link's token travel to it, so plain http is accepted only
  * where the network already encrypts: this machine, or a Tailscale address.
  */
-const peerOrigin = (url: string) => {
+export const peerOrigin = Effect.fnUntraced(function* (url: string) {
   const parsed = URL.parse(url);
   if (parsed === null || (parsed.protocol !== "https:" && parsed.protocol !== "http:")) {
-    return Effect.fail(
-      new PeerLinkError({
-        reason: "unreachable",
-        // Never the address as given: it may hold a username, password or query.
-        message: "That address is not an http or https address.",
-      }),
-    );
+    return yield* new PeerLinkError({
+      reason: "unreachable",
+      // Never the address as given: it may hold a username, password or query.
+      message: "That address is not an http or https address.",
+    });
   }
   if (
     parsed.protocol === "http:" &&
     !isLocalLoopbackHost(parsed.hostname) &&
     !isTailnetHost(parsed.hostname)
   ) {
-    return Effect.fail(
-      new PeerLinkError({
+    if (isSharedAddressSpaceHost(parsed.hostname)) {
+      if ((yield* TailnetRouted)()) return parsed.origin;
+      return yield* new PeerLinkError({
         reason: "unreachable",
-        message: `${parsed.origin} is plain http, which would send the link's credentials unencrypted. Use its https address, or its Tailscale address.`,
-      }),
-    );
+        message: `${parsed.origin} is plain http to a 100.64.0.0/10 address, but Tailscale is not running on this machine to encrypt it. Start Tailscale here, or use its https address.`,
+      });
+    }
+    return yield* new PeerLinkError({
+      reason: "unreachable",
+      message: `${parsed.origin} is plain http, which would send the link's credentials unencrypted. Use its https address, or its Tailscale address.`,
+    });
   }
-  return Effect.succeed(parsed.origin);
-};
+  return parsed.origin;
+});
 
 /** The system error under a failed connection, such as ECONNREFUSED or ENOTFOUND. */
 const connectionCode = (cause: unknown) =>

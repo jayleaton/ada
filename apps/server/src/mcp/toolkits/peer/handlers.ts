@@ -16,6 +16,7 @@ import * as ParentSettlementFollow from "../../../orchestration-v2/ParentSettlem
 import * as ThreadTaskService from "../../../threadTask/ThreadTaskService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import { LocalGatewayPort } from "../../agents/LocalGatewayPort.ts";
 import { PeerToolkit } from "./tools.ts";
 
 const linkedPeer = Effect.gen(function* () {
@@ -90,34 +91,88 @@ const threadTask = Effect.fn("PeerToolkit.threadTask")(function* (
   );
 });
 
-export const layer = McpToolAccess.toLayer(PeerToolkit, {
-  t3_peer_follow_parent_settlement: McpToolAccess.writes(
-    (input) =>
-      Effect.gen(function* () {
-        const { client } = yield* McpInvocationContext.McpInvocationContext;
-        // The parents' environment is the authenticated link's, never one the caller names.
-        if (
-          client?.linked !== true ||
-          client.access !== "full-access" ||
-          client.peerEnvironmentId === undefined
-        ) {
-          return yield* new OrchestratorMcpFailure({
-            code: "capability_denied",
-            message: "Only another environment's full-access link settles children here.",
-          });
-        }
-        const settlements = yield* ParentSettlementFollow.ParentSettlementFollow;
-        return yield* settlements
-          .follow({ ...input, parentEnvironmentId: client.peerEnvironmentId })
-          .pipe(
-            Effect.mapError(
-              (error) =>
-                new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
-            ),
-          );
-      }),
-    { linkedCallers: "allowed" },
-  ),
-  // Each call is authorized by its task's capability; the link only vouches for its environment.
-  t3_peer_thread_task: McpToolAccess.writes(threadTask, { linkedCallers: "allowed" }),
-});
+type AgentProfilesRequest =
+  (typeof PeerToolkit.tools)["t3_peer_agent_profiles"]["parametersSchema"]["Type"];
+
+/**
+ * Runs one agent library call on this environment's own port, as its app would. Nothing here
+ * copies the result on to other machines, so two environments linked to each other never echo.
+ */
+const agentProfiles = (local: LocalGatewayPort["Service"] | undefined) =>
+  Effect.fn("PeerToolkit.agentProfiles")(function* (request: AgentProfilesRequest) {
+    if ((yield* McpInvocationContext.McpInvocationContext).client?.linked !== true) {
+      return yield* new OrchestratorMcpFailure({
+        code: "capability_denied",
+        message: "Only another environment's link syncs agents here.",
+      });
+    }
+    const call = local?.port[request.method] as
+      | ((...args: ReadonlyArray<unknown>) => Promise<unknown>)
+      | undefined;
+    if (local === undefined || call === undefined) {
+      return yield* new OrchestratorMcpFailure({
+        code: "orchestration_error",
+        message: "This environment keeps no agents.",
+      });
+    }
+    const data = yield* Effect.tryPromise({
+      try: () => call.call(local.port, local.environmentId, ...request.args),
+      catch: (cause) =>
+        new OrchestratorMcpFailure({
+          code: "orchestration_error",
+          message: cause instanceof Error ? cause.message : String(cause),
+        }),
+    });
+    return { data: data ?? null };
+  });
+
+export const layer = McpToolAccess.toLayer(
+  PeerToolkit,
+  Effect.gen(function* () {
+    const profiles = agentProfiles(
+      Option.getOrUndefined(yield* Effect.serviceOption(LocalGatewayPort)),
+    );
+    return {
+      t3_peer_follow_parent_settlement: McpToolAccess.writes(
+        (input) =>
+          Effect.gen(function* () {
+            const { client } = yield* McpInvocationContext.McpInvocationContext;
+            // The parents' environment is the authenticated link's, never one the caller names.
+            if (
+              client?.linked !== true ||
+              client.access !== "full-access" ||
+              client.peerEnvironmentId === undefined
+            ) {
+              return yield* new OrchestratorMcpFailure({
+                code: "capability_denied",
+                message: "Only another environment's full-access link settles children here.",
+              });
+            }
+            const settlements = yield* ParentSettlementFollow.ParentSettlementFollow;
+            return yield* settlements
+              .follow({ ...input, parentEnvironmentId: client.peerEnvironmentId })
+              .pipe(
+                Effect.mapError(
+                  (error) =>
+                    new OrchestratorMcpFailure({
+                      code: "orchestration_error",
+                      message: error.message,
+                    }),
+                ),
+              );
+          }),
+        { linkedCallers: "allowed" },
+      ),
+      // Each call is authorized by its task's capability; the link only vouches for its environment.
+      t3_peer_thread_task: McpToolAccess.writes(threadTask, { linkedCallers: "allowed" }),
+
+      // Any link reads the agents; changing them is changing this environment's settings, which
+      // only a full-access link may do.
+      t3_peer_agent_profiles: McpToolAccess.either(
+        (request) => request.method === "listProfiles",
+        McpToolAccess.reads(profiles),
+        McpToolAccess.writesEnvironment(profiles),
+      ),
+    };
+  }),
+);

@@ -1,3 +1,5 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- The digest is needed synchronously in SQL parameters and a migration.
+import * as NodeCrypto from "node:crypto";
 import * as Context from "effect/Context";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
@@ -22,6 +24,12 @@ import {
  */
 export const MCP_APPROVAL_SUBJECT_PREFIX = "mcp-approval:";
 export const PEER_LINK_PAIRING_SUBJECT_PREFIX = `${MCP_APPROVAL_SUBJECT_PREFIX}peer-link:`;
+
+export const PAIRING_CREDENTIAL_HASH_PREFIX = "sha256:";
+
+/** Codes are high-entropy and single-use, so a plain digest is enough to keep them out of the database. */
+export const hashPairingCredential = (credential: string) =>
+  `${PAIRING_CREDENTIAL_HASH_PREFIX}${NodeCrypto.createHash("sha256").update(credential).digest("hex")}`;
 
 export const AuthPairingLinkRecord = Schema.Struct({
   id: Schema.String,
@@ -173,7 +181,7 @@ export const make = Effect.gen(function* () {
         )
         VALUES (
           ${input.id},
-          ${input.credential},
+          ${hashPairingCredential(input.credential)},
           ${input.method},
           ${JSON.stringify(input.scopes)},
           ${input.subject},
@@ -204,7 +212,7 @@ export const make = Effect.gen(function* () {
       sql`
         UPDATE auth_pairing_links
         SET consumed_at = ${consumedAt}
-        WHERE credential = ${credential}
+        WHERE credential = ${hashPairingCredential(credential)}
           AND revoked_at IS NULL
           AND consumed_at IS NULL
           AND expires_at > ${now}
@@ -317,7 +325,7 @@ export const make = Effect.gen(function* () {
           consumed_at AS "consumedAt",
           revoked_at AS "revokedAt"
         FROM auth_pairing_links
-        WHERE credential = ${credential}
+        WHERE credential = ${hashPairingCredential(credential)}
       `,
   });
 

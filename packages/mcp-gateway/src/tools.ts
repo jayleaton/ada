@@ -232,11 +232,30 @@ async function shareSkills(context: GatewayToolContext, sourceId: string) {
   return syncResult(failures);
 }
 
+/** Whether an agent's machine selection includes `environmentId`; none selected means all. */
+function assignedTo(profile: GatewayProfile, environmentId: string): boolean {
+  return (
+    !Array.isArray(profile.environmentIds) ||
+    profile.environmentIds.length === 0 ||
+    profile.environmentIds.includes(environmentId)
+  );
+}
+
+/**
+ * Copies the source's agents to the other machines that use them. The receiver merges, so each
+ * machine is sent only the agents assigned to it. `previous` is an agent as it was before this
+ * edit, so a machine it was just unassigned from learns that. A deletion goes to every machine,
+ * since any of them may hold a copy from an earlier assignment.
+ */
 async function shareProfiles(
   context: GatewayToolContext,
   sourceId: string,
-  deletedAt?: Readonly<Record<string, string>>,
+  change: {
+    readonly previous?: GatewayProfile | undefined;
+    readonly deletedAt?: Readonly<Record<string, string>> | undefined;
+  } = {},
 ) {
+  const { previous, deletedAt } = change;
   const profiles = await authoritativeProfiles(context, sourceId);
   const environments = await context.port.listEnvironments();
   const failures: SyncFailure[] = [];
@@ -249,10 +268,18 @@ async function shareProfiles(
       !grants[id]?.some((scope) => scope === "create" || scope === "admin")
     )
       continue;
+    const assigned = profiles.filter(
+      (profile) =>
+        assignedTo(profile, id) ||
+        (previous !== undefined &&
+          profile.profileId === previous.profileId &&
+          assignedTo(previous, id)),
+    );
+    if (assigned.length === 0 && !deletedAt) continue;
     try {
       if (!context.port.replicateProfiles) throw new Error("Profile sharing unavailable.");
-      if (deletedAt) await context.port.replicateProfiles(id, profiles, deletedAt);
-      else await context.port.replicateProfiles(id, profiles);
+      if (deletedAt) await context.port.replicateProfiles(id, assigned, deletedAt);
+      else await context.port.replicateProfiles(id, assigned);
     } catch (error) {
       failures.push(syncFailure(id, error));
     }
@@ -760,11 +787,8 @@ async function agentsView(
 
 /** Profiles the shared library makes available on one environment. */
 async function availableProfiles(context: GatewayToolContext, environmentId: string) {
-  return (await authoritativeProfiles(context, environmentId)).filter(
-    (profile) =>
-      !Array.isArray(profile.environmentIds) ||
-      profile.environmentIds.length === 0 ||
-      profile.environmentIds.includes(environmentId),
+  return (await authoritativeProfiles(context, environmentId)).filter((profile) =>
+    assignedTo(profile, environmentId),
   );
 }
 
@@ -1650,12 +1674,15 @@ export async function callGatewayTool(
           message: parsed.error.message,
           retryable: false,
         });
-      const profile = await context.port.updateProfile(
-        environmentId,
-        requiredString(input, "profileId"),
-        parsed.data,
-      );
-      return { profile, sync: await shareProfiles(context, environmentId) };
+      const profileId = requiredString(input, "profileId");
+      const previous =
+        parsed.data.environmentIds === undefined
+          ? undefined
+          : (await authoritativeProfiles(context, environmentId)).find(
+              (candidate) => candidate.profileId === profileId,
+            );
+      const profile = await context.port.updateProfile(environmentId, profileId, parsed.data);
+      return { profile, sync: await shareProfiles(context, environmentId, { previous }) };
     }
     case "t3_delete_agent": {
       const environmentId = environmentWithAnyScope(context, input, ["create", "admin"]);
@@ -1667,11 +1694,9 @@ export async function callGatewayTool(
       );
       return {
         ...result,
-        sync: await shareProfiles(
-          context,
-          environmentId,
-          result.deletedAt ? { [result.profileId]: result.deletedAt } : undefined,
-        ),
+        sync: await shareProfiles(context, environmentId, {
+          deletedAt: result.deletedAt ? { [result.profileId]: result.deletedAt } : undefined,
+        }),
       };
     }
     case "t3_open_agents": {
@@ -2257,12 +2282,7 @@ export async function callGatewayTool(
           profile === undefined
             ? undefined
             : { profileId: profile.profileId as string, revision: profile.revision as number };
-        if (
-          profile !== undefined &&
-          Array.isArray(profile.environmentIds) &&
-          profile.environmentIds.length > 0 &&
-          !profile.environmentIds.includes(environmentId)
-        ) {
+        if (profile !== undefined && !assignedTo(profile, environmentId)) {
           throw new GatewayError({
             code: "scope_required",
             message: `Profile ${profile.name} is not allowed in environment ${environmentId}.`,

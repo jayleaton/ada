@@ -639,6 +639,10 @@ export interface OrchestratorV2Shape {
     ReadonlyArray<ThreadId>,
     OrchestratorV2Error
   >;
+  readonly listWaitingLinkRequests: () => Effect.Effect<
+    ReadonlyArray<{ readonly threadId: ThreadId; readonly turnItemId: TurnItemId }>,
+    OrchestratorV2Error
+  >;
   readonly countThreads: () => Effect.Effect<number, OrchestratorV2Error>;
   readonly listActiveShellIndex: () => Effect.Effect<
     ReadonlyArray<ActiveShellIndexEntry>,
@@ -19454,6 +19458,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           .pipe(Effect.mapError(shellProjectionError));
       },
     ),
+    listWaitingLinkRequests: Effect.fn("OrchestratorV2.listWaitingLinkRequests")(function () {
+      return projectionStore.listWaitingLinkRequests().pipe(Effect.mapError(shellProjectionError));
+    }),
     countThreads: Effect.fn("OrchestratorV2.countThreads")(function () {
       return projectionStore.countThreads().pipe(Effect.mapError(shellProjectionError));
     }),

@@ -14,6 +14,8 @@ import {
   MessageId,
   ModelSelection,
   OrchestratorMcpFailure,
+  PEER_AGENT_PROFILES_TOOL,
+  type PeerAgentProfilesRequest,
   type OrchestratorMcpRemoteThreadReadResult,
   type OrchestratorMcpThreadReadInput,
   type OrchestratorMcpThreadSendInput,
@@ -61,6 +63,34 @@ const LINK_LIFECYCLE: Readonly<Record<string, "settle" | "unsettle">> = {
   t3_unsettle_thread: "unsettle",
 };
 
+/**
+ * Agent library tools, which run here even for a linked environment: the port carries their
+ * calls over the link, and the copy to the other machines is made once, from here.
+ */
+const LIBRARY_TOOLS: ReadonlySet<string> = new Set([
+  "t3_list_agents",
+  "t3_create_agent",
+  "t3_update_agent",
+  "t3_delete_agent",
+]);
+
+/** Whether a link's scopes let agents here run `name` there through this server's port. */
+export const libraryToolOverLink = (name: string, scopes: ReadonlyArray<GatewayScope>) =>
+  LIBRARY_TOOLS.has(name) && (READ_TOOL.test(name) || changesLibrary(scopes));
+
+const changesLibrary = (scopes: ReadonlyArray<GatewayScope>) =>
+  scopes.some((scope) => scope === "create" || scope === "admin");
+
+const LINK_PROFILE_CALLS: ReadonlySet<string> = new Set<PeerAgentProfilesRequest["method"]>([
+  "listProfiles",
+  "createProfile",
+  "updateProfile",
+  "deleteProfile",
+  "replicateProfiles",
+]);
+
+const SERVER_MODES: ModeLimit = { runtimeMode: "full-access", interactionMode: "default" };
+
 const ToolData = Schema.Struct({ data: Schema.Unknown });
 
 /** A peer's refusal as the gateway reports it, keeping why. */
@@ -89,11 +119,80 @@ export const gatewayToolContext = Effect.gen(function* () {
   const peers = Option.getOrUndefined(yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient));
   // The tool catalog is promise-based; its relayed calls still run under this server's services.
   const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
+  const linkUnreachable = new GatewayError({
+    code: "environment_unavailable",
+    message: "This server cannot reach linked environments.",
+    retryable: false,
+  });
+  const shortOfFullAccess = (environmentId: string) =>
+    new GatewayError({
+      code: "scope_required",
+      message: `This server's link to ${environmentId} is short of full access, so agents here may only read there.`,
+      retryable: false,
+    });
+  /**
+   * One agent library call on a linked environment's own port. Any link reads its agents; only
+   * a full-access link changes them, which the peer checks again.
+   */
+  const profilesOverLink = Effect.fn("remoteThreads.profilesOverLink")(function* (
+    environmentId: string,
+    scopes: ReadonlyArray<GatewayScope>,
+    method: string,
+    args: ReadonlyArray<unknown>,
+    limits: ModeLimit,
+  ) {
+    if (peers === undefined) return yield* Effect.fail(linkUnreachable);
+    if (method !== "listProfiles" && !changesLibrary(scopes)) {
+      return yield* Effect.fail(shortOfFullAccess(environmentId));
+    }
+    const answer = yield* peers
+      .call({
+        environmentId: EnvironmentId.make(environmentId),
+        tool: PEER_AGENT_PROFILES_TOOL,
+        // Omitted trailing arguments stay omitted rather than arriving as null.
+        arguments: {
+          method,
+          args: args.slice(0, args.findLastIndex((arg) => arg !== undefined) + 1),
+        },
+        limits,
+        success: ToolData,
+      })
+      .pipe(
+        Effect.mapError((failure) =>
+          failure.message.includes(`Tool '${PEER_AGENT_PROFILES_TOOL}' not found`)
+            ? new GatewayError({
+                code: "upstream_failure",
+                message: `${APP_NAME} on ${environmentId} is too old to share agents over this server's link. Update it there.`,
+                retryable: false,
+              })
+            : fromPeerFailure(failure),
+        ),
+      );
+    return answer.data;
+  });
   /** Relayed calls carry the calling chat's modes, so the app answering applies them too. */
   const relayFor = (modeCeiling?: ModeLimit): GatewayPortRelay | undefined =>
     broker && {
       invoke: (method, args, environmentIds, ceiling = modeCeiling) =>
-        runPromise(broker.forward(method, args, environmentIds, ceiling)),
+        runPromise(
+          Effect.gen(function* () {
+            const [target, ...rest] = args;
+            // With no app relaying it, a linked environment's agents are reached over the link.
+            if (LINK_PROFILE_CALLS.has(method) && typeof target === "string") {
+              const route = yield* broker.linkRoute(target);
+              if (Option.isSome(route)) {
+                return yield* profilesOverLink(
+                  target,
+                  route.value.scopes,
+                  method,
+                  rest,
+                  ceiling ?? SERVER_MODES,
+                );
+              }
+            }
+            return yield* broker.forward(method, args, environmentIds, ceiling);
+          }),
+        ),
     };
   // The catalog reads grants synchronously, so it is shown the last roster-bounded view;
   // every relayed call is still checked live by the broker.
@@ -127,7 +226,7 @@ export const gatewayToolContext = Effect.gen(function* () {
   /**
    * Runs a T3 Agents tool there over this server's own link. The peer holds every call to the
    * link's access and its fences; here a link short of full access only reads, and settling is
-   * the one change a full-access link carries.
+   * the one change a full-access link carries this way. Agent library tools never come here.
    */
   const overLink = Effect.fn("remoteThreads.overLink")(function* (
     environmentId: string,
@@ -136,15 +235,7 @@ export const gatewayToolContext = Effect.gen(function* () {
     args: Record<string, unknown>,
     limits: ModeLimit,
   ) {
-    if (peers === undefined) {
-      return yield* Effect.fail(
-        new GatewayError({
-          code: "environment_unavailable",
-          message: "This server cannot reach linked environments.",
-          retryable: false,
-        }),
-      );
-    }
+    if (peers === undefined) return yield* Effect.fail(linkUnreachable);
     const { environmentId: _target, ...rest } = args;
     const target = EnvironmentId.make(environmentId);
     if (READ_TOOL.test(name)) {
@@ -173,13 +264,13 @@ export const gatewayToolContext = Effect.gen(function* () {
       return { status: "succeeded" as const };
     }
     return yield* Effect.fail(
-      new GatewayError({
-        code: "scope_required",
-        message: scopes.includes("lifecycle")
-          ? `${name} is not carried over this server's link to ${environmentId}: agents here may read there, settle chats and nest them under a parent. Use t3_thread_send, t3_thread_launch or t3_thread_interrupt with environmentId for work this machine started there.`
-          : `This server's link to ${environmentId} is short of full access, so agents here may only read there.`,
-        retryable: false,
-      }),
+      scopes.includes("lifecycle")
+        ? new GatewayError({
+            code: "scope_required",
+            message: `${name} is not carried over this server's link to ${environmentId}: agents here may read there, settle chats and nest them under a parent. Use t3_thread_send, t3_thread_launch or t3_thread_interrupt with environmentId for work this machine started there.`,
+            retryable: false,
+          })
+        : shortOfFullAccess(environmentId),
     );
   });
   return {

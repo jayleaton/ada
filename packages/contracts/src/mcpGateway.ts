@@ -269,6 +269,25 @@ export type McpGatewayRelayThreadTaskRequest = typeof McpGatewayRelayThreadTaskR
 export const PEER_THREAD_TASK_TOOL = "t3_peer_thread_task";
 
 /**
+ * One agent library call a linked server makes on a peer. It is the runtime port's own call,
+ * whose environment is always the peer's, so `args` holds the arguments after that one.
+ */
+export const PeerAgentProfilesRequest = Schema.Struct({
+  method: Schema.Literals([
+    "listProfiles",
+    "createProfile",
+    "updateProfile",
+    "deleteProfile",
+    "replicateProfiles",
+  ]),
+  args: Schema.Array(Schema.Json),
+});
+export type PeerAgentProfilesRequest = typeof PeerAgentProfilesRequest.Type;
+
+/** The MCP tool a linked server calls to read or change a peer's agents; never listed to agents. */
+export const PEER_AGENT_PROFILES_TOOL = "t3_peer_agent_profiles";
+
+/**
  * The runtime port calls a server makes through a connected app for itself, each with the
  * schema of its arguments and of its answer. The first argument is always the environment the
  * call acts on. Settle and task answers are read by their callers, so they stay unknown here.

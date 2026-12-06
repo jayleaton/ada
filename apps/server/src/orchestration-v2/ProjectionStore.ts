@@ -737,6 +737,11 @@ export interface ProjectionStoreV2Shape {
     ReadonlyArray<ThreadId>,
     ProjectionStoreV2Error
   >;
+  /** Every link card still waiting for the user, in any thread. */
+  readonly listWaitingLinkRequests: () => Effect.Effect<
+    ReadonlyArray<{ readonly threadId: ThreadId; readonly turnItemId: TurnItemId }>,
+    ProjectionStoreV2Error
+  >;
   /** Threads that are not deleted, archived ones included. */
   readonly countThreads: () => Effect.Effect<number, ProjectionStoreV2Error>;
   /** Every active thread, in shell order. */
@@ -10773,6 +10778,22 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       Effect.mapError(shellSnapshotReadError),
     );
 
+    const listWaitingLinkRequests = Effect.fn("ProjectionStore.listWaitingLinkRequests")(
+      function* () {
+        // Same predicate as migration 072's partial index.
+        const rows = yield* sql<{ readonly thread_id: string; readonly turn_item_id: string }>`
+        SELECT thread_id, turn_item_id
+        FROM orchestration_v2_projection_turn_items
+        WHERE type = 'link_request' AND status = 'waiting'
+      `;
+        return rows.map((row) => ({
+          threadId: ThreadId.make(row.thread_id),
+          turnItemId: TurnItemId.make(row.turn_item_id),
+        }));
+      },
+      Effect.mapError(shellSnapshotReadError),
+    );
+
     const countThreads = Effect.fn("ProjectionStore.countThreads")(function* () {
       const rows = yield* sql<{ readonly count: number }>`
         SELECT COUNT(*) AS count FROM orchestration_v2_projection_threads WHERE deleted_at IS NULL
@@ -11171,6 +11192,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getShellSnapshot: readOnReader(getShellSnapshot),
       getPullRequestSnapshot: readOnReader(getPullRequestSnapshot),
       listActiveSubagentThreadIds: readOnReader(listActiveSubagentThreadIds),
+      listWaitingLinkRequests: readOnReader(listWaitingLinkRequests),
       countThreads: readOnReader(countThreads),
       listActiveShellIndex: readOnReader(listActiveShellIndex),
       listActiveThreads: readOnReader(listActiveThreads),
