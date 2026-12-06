@@ -129,7 +129,7 @@ describe("persistence error correlation", () => {
         )
         VALUES (
           ${id},
-          ${credential},
+          ${AuthPairingLinks.hashPairingCredential(credential)},
           ${"one-time-token"},
           ${scopesPayload},
           ${subject},
