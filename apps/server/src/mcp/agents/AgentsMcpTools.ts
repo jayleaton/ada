@@ -127,6 +127,52 @@ export const layer = McpToolAccess.toLayer(
     const local = yield* gatewayToolContext;
     const context = local?.context;
 
+    /**
+     * A chat that nests a profile-less chat on another environment under itself takes it as a
+     * task, so its follower reports when the child finishes. A named child adopts its own task
+     * there (ThreadTaskService.followParent); assigning it here too would race that adoption
+     * with a second capability.
+     */
+    const assignAdoptedRemoteChild = (
+      name: string,
+      args: Readonly<Record<string, unknown>>,
+      caller: { readonly environmentId: string; readonly threadId: string } | undefined,
+      readThread: Effect.Effect<unknown>,
+    ) =>
+      local === undefined ||
+      caller === undefined ||
+      name !== "t3_set_thread_parent" ||
+      typeof args.environmentId !== "string" ||
+      typeof args.threadId !== "string" ||
+      args.environmentId === local.environmentId ||
+      args.parentThreadId !== caller.threadId ||
+      args.parentEnvironmentId !== local.environmentId
+        ? Effect.undefined
+        : readThread.pipe(
+            Effect.map(
+              (thread) =>
+                thread as
+                  | {
+                      readonly title?: unknown;
+                      readonly profileSnapshot?: { readonly profileId?: unknown } | null;
+                    }
+                  | undefined,
+            ),
+            Effect.flatMap((thread) => {
+              if (thread === undefined || thread.profileSnapshot?.profileId != null) {
+                return Effect.undefined;
+              }
+              const title = thread.title;
+              return assignRemoteChild({
+                ownerThreadId: ThreadId.make(caller.threadId),
+                workerThreadId: ThreadId.make(args.threadId as string),
+                workerEnvironmentId: EnvironmentId.make(args.environmentId as string),
+                summary:
+                  typeof title === "string" && title.length > 0 ? title : String(args.threadId),
+              });
+            }),
+          );
+
     const handle = (name: string) => {
       const defaultEnvironment = requiresEnvironment(name);
       return (payload: Readonly<Record<string, unknown>>) =>
@@ -152,6 +198,20 @@ export const layer = McpToolAccess.toLayer(
               ),
             );
           }
+          // An OAuth client has no calling thread; the gateway then needs explicit targets.
+          const caller =
+            invocation.thread === undefined
+              ? undefined
+              : { environmentId: local.environmentId, threadId: invocation.thread.threadId };
+          // A peer cannot tell the calling chat is here, so nesting under it names this environment.
+          if (
+            name === "t3_set_thread_parent" &&
+            caller !== undefined &&
+            args.parentThreadId === caller.threadId &&
+            args.parentEnvironmentId === undefined
+          ) {
+            args.parentEnvironmentId = caller.environmentId;
+          }
           // With no app relaying it, an environment this server links to runs the tool there.
           const target = args.environmentId;
           const linked =
@@ -168,17 +228,32 @@ export const layer = McpToolAccess.toLayer(
             const outcome = yield* local
               .overLink(target, linked, name, args, loaded.limits)
               .pipe(Effect.result);
+            if (outcome._tag === "Failure") {
+              return toCallToolResult(failure(outcome.failure, requestContext(args)));
+            }
+            const taskWarning = yield* assignAdoptedRemoteChild(
+              name,
+              args,
+              caller,
+              local
+                .overLink(
+                  target,
+                  linked,
+                  "t3_get_thread",
+                  { threadId: args.threadId },
+                  loaded.limits,
+                )
+                .pipe(Effect.orElseSucceed(() => undefined)),
+            );
             return toCallToolResult(
-              outcome._tag === "Success"
-                ? success(outcome.success, args)
-                : failure(outcome.failure, requestContext(args)),
+              success(
+                taskWarning === undefined
+                  ? outcome.success
+                  : { ...(outcome.success as object), taskWarning },
+                args,
+              ),
             );
           }
-          // An OAuth client has no calling thread; the gateway then needs explicit targets.
-          const caller =
-            invocation.thread === undefined
-              ? undefined
-              : { environmentId: local.environmentId, threadId: invocation.thread.threadId };
           // A relayed call runs there as the app's user, and a local one as this server's own
           // client, so neither end sees the calling chat's modes; they are enforced here.
           // Refused here first; the app answering a relayed call applies the same limits to the
@@ -193,6 +268,26 @@ export const layer = McpToolAccess.toLayer(
             runGatewayTool(toolContext, name, args, { caller }),
           ).pipe(
             Effect.flatMap((run) => {
+              if (run.ok && name === "t3_set_thread_parent") {
+                return assignAdoptedRemoteChild(
+                  name,
+                  args,
+                  caller,
+                  Effect.promise(() =>
+                    context.port
+                      .getThread(String(args.environmentId), String(args.threadId))
+                      .catch(() => undefined),
+                  ),
+                ).pipe(
+                  Effect.map((taskWarning) =>
+                    toCallToolResult(
+                      taskWarning === undefined
+                        ? run.result
+                        : success({ ...(run.value as object), taskWarning }, args),
+                    ),
+                  ),
+                );
+              }
               const created = run.ok ? (run.value as { threadId?: unknown }) : undefined;
               const isNamedRemoteChild =
                 caller !== undefined &&
@@ -200,7 +295,7 @@ export const layer = McpToolAccess.toLayer(
                 CREATE_TOOLS.has(name) &&
                 typeof created.threadId === "string" &&
                 args.environmentId !== local.environmentId &&
-                args.parentThreadId === undefined &&
+                (args.parentThreadId === undefined || args.parentThreadId === caller.threadId) &&
                 (typeof args.profileId === "string" || typeof args.profile === "string");
               if (!isNamedRemoteChild) return Effect.succeed(toCallToolResult(run.result));
               return assignRemoteChild({

@@ -116,8 +116,8 @@ places, and a new RPC either stream adds is reachable through the port. Calls fo
 environments route to a connected app over `mcpGateway.connect`; the app only answers for
 environments its user granted, and the server applies those grants' scopes. An environment no
 app relays is reached over this server's own stored link instead (`PeerMcpClient`), capped by
-the link's access: reads at any access, settle and unsettle only at full access, nothing else,
-so a headless server needs no app for that. Keep tools that
+the link's access: reads at any access; settle, unsettle and setting a chat's parent only at
+full access; nothing else, so a headless server needs no app for that. Keep tools that
 need the gateway's event store in `GATEWAY_ONLY_TOOLS`.
 
 ### Children and subagents
@@ -151,7 +151,11 @@ Lineage.
 
 Parent links may point at a chat on another machine through `parentEnvironmentId`. A server
 cannot check a parent it does not host, so it validates existence and cycles only for local
-parents; clients resolve parents by both IDs.
+parents; clients resolve parents by both IDs. The task record is the only channel back to that
+parent, so a cross-machine child must get one however it was nested. A named child moved under a
+remote parent adopts its own task, which reaches the parent on first delivery; a chat that nests a
+profile-less remote chat under itself assigns it. Never both: two adopters mint two capabilities,
+and a failed assignment would leave each side holding a different one.
 
 ### Child tasks
 
@@ -171,7 +175,9 @@ record (`apps/server/src/threadTask/`). Three distinctions are easy to collapse 
   quiet. The send is refused atomically if the parent became busy; a refused send is retried with
   a new command id. Runs that ended before the first start with this feature
   (`child_attention_baseline`) are never news. A child its parent settled was handled; one that
-  settled itself after its turn still reports once. Children on other environments are read by
+  settled itself after its turn still reports once. A block the parent was told about and the
+  user then answered in the child is news once; requests record no responder, so one resolved
+  while the parent was running counts as the parent's own answer. Children on other environments are read by
   `RemoteChildFollower` on the parent's environment, only while the parent can hear them.
 - **Consent is not acceptance.** `settleWhenAccepted` is the owner's standing permission to settle;
   the owner's `accept` names one DONE revision after its gates pass. Any content change bumps the

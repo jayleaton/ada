@@ -72,6 +72,7 @@ const devBox = EnvironmentId.make("environment-dev-box");
 const macBook = EnvironmentId.make("2549ba75-2a91-4554-8baa-88e6ae0efa48");
 const captain = ThreadId.make("captain");
 const child = ThreadId.make("mcp-thread-v2-macbook-child");
+const plainChild = ThreadId.make("mcp-thread-v2-macbook-plain");
 /** A thread the MacBook does not have: its snapshot fails and its thread list leaves it out. */
 const missing = ThreadId.make("77647f60-dd5b-4d53-b383-9deb47912b88");
 const instanceId = ProviderInstanceId.make("codex");
@@ -116,7 +117,9 @@ const makeMacBook = (
     interactionMode: "default",
     parentThreadId: captain,
     parentEnvironmentId: devBox,
-    profileSnapshot: { profileId: "cody", profileName: "Cody", revision: 1 },
+    ...(threadId === plainChild
+      ? {}
+      : { profileSnapshot: { profileId: "cody", profileName: "Cody", revision: 1 } }),
     settledAt: null,
     runs: runs() ?? [
       {
@@ -827,6 +830,7 @@ it.effect.each([
   "with no app attached, agents reach a linked machine within its $link link",
   ({ link, settles }) => {
     const macbook = makeMacBook();
+    const record = newRecord();
     return Effect.gen(function* () {
       const listed = yield* callAgentsTool("t3_list_environments", {});
       expect(JSON.stringify(listed.structuredContent)).toContain(macBook);
@@ -847,6 +851,28 @@ it.effect.each([
       expect(macbook.called("peer:t3_thread_organize").map((call) => call.args[0])).toEqual(
         settles ? [{ threadId: child, action: "settle" }] : [],
       );
+      // So is nesting a chat there under this one. A profile-less chat becomes its task here;
+      // a named one adopts its own task there.
+      for (const threadId of [child, plainChild]) {
+        const nested = yield* callAgentsTool("t3_set_thread_parent", {
+          environmentId: macBook,
+          threadId,
+          parentThreadId: captain,
+        });
+        expect(nested.isError).toBe(!settles);
+      }
+      expect(macbook.called("peer:t3_set_thread_parent").map((call) => call.args[0])).toEqual(
+        settles
+          ? [child, plainChild].map((threadId) => ({
+              threadId,
+              parentThreadId: captain,
+              parentEnvironmentId: devBox,
+            }))
+          : [],
+      );
+      expect(
+        record.assigned.map(({ env, input }) => [env, (input as { threadId: string }).threadId]),
+      ).toEqual(settles ? [[macBook, plainChild]] : []);
       const sent = yield* callAgentsTool("t3_send_message", {
         environmentId: macBook,
         threadId: child,
@@ -860,7 +886,7 @@ it.effect.each([
       Effect.provide(
         layerAgentsToolkit.pipe(
           Layer.provideMerge(McpServer.McpServer.layer),
-          Layer.provideMerge(makeLayer(macbook, newRecord(), { noApp: true, link })),
+          Layer.provideMerge(makeLayer(macbook, record, { noApp: true, link })),
         ),
       ),
     );

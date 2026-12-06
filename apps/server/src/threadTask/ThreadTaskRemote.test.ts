@@ -883,6 +883,39 @@ it.effect("a named child launched on another environment is in its Captain's swe
   ),
 );
 
+it.effect("a named chat moved under a Captain on another environment joins its sweep", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const network = yield* makeNetwork;
+      const envA = yield* environment(network, A);
+      const envB = yield* environment(network, B);
+      const tasksA = yield* envA.startService;
+      const tasksB = yield* envB.startService;
+      yield* envA.create(captain);
+      yield* envB.create(worker, undefined, "cody");
+      yield* envB.run(
+        Effect.flatMap(OrchestratorV2, (orchestrator) =>
+          orchestrator.dispatch({
+            type: "thread.metadata.update",
+            commandId: CommandId.make("move:worker"),
+            threadId: worker,
+            parentThreadId: captain,
+            parentEnvironmentId: A,
+          }),
+        ),
+      );
+      yield* tasksB.drain;
+      yield* tasksA.drain;
+
+      const sweep = (yield* tasksA.read(asCaptain, {})).tasks;
+      assert.deepEqual(
+        sweep.map((view) => [view.task.workerThreadId, view.task.workerEnvironmentId]),
+        [[worker, B]],
+      );
+    }),
+  ),
+);
+
 it.effect("a chat's task calls to another environment carry the chat's own modes", () =>
   Effect.scoped(
     Effect.gen(function* () {

@@ -1332,6 +1332,22 @@ async function assertRecoverableHistoricalSend(
  * A thread read whose failure is checked against the environment's thread list. A snapshot
  * error does not say whether the thread exists, and relays pass errors on only as text.
  */
+/** Whether the calling chat is the thread's own parent, which may settle it without asking. */
+async function isCallersChild(
+  context: GatewayToolContext,
+  invocation: GatewayInvocation,
+  environmentId: string,
+  threadId: string,
+) {
+  const caller = invocation.caller;
+  if (caller === undefined) return false;
+  const thread = await context.port.getThread(environmentId, threadId).catch(() => undefined);
+  return (
+    thread?.parentThreadId === caller.threadId &&
+    (thread.parentEnvironmentId ?? environmentId) === caller.environmentId
+  );
+}
+
 async function getThreadOrNotFound(
   context: GatewayToolContext,
   environmentId: string,
@@ -1529,11 +1545,15 @@ export async function callGatewayTool(
     }
     case "t3_settle_thread": {
       const environmentId = environmentWithScope(context, input, "lifecycle");
-      if (input.confirmed !== true)
+      const threadId = requiredString(input, "threadId");
+      if (
+        input.confirmed !== true &&
+        !(await isCallersChild(context, invocation, environmentId, threadId))
+      )
         throw new Error("Ask the user before settling the source conversation.");
       if (!context.port.settleThread)
         throw new Error("Thread settlement is unavailable in this runtime.");
-      return context.port.settleThread(environmentId, requiredString(input, "threadId"));
+      return context.port.settleThread(environmentId, threadId);
     }
     case "t3_unsettle_thread": {
       const environmentId = environmentWithScope(context, input, "lifecycle");
@@ -1548,7 +1568,12 @@ export async function callGatewayTool(
       const parentThreadId =
         input.parentThreadId === null ? null : requiredString(input, "parentThreadId");
       const parentEnvironmentId =
-        typeof input.parentEnvironmentId === "string" ? input.parentEnvironmentId : undefined;
+        typeof input.parentEnvironmentId === "string"
+          ? input.parentEnvironmentId
+          : // The calling chat is on the caller's environment, even when named explicitly.
+            parentThreadId !== null && parentThreadId === invocation.caller?.threadId
+            ? invocation.caller.environmentId
+            : undefined;
       return context.port.setThreadParent(
         environmentId,
         requiredString(input, "threadId"),

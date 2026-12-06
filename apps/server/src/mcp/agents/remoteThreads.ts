@@ -153,6 +153,12 @@ export const gatewayToolContext = Effect.gen(function* () {
         .pipe(Effect.mapError(fromPeerFailure));
       return read.data;
     }
+    if (name === "t3_set_thread_parent" && scopes.includes("lifecycle")) {
+      yield* peers
+        .call({ environmentId: target, tool: name, arguments: rest, limits, success: ToolData })
+        .pipe(Effect.mapError(fromPeerFailure));
+      return { status: "succeeded" as const };
+    }
     const action = LINK_LIFECYCLE[name];
     if (action !== undefined && scopes.includes("lifecycle")) {
       yield* peers
@@ -170,7 +176,7 @@ export const gatewayToolContext = Effect.gen(function* () {
       new GatewayError({
         code: "scope_required",
         message: scopes.includes("lifecycle")
-          ? `${name} is not carried over this server's link to ${environmentId}: agents here may read there and settle chats. Use t3_thread_send, t3_thread_launch or t3_thread_interrupt with environmentId for work this machine started there.`
+          ? `${name} is not carried over this server's link to ${environmentId}: agents here may read there, settle chats and nest them under a parent. Use t3_thread_send, t3_thread_launch or t3_thread_interrupt with environmentId for work this machine started there.`
           : `This server's link to ${environmentId} is short of full access, so agents here may only read there.`,
         retryable: false,
       }),

@@ -6,6 +6,7 @@ import {
   type OrchestrationV2ChildAttentionReport,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Notification,
+  type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
   type ThreadId,
   threadParentRelationship,
@@ -44,6 +45,8 @@ export interface ChildReading {
   /** Finished, stopped and failed children wait this long, so a continuation can supersede them. */
   readonly settledAtMs: number | null;
   readonly lastMessage?: string;
+  /** The user answered the block its parent was told about, in the child's own chat. */
+  readonly unblocked?: "question" | "approval";
 }
 
 export const DIGEST_MESSAGE_PREFIX = "message:child-attention:";
@@ -111,6 +114,9 @@ function digestLine(reading: ChildReading): string {
   const where =
     reading.environmentId === undefined ? "" : `, environmentId ${reading.environmentId}`;
   const subject = `- ${label} (threadId ${threadId}${where})`;
+  if (reading.unblocked !== undefined) {
+    return `${subject}: the user answered its ${reading.unblocked} in that chat, and it is working again. Drop any question you raised about it; you hear when it finishes.`;
+  }
   switch (attention.state) {
     case "finished":
       return `${subject} finished.${quote(reading.lastMessage)} Check its deliverable, then take the next step or settle it.`;
@@ -159,10 +165,13 @@ function renderDigest(readings: ReadonlyArray<ChildReading>): {
       summary:
         only === undefined
           ? `${readings.length} child chats need you`
-          : `Child thread${label === undefined ? "" : ` "${label}"`} ${only.attention.state.replace("-", " ")}`,
+          : `Child thread${label === undefined ? "" : ` "${label}"`} ${only.unblocked === undefined ? only.attention.state.replace("-", " ") : `${only.unblocked} answered`}`,
     },
   };
 }
+
+const BLOCKED_KEY = /^needs-(input|approval):(.+)$/;
+const UNBLOCKED_KEY_PREFIX = "unblocked:";
 
 const blocking = (state: OrchestrationV2ChildAttention["state"]) =>
   state === "needs-input" || state === "needs-approval";
@@ -177,13 +186,26 @@ export function dueReport(
   nowMs: number,
 ): OrchestrationV2ChildAttentionReport | "capped" | null {
   if (!childAttentionIsActionable(reading.attention)) return null;
-  const key = childAttentionKey(reading.attention);
+  return windowedReport(
+    childAttentionKey(reading.attention),
+    reported,
+    nowMs,
+    blocking(reading.attention.state),
+  );
+}
+
+function windowedReport(
+  key: string,
+  reported: OrchestrationV2ChildAttentionReport | undefined,
+  nowMs: number,
+  uncapped: boolean,
+): OrchestrationV2ChildAttentionReport | "capped" | null {
   if (reported?.key === key) return null;
   const windowOpen =
     reported !== undefined &&
     nowMs - DateTime.toEpochMillis(DateTime.makeUnsafe(reported.windowStartedAt)) <
       Duration.toMillis(WAKE_WINDOW);
-  if (windowOpen && reported.wakes >= MAX_WAKES_PER_WINDOW && !blocking(reading.attention.state)) {
+  if (windowOpen && reported.wakes >= MAX_WAKES_PER_WINDOW && !uncapped) {
     return "capped";
   }
   return {
@@ -361,6 +383,60 @@ const make = Effect.gen(function* () {
       );
   });
 
+  /**
+   * Children working again after a block the parent was told about. Only a request answered
+   * while the parent was not running is news: the parent answered any other itself.
+   */
+  const readUnblocked = Effect.fn("ChildAttentionService.readUnblocked")(function* (
+    parentThreadId: ThreadId,
+    readings: ReadonlyArray<ChildReading>,
+    reported: Readonly<Record<string, OrchestrationV2ChildAttentionReport>>,
+  ) {
+    const news: Array<{ readonly reading: ChildReading; readonly key: string }> = [];
+    const handled: Record<string, OrchestrationV2ChildAttentionReport> = {};
+    let parentRuns: ReadonlyArray<OrchestrationV2Run> | undefined;
+    for (const reading of readings) {
+      const previous = reported[reading.threadId];
+      const match = BLOCKED_KEY.exec(previous?.key ?? "");
+      if (
+        previous === undefined ||
+        match === null ||
+        reading.environmentId !== undefined ||
+        reading.attention.state !== "working"
+      ) {
+        continue;
+      }
+      const [, kind, blockedOn] = match;
+      const key = `${UNBLOCKED_KEY_PREFIX}${blockedOn}`;
+      // The key ends with the request id; ids, like run ids, may contain colons.
+      const request = (yield* projections.getThreadRecords(reading.threadId, ["runtimeRequests"], {
+        runtimeRequestStatuses: ["resolved"],
+      })).runtimeRequests.find((candidate) => blockedOn!.endsWith(`:${candidate.id}`));
+      parentRuns ??= (yield* projections.getThreadRecords(parentThreadId, ["runs"], {
+        latestRunLimit: 5,
+      })).runs;
+      const resolvedMs =
+        request?.resolvedAt == null ? null : DateTime.toEpochMillis(request.resolvedAt);
+      const parentRan =
+        resolvedMs === null ||
+        parentRuns.some(
+          (run) =>
+            run.startedAt !== null &&
+            DateTime.toEpochMillis(run.startedAt) <= resolvedMs &&
+            (run.completedAt === null || DateTime.toEpochMillis(run.completedAt) >= resolvedMs),
+        );
+      if (parentRan) {
+        handled[reading.threadId] = { ...previous, key };
+      } else {
+        news.push({
+          reading: { ...reading, unblocked: kind === "input" ? "question" : "approval" },
+          key,
+        });
+      }
+    }
+    return { news, handled };
+  });
+
   const reconcileLocked = Effect.fn("ChildAttentionService.reconcileLocked")(function* (
     parentThreadId: ThreadId,
   ) {
@@ -396,10 +472,32 @@ const make = Effect.gen(function* () {
         reading.settledAtMs >= baselineMs,
     );
     const reported = parent.childAttentionReported ?? {};
-    const reports = readings.map((reading) => ({
-      reading,
-      report: dueReport(reading, reported[reading.threadId], nowMs),
-    }));
+    const unblocked = yield* readUnblocked(parentThreadId, readings, reported);
+    if (Object.keys(unblocked.handled).length > 0) {
+      yield* engine.dispatch({
+        type: "thread.child-attention.sync",
+        commandId: CommandId.make(
+          `server:child-attention-handled:${parentThreadId}:${fnv1a(
+            Object.entries(unblocked.handled)
+              .map(([child, report]) => `${child}=${report.key}`)
+              .toSorted()
+              .join("|"),
+          )}`,
+        ),
+        threadId: parentThreadId,
+        reported: unblocked.handled,
+      });
+    }
+    const reports = [
+      ...readings.map((reading) => ({
+        reading,
+        report: dueReport(reading, reported[reading.threadId], nowMs),
+      })),
+      ...unblocked.news.map(({ reading, key }) => ({
+        reading,
+        report: windowedReport(key, reported[reading.threadId], nowMs, false),
+      })),
+    ];
     const due = reports.flatMap(({ reading, report }) =>
       report === null || report === "capped" ? [] : [{ reading, report }],
     );
