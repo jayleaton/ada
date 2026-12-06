@@ -1244,6 +1244,10 @@ export const OrchestratorMcpEnvironmentLinkInput = Schema.Struct({
   requestedAccess: Schema.optional(AuthMcpClientAccess).annotate({
     description: "Suggested access. The user picks; default approval-required.",
   }),
+  withdraw: Schema.optional(TurnItemId).annotate({
+    description:
+      "The turnItemId of your own pending card, to close it unanswered, e.g. once that machine was linked another way. Pass nothing else.",
+  }),
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
 });
 export type OrchestratorMcpEnvironmentLinkInput = typeof OrchestratorMcpEnvironmentLinkInput.Type;
@@ -1267,7 +1271,7 @@ export const OrchestratorMcpEnvironmentLinkResult = Schema.Union([
   Schema.Struct({
     status: Schema.Literals(["declined", "cancelled"]).annotate({
       description:
-        "declined: the user chose not to. cancelled: the card closed unanswered, when the thread was stopped or archived.",
+        "declined: the user chose not to. cancelled: the card closed unanswered, when the thread was stopped or archived or you withdrew it.",
     }),
   }),
   Schema.Struct({

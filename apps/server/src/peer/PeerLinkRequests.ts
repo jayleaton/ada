@@ -28,6 +28,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
@@ -156,10 +157,16 @@ const make = Effect.gen(function* () {
   const lifecycleLocks = yield* KeyedLock.make<ThreadId>();
 
   /**
-   * Closes a card still waiting when its agent retries naming a machine linked
-   * meanwhile. Nothing wakes the agent: the retry itself returns the link.
+   * Ends a card still waiting, unless an answer already holds it. `wake`
+   * tells the agent; a retry or withdrawal returns the outcome itself.
    */
-  const closeAsLinked = (threadId: ThreadId, turnItemId: TurnItemId, linked: PeerLink) =>
+  const closePending = (
+    threadId: ThreadId,
+    turnItemId: TurnItemId,
+    outcome: LinkRequestOutcome,
+    commandSuffix: string,
+    wake: boolean,
+  ) =>
     answerLocks.withLock(
       turnItemId,
       lifecycleLocks.withLock(
@@ -172,18 +179,60 @@ const make = Effect.gen(function* () {
             card.runId === null ||
             card.nodeId === null
           ) {
-            return;
+            return card;
           }
+          const ask = { ...card, runId: card.runId, nodeId: card.nodeId };
           yield* record(
-            { ...card, runId: card.runId, nodeId: card.nodeId },
-            linkedOutcome(linked),
-            CommandId.make(`link-request:${card.id}:linked-on-retry`),
-            undefined,
+            ask,
+            outcome,
+            CommandId.make(`link-request:${card.id}:${commandSuffix}`),
+            wake
+              ? {
+                  messageId: MessageId.make(`message:link-request:${card.id}`),
+                  ...outcomeNotice(card, outcome),
+                }
+              : undefined,
             yield* answerLocks.activeKeys,
           );
+          return { ...card, ...outcome };
         }),
       ),
     );
+
+  /** Closes a card still waiting when its agent retries naming a machine linked meanwhile. */
+  const closeAsLinked = (threadId: ThreadId, turnItemId: TurnItemId, linked: PeerLink) =>
+    closePending(threadId, turnItemId, linkedOutcome(linked), "linked-on-retry", false);
+
+  /**
+   * A machine linked any other way (Settings, the CLI, a tailnet device, another
+   * card) answers every card still asking for it, and tells each agent.
+   */
+  const closeCardsFor = Effect.fn("PeerLinkRequests.closeCardsFor")(function* (linked: PeerLink) {
+    const origins = new Set(linked.urls.flatMap((url) => URL.parse(url)?.origin ?? []));
+    for (const { threadId, turnItemId } of yield* threadManagement.listWaitingLinkRequests()) {
+      const card = yield* readCard(threadId, turnItemId);
+      if (card === undefined) continue;
+      const asked =
+        card.environmentId !== undefined
+          ? card.environmentId === linked.environmentId
+          : card.url !== undefined && origins.has(URL.parse(card.url)?.origin ?? "");
+      if (!asked) continue;
+      yield* closePending(threadId, turnItemId, linkedOutcome(linked), "linked-elsewhere", true);
+    }
+  });
+
+  const changes = yield* peerLinks.subscribeChanges;
+  yield* changes.pipe(
+    Stream.runForEach((environmentId) =>
+      usableLink(environmentId).pipe(
+        Effect.flatMap(Option.match({ onNone: () => Effect.void, onSome: closeCardsFor })),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not close link cards for a new link", { environmentId, cause }),
+        ),
+      ),
+    ),
+    Effect.forkScoped,
+  );
 
   const request: PeerLinkRequests["Service"]["request"] = Effect.fn("PeerLinkRequests.request")(
     function* (scope, input) {
@@ -204,6 +253,22 @@ const make = Effect.gen(function* () {
           code: "orchestration_error",
           message: `Unable to read the link request: ${errorMessage(error)}`,
         });
+      if (input.withdraw !== undefined) {
+        const withdrawn = yield* closePending(
+          threadId,
+          input.withdraw,
+          { linkStatus: "cancelled" },
+          "withdrawn",
+          false,
+        ).pipe(Effect.mapError(unreadable));
+        if (withdrawn === undefined) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "No link card with that turnItemId was asked in this thread.",
+          });
+        }
+        return resultOf(withdrawn);
+      }
       if (input.url !== undefined && input.environmentId !== undefined) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
