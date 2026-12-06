@@ -51,11 +51,9 @@ import { RightPanelResizeHandle } from "../preview/RightPanelResizeHandle";
 import {
   agentColorFor,
   agentRunParentKey,
-  excludePinnedAgentThreads,
   groupAgentThreads,
-  nestAgentRuns,
   selectAgentSidebarThreads,
-  selectAgentWorkspaceThreads,
+  selectAgentsBoard,
   selectPinnedAgentThreads,
   selectAgentRunPendingWork,
   type AgentCardChildren,
@@ -69,6 +67,9 @@ import { openCommandPalette } from "../../commandPaletteBus";
 import { Dialog, DialogPopup, DialogTitle, DialogDescription } from "../ui/dialog";
 import { Button } from "../ui/button";
 import { APP_NAME } from "@t3tools/shared/branding";
+import { settledShelfFrontier } from "@t3tools/client-runtime/state/threads";
+import { THREAD_LIST_SETTLED_PAGE_COUNT } from "@t3tools/client-runtime/state/thread-list";
+import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
 
 const agentFilterSchema = Schema.NullOr(Schema.String);
 const agentOrderSchema = Schema.Array(Schema.String);
@@ -83,9 +84,22 @@ type AgentEditorState =
     }
   | { readonly step: "edit"; readonly profile: McpGatewayProfile };
 
+/** The Settled shelf: older settled chats load in pages as it grows. */
+interface AgentSettledShelf {
+  readonly threads: readonly EnvironmentThreadShell[];
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly canShowMore: boolean;
+  readonly loading: boolean;
+  readonly failed: boolean;
+  readonly onShowMore: () => void;
+}
+
 function AgentThreadList({
   threads,
   pinned,
+  orphaned,
+  settledShelf,
   onContextMenu,
   onSettleAction,
   profiles,
@@ -96,15 +110,16 @@ function AgentThreadList({
   profiles: readonly McpGatewayProfile[];
   threads: readonly EnvironmentThreadShell[];
   pinned: readonly EnvironmentThreadShell[];
+  /** Child chats without an agent whose parent card is gone; see selectOrphanedAgentRuns. */
+  orphaned: readonly EnvironmentThreadShell[];
+  settledShelf: AgentSettledShelf;
   childrenByKey: ReadonlyMap<string, AgentCardChildren<EnvironmentThreadShell>>;
   pendingWork: ReadonlyMap<string, AgentRunPendingWork>;
   runByKey: ReadonlyMap<string, EnvironmentThreadShell>;
   onContextMenu: AgentRunContextMenu;
   onSettleAction: (thread: EnvironmentThreadShell) => void;
 }) {
-  const [settledOpen, setSettledOpen] = useState(false);
-  const active = threads.filter((thread) => thread.settledAt === null);
-  const settled = threads.filter((thread) => thread.settledAt !== null);
+  const [orphanedOpen, setOrphanedOpen] = useState(true);
   const renderCard = (thread: EnvironmentThreadShell, dragging = false) => {
     const key = `${thread.environmentId}:${thread.id}`;
     const childRuns = childrenByKey.get(key);
@@ -136,7 +151,7 @@ function AgentThreadList({
     </LinkableAgentCard>
   );
   return (
-    <AgentRunDragArea active={active}>
+    <AgentRunDragArea active={threads}>
       <div className="agent-thread-list">
         {pinned.length > 0 && (
           <div className="agent-pinned" aria-label="Pinned chats">
@@ -144,15 +159,53 @@ function AgentThreadList({
             {pinned.map(linkableCard)}
           </div>
         )}
-        <SortableAgentThreads threads={active}>{renderCard}</SortableAgentThreads>
-        {settled.length > 0 && (
+        <SortableAgentThreads threads={threads}>{renderCard}</SortableAgentThreads>
+        {orphaned.length > 0 && (
           <details
             className="agent-settled"
-            open={settledOpen}
-            onToggle={(event) => setSettledOpen(event.currentTarget.open)}
+            open={orphanedOpen}
+            onToggle={(event) => setOrphanedOpen(event.currentTarget.open)}
           >
-            <summary>Settled · {settled.length}</summary>
-            {settledOpen && <div className="agent-thread-list">{settled.map(linkableCard)}</div>}
+            <summary>Orphaned · {orphaned.length}</summary>
+            {orphanedOpen && <div className="agent-thread-list">{orphaned.map(linkableCard)}</div>}
+          </details>
+        )}
+        {/* Stays while open, so a shelf that loads no agent chats says so instead of vanishing. */}
+        {(settledShelf.threads.length > 0 || settledShelf.canShowMore || settledShelf.open) && (
+          <details
+            className="agent-settled"
+            open={settledShelf.open}
+            onToggle={(event) => settledShelf.onOpenChange(event.currentTarget.open)}
+          >
+            <summary>
+              Settled
+              {settledShelf.threads.length > 0 &&
+                ` · ${settledShelf.threads.length}${settledShelf.canShowMore ? "+" : ""}`}
+            </summary>
+            {settledShelf.open && (
+              <div className="agent-thread-list">
+                {settledShelf.threads.map(linkableCard)}
+                {settledShelf.threads.length === 0 && !settledShelf.canShowMore && (
+                  <p className="agent-empty">No settled chats.</p>
+                )}
+                {settledShelf.canShowMore && (
+                  <button
+                    type="button"
+                    className="agent-thread-children-toggle"
+                    aria-disabled={settledShelf.loading}
+                    onClick={() => {
+                      if (!settledShelf.loading) settledShelf.onShowMore();
+                    }}
+                  >
+                    {settledShelf.loading
+                      ? "Loading…"
+                      : settledShelf.failed
+                        ? "Could not load older chats. Retry"
+                        : "Show older settled chats"}
+                  </button>
+                )}
+              </div>
+            )}
           </details>
         )}
       </div>
@@ -251,19 +304,32 @@ export function AgentsBoard() {
   // search is active, so they are selected outside the filtered set.
   const allPinned = selectPinnedAgentThreads(allThreads);
   // Runs another run created fold into that run's card (see nestAgentRuns).
-  const { active, settled } = selectAgentWorkspaceThreads(sidebarThreads, filter, query);
-  const { lists: nestedLists, childrenByKey } = nestAgentRuns({
-    lists: {
-      pinned: allPinned,
-      active: excludePinnedAgentThreads(active, allPinned),
-      settled: excludePinnedAgentThreads(settled, allPinned),
-    },
-    all: sidebarThreads,
-  });
+  const {
+    lists: nestedLists,
+    childrenByKey: cardChildren,
+    orphaned: orphanedChats,
+  } = selectAgentsBoard({ threads: sidebarThreads, pinned: allPinned, filter, query });
   // Every chat, subagents included: children and subagents both keep a parent busy.
   const pendingWork = selectAgentRunPendingWork(threads, scheduledWakeKeys);
   const pinned = nestedLists.pinned;
-  const visible = [...nestedLists.active, ...nestedLists.settled];
+  // Older settled chats are not in the shells; the shelf reads them in pages while open.
+  const [settledOpen, setSettledOpen] = useState(false);
+  const [settledVisibleCount, setSettledVisibleCount] = useState(THREAD_LIST_SETTLED_PAGE_COUNT);
+  const settledShelf = useOlderSettledShelf({
+    scopes: environments.map((environment) => ({
+      environmentId: environment.environmentId,
+      projectIds: null,
+    })),
+    expanded: settledOpen,
+    visibleCount: settledVisibleCount,
+  });
+  const listedSettled = nestedLists.settled.filter(settledShelf.isListed);
+  useOlderSettledShelfGrowth(settledShelf, listedSettled);
+  const shownSettled = listedSettled.slice(0, settledVisibleCount);
+  const settledCanShowMore =
+    listedSettled.length > shownSettled.length ||
+    settledShelfFrontier([...settledShelf.environments.values()]) !== null;
+  const visible = [...nestedLists.active, ...shownSettled, ...orphanedChats];
   const runByKey = new Map(
     threads.map((thread) => [`${thread.environmentId}:${thread.id}`, thread]),
   );
@@ -489,7 +555,7 @@ export function AgentsBoard() {
               New chat
             </Button>
           </header>
-          {visible.length === 0 && pinned.length === 0 && (
+          {visible.length === 0 && pinned.length === 0 && !settledCanShowMore && (
             <p role="status" className="agent-empty">
               {query
                 ? "No chats match your search."
@@ -499,10 +565,24 @@ export function AgentsBoard() {
             </p>
           )}
           <AgentThreadList
-            threads={visible}
+            threads={nestedLists.active}
             pinned={pinned}
+            orphaned={orphanedChats}
+            settledShelf={{
+              threads: shownSettled,
+              open: settledOpen,
+              onOpenChange: setSettledOpen,
+              canShowMore: settledCanShowMore,
+              loading: settledShelf.loading,
+              failed: settledShelf.failed,
+              onShowMore: () => {
+                settledShelf.retry();
+                if (!settledShelf.failed)
+                  setSettledVisibleCount((count) => count + THREAD_LIST_SETTLED_PAGE_COUNT);
+              },
+            }}
             profiles={profiles}
-            childrenByKey={childrenByKey}
+            childrenByKey={cardChildren}
             pendingWork={pendingWork}
             runByKey={runByKey}
             onContextMenu={onThreadContextMenu}

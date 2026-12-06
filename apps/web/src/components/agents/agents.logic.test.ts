@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { McpGatewayProfile } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, type McpGatewayProfile } from "@t3tools/contracts";
+import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { v2ThreadShell } from "./agents.testFixtures";
 import {
   agentAccentColor,
   agentColors,
   buildAgentThreadMenuItems,
   defaultAgentColor,
+  selectAgentsBoard,
   soleOption,
 } from "./agents.logic";
 
@@ -59,5 +62,72 @@ describe("buildAgentThreadMenuItems", () => {
     const rename = items.find((item) => item.id === "rename");
     expect(rename?.disabled).toBeFalsy();
     expect(items.some((item) => item.id === "move-up")).toBe(!isChildRow);
+  });
+});
+
+describe("Agents board search and orphaned chats", () => {
+  const run = (id: string, title: string, parent: string | null, agent = false) => ({
+    ...presentThreadShell(EnvironmentId.make("local"), {
+      ...v2ThreadShell,
+      id: ThreadId.make(id),
+      title,
+      ...(agent
+        ? {
+            profileSnapshot: {
+              profileId: "write",
+              profileName: "Write",
+              revision: 1,
+              effectiveSource: {
+                modelSelection: "profile" as const,
+                runtimeMode: "profile" as const,
+                interactionMode: "profile" as const,
+                reasoningEffort: "profile" as const,
+              },
+            },
+          }
+        : {}),
+    }),
+    parentThreadId: parent === null ? null : ThreadId.make(parent),
+  });
+  // A live agent card with an agentless child, and an agentless chat whose parent is gone.
+  const threads = [
+    run("parent", "Ship parent", null, true),
+    run("child", "Ship child", "parent"),
+    run("stray", "Ship stray parent", "deleted"),
+    run("stray-child", "Ship stray child", "stray"),
+  ];
+  const shown = (query: string) => {
+    const board = selectAgentsBoard({ threads, pinned: [], filter: null, query });
+    const card = (thread: (typeof threads)[number]) =>
+      [
+        thread.id,
+        ...(board.childrenByKey.get(`local:${thread.id}`)?.live ?? []).map((row) => row.thread.id),
+      ].join(" > ");
+    return {
+      cards: [...board.lists.pinned, ...board.lists.active, ...board.lists.settled].map(card),
+      orphaned: board.orphaned.map(card),
+    };
+  };
+
+  it("keeps a child found by search out of Orphaned while its parent is live", () => {
+    expect(shown("child")).toEqual({ cards: ["child"], orphaned: ["stray > stray-child"] });
+  });
+
+  it("keeps an orphaned chat found by search in Orphaned", () => {
+    expect(shown("parent")).toEqual({
+      cards: ["parent > child"],
+      orphaned: ["stray > stray-child"],
+    });
+  });
+
+  it("nests a child under its parent when the search finds both", () => {
+    expect(shown("ship")).toEqual({
+      cards: ["parent > child"],
+      orphaned: ["stray > stray-child"],
+    });
+  });
+
+  it("lists nothing when the search finds neither", () => {
+    expect(shown("missing")).toEqual({ cards: [], orphaned: [] });
   });
 });

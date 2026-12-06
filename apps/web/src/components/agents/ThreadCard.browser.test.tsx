@@ -174,7 +174,8 @@ describe("agent card linked chats", () => {
       "Cody · Running worker · In progress",
       ...Array.from({ length: 3 }, (_, index) => `Cody · Finished worker ${index} · Done`),
     ]);
-    expect(container.querySelector(".agent-child-avatars-more")?.textContent).toBe("+18");
+    // The settled child keeps its count but gets no circle.
+    expect(container.querySelector(".agent-child-avatars-more")?.textContent).toBe("+17");
     expect(avatars().some((avatar) => summary.contains(avatar))).toBe(false);
     await act(async () => avatars()[0]!.click());
     expect(decodeURIComponent(screen.router!.state.location.pathname)).toBe(
@@ -197,6 +198,66 @@ describe("agent card linked chats", () => {
     expect(container.textContent).not.toContain("Settled worker");
     await act(async () => summary.click());
     expect(titles()).toHaveLength(0);
+  });
+
+  it("folds a child's own children, folds them all, and raises link cards from deep inside", async () => {
+    localStorage.setItem(
+      "t3code:sidebar:expanded-parents",
+      JSON.stringify([`${parent.environmentId}:${parent.id}`]),
+    );
+    localStorage.removeItem("t3code:agents:folded-child-rows");
+    const lead = child("Lead");
+    const nested = (
+      id: string,
+      depth: number,
+      overrides: Partial<EnvironmentThreadShell> = {},
+    ) => ({
+      ...child(id, overrides),
+      depth,
+    });
+    const tree: AgentCardChildren<EnvironmentThreadShell> = {
+      live: [
+        lead,
+        nested("Helper", 1),
+        nested("Linker", 2, { hasPendingUserInput: true, hasPendingUserOnlyInput: true }),
+        child("Solo"),
+      ],
+      settled: [],
+    };
+    await using screen = await renderCard(
+      <ThreadCard thread={parent} childRuns={tree} onContextMenu={vi.fn()} />,
+    );
+    const { container } = screen;
+    const titles = () =>
+      [...container.querySelectorAll(".agent-thread-children .agent-thread-child-title")].map(
+        (title) => title.textContent,
+      );
+    const fold = (title: string) =>
+      container.querySelector<HTMLButtonElement>(
+        `.agent-thread-child-fold[aria-label="Collapse ${title}'s child chats"], .agent-thread-child-fold[aria-label="Expand ${title}'s child chats"]`,
+      )!;
+    const awaiting = () =>
+      [...container.querySelectorAll(".agent-thread-awaiting-row")].map((row) =>
+        row.getAttribute("aria-label"),
+      );
+    expect(awaiting()).toEqual(["Linker needs a link or secret from you"]);
+    expect(titles()).toEqual(expect.arrayContaining(["Lead", "Helper", "Linker", "Solo"]));
+    expect(container.querySelectorAll(".agent-thread-child-fold")).toHaveLength(2);
+    await act(async () => fold("Helper").click());
+    expect(titles()).not.toContain("Linker");
+    expect(titles()).toContain("Helper");
+    await act(async () => fold("Helper").click());
+    expect(titles()).toContain("Linker");
+    const collapseAll = [
+      ...container.querySelectorAll<HTMLButtonElement>(".agent-thread-children-toggle"),
+    ].find((button) => button.textContent === "Collapse all")!;
+    await act(async () => collapseAll.click());
+    expect(titles()).not.toContain("Helper");
+    expect(collapseAll.textContent).toBe("Expand all");
+    // Folded away, the link card still shows on the card.
+    expect(awaiting()).toHaveLength(1);
+    await act(async () => collapseAll.click());
+    expect(titles()).toContain("Linker");
   });
 });
 

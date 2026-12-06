@@ -4,6 +4,10 @@ import {
   selectChildAvatars,
 } from "@t3tools/client-runtime/state/child-status-counts";
 import { toggleExpandedParent, useExpandedParentKeys } from "../../hooks/useExpandedParents";
+import {
+  setAgentChildRowsFolded,
+  useFoldedAgentChildRows,
+} from "../../hooks/useFoldedAgentChildRows";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
 import { formatRelativeTime } from "../../timestampFormat";
@@ -17,6 +21,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   CornerLeftUpIcon,
+  LinkIcon,
   PinIcon,
   Undo2Icon,
 } from "lucide-react";
@@ -52,13 +57,16 @@ import { AgentChatPreview } from "./AgentChatPreview";
 import { isInsideComposerFloatingLayer } from "../chat/composerEventScope";
 import {
   agentAccentColor,
+  agentChildRunParentKeys,
   agentThreadStatus,
   agentThreadStatusLabel,
   arrangeAgentChildRuns,
+  foldAgentChildRuns,
   runAgentName,
+  selectAgentChildrenAwaitingUser,
   type AgentChildOrder,
   type AgentCardChildren,
-  type AgentChildRun,
+  type AgentFoldableChildRun,
   type AgentRunContextMenu,
   type AgentRunPendingWork,
 } from "./agents.logic";
@@ -71,7 +79,9 @@ import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
 
 interface ChildRunRowProps {
-  child: AgentChildRun<EnvironmentThreadShell>;
+  child: AgentFoldableChildRun<EnvironmentThreadShell>;
+  /** Some row in this card folds, so every row leaves room for the toggle. */
+  foldGutter: boolean;
   profiles: readonly McpGatewayProfile[] | undefined;
   /** Work outside each run's own turn (see selectAgentRunPendingWork). */
   childPendingWork: ReadonlyMap<string, AgentRunPendingWork> | undefined;
@@ -80,6 +90,7 @@ interface ChildRunRowProps {
 
 function AgentChildRunLink({
   child: { thread: run, depth, siblings },
+  foldGutter,
   profiles,
   childPendingWork,
   onContextMenu,
@@ -104,7 +115,7 @@ function AgentChildRunLink({
       style={
         {
           "--agent-color": agentAccentColor(agent.profile, profiles),
-          paddingInlineStart: `${6 + depth * 12}px`,
+          paddingInlineStart: `${6 + depth * 12 + (foldGutter ? 14 : 0)}px`,
         } as CSSProperties
       }
       {...(onPointerDown ? { onPointerDown } : {})}
@@ -127,6 +138,25 @@ function AgentChildRunLink({
   );
 }
 
+/** Folds or unfolds a row's own children; a sibling of the row's link, never inside it. */
+function AgentChildFoldToggle({ child }: { child: AgentFoldableChildRun<EnvironmentThreadShell> }) {
+  if (!child.hasChildren) return null;
+  const key = `${child.thread.environmentId}:${child.thread.id}`;
+  return (
+    <button
+      type="button"
+      className="agent-thread-child-fold"
+      style={{ insetInlineStart: `${4 + child.depth * 12}px` }}
+      aria-expanded={!child.folded}
+      aria-label={`${child.folded ? "Expand" : "Collapse"} ${child.thread.title}'s child chats`}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={() => setAgentChildRowsFolded([key], !child.folded)}
+    >
+      <ChevronRightIcon aria-hidden size={12} className={cn(!child.folded && "rotate-90")} />
+    </button>
+  );
+}
+
 /** A child row that can be dragged onto another card or out of this one. */
 function DraggableAgentChildRun(props: ChildRunRowProps & { anchorKey: string }) {
   const key = `${props.child.thread.environmentId}:${props.child.thread.id}`;
@@ -135,7 +165,8 @@ function DraggableAgentChildRun(props: ChildRunRowProps & { anchorKey: string })
     data: { anchorKey: props.anchorKey },
   });
   return (
-    <li ref={setNodeRef} data-dragging={isDragging || undefined}>
+    <li ref={setNodeRef} className="agent-thread-child-row" data-dragging={isDragging || undefined}>
+      <AgentChildFoldToggle child={props.child} />
       <AgentChildRunLink
         {...props}
         // The row starts its own drag, not the card's.
@@ -173,7 +204,8 @@ function AgentChildRuns(props: {
     return { thread, status, bucket: agentChildStatusBucket(status), updatedAt: thread.updatedAt };
   });
   const counts = countChildStatusBuckets(entries, (entry) => entry.bucket);
-  const avatars = selectChildAvatars(entries);
+  // Settled children keep their count but no circle, so active ones stand out.
+  const avatars = selectChildAvatars(entries.filter(({ thread }) => thread.settledAt === null));
   const label = `${entries.length} child ${entries.length === 1 ? "chat" : "chats"}: ${agentChildSummaryText(counts)}`;
   return (
     <ul className="agent-thread-children" aria-label="Child chats">
@@ -249,27 +281,34 @@ function AgentChildRunList({
     expanded,
   });
   if (arranged.order !== order) setOrder(arranged.order);
+  const foldedKeys = useFoldedAgentChildRows();
+  const foldableKeys = agentChildRunParentKeys([...runs.live, ...runs.settled]);
+  const foldGutter = foldableKeys.length > 0;
+  const allFolded = foldGutter && foldableKeys.every((key) => foldedKeys.has(key));
   const toggleExpanded = () => {
     if (expanded) expandedChildLists.delete(anchorKey);
     else expandedChildLists.add(anchorKey);
     setExpanded(!expanded);
     setOrder(null);
   };
-  const row = (child: AgentChildRun<EnvironmentThreadShell>) => {
+  const row = (child: AgentFoldableChildRun<EnvironmentThreadShell>) => {
     const key = `${child.thread.environmentId}:${child.thread.id}`;
     return childDragEnabled ? (
       <DraggableAgentChildRun
         key={key}
         child={child}
+        foldGutter={foldGutter}
         anchorKey={anchorKey}
         profiles={profiles}
         childPendingWork={childPendingWork}
         onContextMenu={onContextMenu}
       />
     ) : (
-      <li key={key}>
+      <li key={key} className="agent-thread-child-row">
+        <AgentChildFoldToggle child={child} />
         <AgentChildRunLink
           child={child}
+          foldGutter={foldGutter}
           profiles={profiles}
           childPendingWork={childPendingWork}
           onContextMenu={onContextMenu}
@@ -280,7 +319,18 @@ function AgentChildRunList({
   const settledCount = runs.settled.filter((child) => child.depth === 0).length;
   return (
     <>
-      {arranged.rows.map(row)}
+      {foldGutter && (
+        <li>
+          <button
+            type="button"
+            className="agent-thread-children-toggle"
+            onClick={() => setAgentChildRowsFolded(foldableKeys, !allFolded)}
+          >
+            {allFolded ? "Expand all" : "Collapse all"}
+          </button>
+        </li>
+      )}
+      {foldAgentChildRuns(arranged.rows, foldedKeys).map(row)}
       {arranged.overflow > 0 && (
         <li>
           <button
@@ -305,7 +355,7 @@ function AgentChildRunList({
           </button>
         </li>
       )}
-      {settledOpen && runs.settled.map(row)}
+      {settledOpen && foldAgentChildRuns(runs.settled, foldedKeys).map(row)}
     </>
   );
 }
@@ -437,6 +487,8 @@ export const ThreadCard = memo(function ThreadCard({
   // render on every keystroke typed into the chat pane.
   const showPreview = !dragging && !contextMenuOpen && !isCurrent && previewOpen;
   const status = agentThreadStatus(thread, pendingWork);
+  // Link and secret cards deep in a child only the user can answer, so they surface here.
+  const awaitingUser = selectAgentChildrenAwaitingUser(childRuns);
   // Only parent/top-level cards get the inline action; a chat that stands on its
   // own card but is somebody's child keeps the right-click menu alone.
   const settled = thread.settledAt !== null;
@@ -646,6 +698,25 @@ export const ThreadCard = memo(function ThreadCard({
             </span>
           </Link>
         </div>
+      )}
+      {awaitingUser.length > 0 && (
+        <ul className="agent-thread-awaiting" aria-label="Child chats waiting for you">
+          {awaitingUser.map((child) => (
+            <li key={`${child.environmentId}:${child.id}`}>
+              <Link
+                to="/agents/$environmentId/$threadId"
+                params={{ environmentId: child.environmentId, threadId: child.id }}
+                className="agent-thread-awaiting-row"
+                aria-label={`${child.title} needs a link or secret from you`}
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                <LinkIcon size={12} aria-hidden="true" />
+                <span className="agent-thread-awaiting-label">Waiting for you</span>
+                <span className="agent-thread-child-title">{child.title}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
       {childRuns && childRuns.live.length + childRuns.settled.length > 0 && (
         <AgentChildRuns

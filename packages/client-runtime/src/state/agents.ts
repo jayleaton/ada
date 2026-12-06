@@ -128,6 +128,16 @@ export function isAgentChatInFocus(
   );
 }
 
+/** `search` is already trimmed and lowercased; an empty search matches every chat. */
+function matchesAgentSearch(thread: EnvironmentThreadShell, search: string) {
+  return (
+    !search ||
+    [thread.title, ...threadPullRequestSearchTerms(thread)].some((term) =>
+      term.toLocaleLowerCase().includes(search),
+    )
+  );
+}
+
 /** The workspace keeps completed chats visible until they are explicitly settled. */
 export function selectAgentWorkspaceThreads(
   threads: readonly EnvironmentThreadShell[],
@@ -140,10 +150,7 @@ export function selectAgentWorkspaceThreads(
       (thread) =>
         (Boolean(thread.profileSnapshot?.profileId) || (profileId === null && search.length > 0)) &&
         (profileId === null || thread.profileSnapshot?.profileId === profileId) &&
-        (!search ||
-          [thread.title, ...threadPullRequestSearchTerms(thread)].some((term) =>
-            term.toLocaleLowerCase().includes(search),
-          )),
+        matchesAgentSearch(thread, search),
     )
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return {
@@ -392,6 +399,133 @@ export function nestAgentRuns<T extends AgentRun>(input: {
       settled: keep(input.lists.settled),
     },
     childrenByKey,
+  };
+}
+
+/** A card row with whether it has children of its own, so it can fold them. */
+export interface AgentFoldableChildRun<T> extends AgentChildRun<T> {
+  readonly hasChildren: boolean;
+  readonly folded: boolean;
+}
+
+/** Hides the rows under each folded row. `rows` lists every subtree depth-first. */
+export function foldAgentChildRuns<T extends { environmentId: string; id: string }>(
+  rows: readonly AgentChildRun<T>[],
+  foldedKeys: ReadonlySet<string>,
+): AgentFoldableChildRun<T>[] {
+  const shown: AgentFoldableChildRun<T>[] = [];
+  let hiddenBelow: number | null = null;
+  rows.forEach((row, index) => {
+    if (hiddenBelow !== null && row.depth > hiddenBelow) return;
+    hiddenBelow = null;
+    const hasChildren = (rows[index + 1]?.depth ?? -1) > row.depth;
+    const folded = hasChildren && foldedKeys.has(threadKey(row.thread));
+    if (folded) hiddenBelow = row.depth;
+    shown.push({ ...row, hasChildren, folded });
+  });
+  return shown;
+}
+
+/** Keys of the rows in `rows` that have children, which "Collapse all" folds. */
+export function agentChildRunParentKeys<T extends { environmentId: string; id: string }>(
+  rows: readonly AgentChildRun<T>[],
+): string[] {
+  return rows.flatMap((row, index) =>
+    (rows[index + 1]?.depth ?? -1) > row.depth ? [threadKey(row.thread)] : [],
+  );
+}
+
+/** A card's children with a link or secret card only the user can answer. */
+export function selectAgentChildrenAwaitingUser<
+  T extends Pick<EnvironmentThreadShell, "hasPendingUserOnlyInput" | "settledAt">,
+>(children: AgentCardChildren<T> | undefined): readonly T[] {
+  return (children?.live ?? []).flatMap(({ thread }) =>
+    thread.hasPendingUserOnlyInput === true && thread.settledAt === null ? [thread] : [],
+  );
+}
+
+/**
+ * Open child chats the board otherwise never shows: they have no agent, and
+ * their parent is gone or is not on the board either. Each comes back as a
+ * card holding its own children, so they read like the board's other cards.
+ */
+export function selectOrphanedAgentRuns<
+  T extends AgentRun & Pick<EnvironmentThreadShell, "profileSnapshot" | "updatedAt">,
+>(input: {
+  readonly all: readonly T[];
+  /** Cards already on the board and the children nested in them. */
+  readonly shownKeys: ReadonlySet<string>;
+}): {
+  readonly orphaned: readonly T[];
+  readonly childrenByKey: ReadonlyMap<string, AgentCardChildren<T>>;
+} {
+  const candidates = input.all.filter(
+    (run) =>
+      run.archivedAt === null &&
+      run.settledAt === null &&
+      !run.profileSnapshot?.profileId &&
+      agentRunParentKey(run) !== null &&
+      !input.shownKeys.has(threadKey(run)),
+  );
+  if (candidates.length === 0) return { orphaned: [], childrenByKey: new Map() };
+  const candidateKeys = new Set(candidates.map(threadKey));
+  const roots = candidates
+    .filter((run) => !candidateKeys.has(agentRunParentKey(run)!))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const nested = nestAgentRuns({
+    lists: { pinned: [], active: roots, settled: [] },
+    all: candidates,
+  });
+  return { orphaned: nested.lists.active, childrenByKey: nested.childrenByKey };
+}
+
+/** Keys of `cards` and every child nested in them. */
+export function agentBoardShownKeys<T extends { environmentId: string; id: string }>(
+  cards: readonly T[],
+  childrenByKey: ReadonlyMap<string, AgentCardChildren<T>>,
+): ReadonlySet<string> {
+  const keys = new Set(cards.map(threadKey));
+  for (const { live, settled } of childrenByKey.values()) {
+    for (const { thread } of [...live, ...settled]) keys.add(threadKey(thread));
+  }
+  return keys;
+}
+
+/**
+ * The board's orphaned chats, found from every agent card rather than the
+ * searched ones, so a search cannot strand a child whose parent it only hides.
+ * The search then narrows the list; `keys` holds every orphan and its
+ * children, which the board's other lists leave out.
+ */
+export function selectAgentBoardOrphans(threads: readonly EnvironmentThreadShell[], query: string) {
+  const cards = threads.filter((thread) => thread.profileSnapshot?.profileId);
+  const board = nestAgentRuns({
+    lists: {
+      pinned: [],
+      active: cards.filter((thread) => thread.settledAt === null),
+      settled: cards.filter((thread) => thread.settledAt !== null),
+    },
+    all: threads,
+  });
+  const orphans = selectOrphanedAgentRuns({
+    all: threads,
+    shownKeys: agentBoardShownKeys(
+      [...board.lists.active, ...board.lists.settled],
+      board.childrenByKey,
+    ),
+  });
+  const search = query.trim().toLocaleLowerCase();
+  const matches = (orphan: EnvironmentThreadShell) => {
+    const children = orphans.childrenByKey.get(threadKey(orphan));
+    return [
+      orphan,
+      ...[...(children?.live ?? []), ...(children?.settled ?? [])].map((row) => row.thread),
+    ].some((thread) => matchesAgentSearch(thread, search));
+  };
+  return {
+    orphaned: search ? orphans.orphaned.filter(matches) : orphans.orphaned,
+    childrenByKey: orphans.childrenByKey,
+    keys: agentBoardShownKeys(orphans.orphaned, orphans.childrenByKey),
   };
 }
 
