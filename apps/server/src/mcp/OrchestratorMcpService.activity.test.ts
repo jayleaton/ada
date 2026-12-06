@@ -191,6 +191,7 @@ it("readThread preserves caller access errors and matches shell status and lates
     ],
     visibleTurnItems: [],
     providerTurns: [],
+    providerThreads: [],
     runtimeRequests: [],
     messages: [],
     contextTransfers: [],

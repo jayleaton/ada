@@ -6239,6 +6239,41 @@ describe("OrchestratorMcpService thread lookup", () => {
     }),
   );
 
+  // The shell's pending list is empty while a run is active, so a run its provider holds open
+  // on a command would read as plain work.
+  it.effect("reads the commands a run in progress is held on", () =>
+    Effect.gen(function* () {
+      const held = liveThreadShell(ThreadId.make("thread:held-on-command"));
+      const settled = { ...held, activeRunId: null, status: "completed" as const };
+      const command = {
+        taskId: "call_fetch",
+        kind: "command" as const,
+        description: "node fetch.mjs",
+      };
+      const overrides: Partial<ThreadManagementService.ThreadManagementService["Service"]> = {
+        getProjectThreadRecords: () =>
+          Effect.succeed({
+            ...idleThreadProjection(held),
+            providerThreads: [
+              { pendingBackgroundTasks: [command, { taskId: "review", kind: "subagent" }] },
+            ],
+          } as never),
+        getRunCount: () => Effect.succeed(1),
+        getTimelinePage: () =>
+          Effect.succeed({ items: [], totalItems: 0, hasMore: false, hasEarlier: false }),
+      };
+      const sent = yield* Ref.make(0);
+      const pending = (shell: OrchestrationV2ThreadShell) =>
+        Effect.gen(function* () {
+          const mcp = yield* OrchestratorMcpService.OrchestratorMcpService;
+          return (yield* mcp.readThread(client, { threadId: shell.id })).thread
+            .pendingBackgroundTasks;
+        }).pipe(Effect.provide(service([shell], sent, overrides)));
+      assert.deepEqual(yield* pending(held), [command]);
+      assert.deepEqual(yield* pending(settled), [], "a settled thread reads its shell's list");
+    }),
+  );
+
   it.effect("points a pasted thread link at the thread it names", () =>
     Effect.gen(function* () {
       const delegated = liveThreadShell(ThreadId.make("thread:delegated-task:command%3Amcp%3Aabc"));

@@ -82,6 +82,18 @@ export function antigravityCommandOutlivesPrompt(toolCall: AcpToolCallState): bo
   return toolCall.kind === "execute" && !(Predicate.isObject(input) && input.IsDaemon === true);
 }
 
+/** agy reports no task for a command it leaves running, daemon or not. */
+export function antigravityOutlivingCommandLine(toolCall: AcpToolCallState): string | undefined {
+  if (
+    toolCall.kind !== "execute" ||
+    (toolCall.title !== undefined && ANTIGRAVITY_SCHEDULE_TITLES.has(toolCall.title))
+  ) {
+    return undefined;
+  }
+  const command = toolCall.data.command;
+  return typeof command === "string" ? command : (toolCall.command ?? toolCall.title ?? "");
+}
+
 /** Native questions share the permission method, but their choices are not approvals. */
 export function isAntigravityUserInputRequest(
   request: EffectAcpSchema.RequestPermissionRequest,
