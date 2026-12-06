@@ -152,9 +152,10 @@ Lineage.
 Parent links may point at a chat on another machine through `parentEnvironmentId`. A server
 cannot check a parent it does not host, so it validates existence and cycles only for local
 parents; clients resolve parents by both IDs. The task record is the only channel back to that
-parent, so a cross-machine child must get one however it was nested: a chat that nests a remote
-chat under itself assigns it as a task, and a named child moved under a remote parent adopts its
-own task, which reaches the parent on first delivery.
+parent, so a cross-machine child must get one however it was nested. A named child moved under a
+remote parent adopts its own task, which reaches the parent on first delivery; a chat that nests a
+profile-less remote chat under itself assigns it. Never both: two adopters mint two capabilities,
+and a failed assignment would leave each side holding a different one.
 
 ### Child tasks
 

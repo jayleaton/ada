@@ -128,8 +128,10 @@ export const layer = McpToolAccess.toLayer(
     const context = local?.context;
 
     /**
-     * A chat that nests a chat on another environment under itself takes it as a task, as a
-     * launch there does, so its follower reports when the child finishes.
+     * A chat that nests a profile-less chat on another environment under itself takes it as a
+     * task, so its follower reports when the child finishes. A named child adopts its own task
+     * there (ThreadTaskService.followParent); assigning it here too would race that adoption
+     * with a second capability.
      */
     const assignAdoptedRemoteChild = (
       name: string,
@@ -147,16 +149,28 @@ export const layer = McpToolAccess.toLayer(
       args.parentEnvironmentId !== local.environmentId
         ? Effect.undefined
         : readThread.pipe(
-            Effect.map((thread) => (thread as { readonly title?: unknown } | undefined)?.title),
-            Effect.flatMap((title) =>
-              assignRemoteChild({
+            Effect.map(
+              (thread) =>
+                thread as
+                  | {
+                      readonly title?: unknown;
+                      readonly profileSnapshot?: { readonly profileId?: unknown } | null;
+                    }
+                  | undefined,
+            ),
+            Effect.flatMap((thread) => {
+              if (thread === undefined || thread.profileSnapshot?.profileId != null) {
+                return Effect.undefined;
+              }
+              const title = thread.title;
+              return assignRemoteChild({
                 ownerThreadId: ThreadId.make(caller.threadId),
                 workerThreadId: ThreadId.make(args.threadId as string),
                 workerEnvironmentId: EnvironmentId.make(args.environmentId as string),
                 summary:
                   typeof title === "string" && title.length > 0 ? title : String(args.threadId),
-              }),
-            ),
+              });
+            }),
           );
 
     const handle = (name: string) => {
