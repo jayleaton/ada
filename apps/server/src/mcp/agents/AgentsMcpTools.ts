@@ -135,7 +135,7 @@ export const layer = McpToolAccess.toLayer(
       name: string,
       args: Readonly<Record<string, unknown>>,
       caller: { readonly environmentId: string; readonly threadId: string } | undefined,
-      readThread: Effect.Effect<unknown, unknown>,
+      readThread: Effect.Effect<unknown>,
     ) =>
       local === undefined ||
       caller === undefined ||
@@ -145,10 +145,9 @@ export const layer = McpToolAccess.toLayer(
       args.environmentId === local.environmentId ||
       args.parentThreadId !== caller.threadId ||
       args.parentEnvironmentId !== local.environmentId
-        ? Effect.succeed(undefined)
+        ? Effect.undefined
         : readThread.pipe(
             Effect.map((thread) => (thread as { readonly title?: unknown } | undefined)?.title),
-            Effect.orElseSucceed(() => undefined),
             Effect.flatMap((title) =>
               assignRemoteChild({
                 ownerThreadId: ThreadId.make(caller.threadId),
@@ -222,17 +221,21 @@ export const layer = McpToolAccess.toLayer(
               name,
               args,
               caller,
-              local.overLink(
-                target,
-                linked,
-                "t3_get_thread",
-                { threadId: args.threadId },
-                loaded.limits,
-              ),
+              local
+                .overLink(
+                  target,
+                  linked,
+                  "t3_get_thread",
+                  { threadId: args.threadId },
+                  loaded.limits,
+                )
+                .pipe(Effect.orElseSucceed(() => undefined)),
             );
             return toCallToolResult(
               success(
-                taskWarning === undefined ? outcome.success : { ...outcome.success, taskWarning },
+                taskWarning === undefined
+                  ? outcome.success
+                  : { ...(outcome.success as object), taskWarning },
                 args,
               ),
             );
@@ -256,8 +259,10 @@ export const layer = McpToolAccess.toLayer(
                   name,
                   args,
                   caller,
-                  Effect.tryPromise(() =>
-                    context.port.getThread(String(args.environmentId), String(args.threadId)),
+                  Effect.promise(() =>
+                    context.port
+                      .getThread(String(args.environmentId), String(args.threadId))
+                      .catch(() => undefined),
                   ),
                 ).pipe(
                   Effect.map((taskWarning) =>
