@@ -194,10 +194,13 @@ const layerTools = Layer.mergeAll(
     Layer.provide(
       Layer.mock(TailnetDevices.TailnetDevices)({
         // As the service does: an agent changes nothing about the machine it works from.
-        setAccess: (environmentId, access, _actor, callerEnvironmentId) =>
+        setAccess: (environmentId, access, actor, callerEnvironmentId) =>
           environmentId === callerEnvironmentId
             ? Effect.fail(new TailnetDevicesError({ reason: "forbidden", message: "Not yours." }))
-            : Effect.succeed({ environmentId, access } as never),
+            : Effect.sync(() => {
+                deviceAccessActors.push(actor);
+                return { environmentId, access } as never;
+              }),
       }),
     ),
     Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
@@ -258,6 +261,7 @@ const clientScope = (
 const laptop = clientScope("laptop", true, "auto");
 const desk = clientScope("desk", true, "auto");
 const trusted = clientScope("trusted", true, "full-access");
+const deviceAccessActors: Array<"user" | "agent"> = [];
 const claudeCode = clientScope("claude-code", false, "full-access");
 
 const call = (
@@ -478,6 +482,28 @@ it.layer(Layer.provideMerge(layerTools, layerOrchestration))("work a link starts
         environmentId: "environment:desk",
         access: "auto",
       });
+    }),
+  );
+
+  it.effect("lets this machine's own CLI change and revoke access as the user", () =>
+    Effect.gen(function* () {
+      const ownerCli: McpInvocationContext.McpInvocationScope = {
+        ...claudeCode,
+        client: { ...claudeCode.client!, sessionId: "owner-cli", owner: true },
+      };
+      const setAccess = (scope: McpInvocationContext.McpInvocationScope, access: string) =>
+        call(scope, "t3_environment_device_access", { environmentId: "environment:desk", access });
+      deviceAccessActors.length = 0;
+      assert.equal((yield* setAccess(ownerCli, "full-access")).isError, false);
+      assert.equal((yield* setAccess(ownerCli, "revoked")).isError, false);
+      assert.equal((yield* setAccess(claudeCode, "auto")).isError, false);
+      assert.deepEqual(deviceAccessActors, ["user", "user", "agent"]);
+      // A link that claims to be the owner is still a link.
+      const linkedOwner: McpInvocationContext.McpInvocationScope = {
+        ...trusted,
+        client: { ...trusted.client!, owner: true },
+      };
+      assert.equal(failureCode(yield* setAccess(linkedOwner, "revoked")), "capability_denied");
     }),
   );
 });

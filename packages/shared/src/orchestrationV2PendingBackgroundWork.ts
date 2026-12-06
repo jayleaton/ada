@@ -258,6 +258,47 @@ export function pendingBackgroundTurnItems<Item extends PendingBackgroundWorkTur
   );
 }
 
+function rosterTasks(input: {
+  readonly providerThreads: ReadonlyArray<PendingBackgroundWorkProviderThread>;
+  readonly activeProviderThreadId?: string | null;
+}): Map<string, PendingBackgroundWorkTask> {
+  const byTaskId = new Map<string, PendingBackgroundWorkTask>();
+
+  const providerThreads =
+    input.activeProviderThreadId === undefined || input.activeProviderThreadId === null
+      ? input.providerThreads
+      : input.providerThreads.filter((thread) => thread.id === input.activeProviderThreadId);
+
+  for (const providerThread of providerThreads) {
+    for (const task of providerThread.pendingBackgroundTasks ?? []) {
+      if (task.taskId.length === 0 || byTaskId.has(task.taskId)) {
+        continue;
+      }
+      const { description: rawDescription, ...named } = task;
+      const description = rawDescription?.trim();
+      byTaskId.set(task.taskId, {
+        ...named,
+        ...(task.kind === "subagent"
+          ? { providerInstanceId: providerThread.providerInstanceId }
+          : {}),
+        ...(description === undefined || description.length === 0 ? {} : { description }),
+      });
+    }
+  }
+  return byTaskId;
+}
+
+/**
+ * The pending list is empty while a run is active, and a provider can hold a run open on a
+ * command it started. A thread read lists these so a held run does not read as plain work.
+ */
+export function rosterCommandsDuringRun(input: {
+  readonly providerThreads: ReadonlyArray<PendingBackgroundWorkProviderThread>;
+  readonly activeProviderThreadId?: string | null;
+}): ReadonlyArray<PendingBackgroundWorkTask> {
+  return [...rosterTasks(input).values()].filter((task) => task.kind === "command");
+}
+
 export function derivePendingBackgroundWork(input: {
   readonly latestRun: PendingBackgroundWorkRun | null | undefined;
   readonly providerThreads: ReadonlyArray<PendingBackgroundWorkProviderThread>;
@@ -285,29 +326,7 @@ export function derivePendingBackgroundWork(input: {
     return [];
   }
 
-  const byTaskId = new Map<string, PendingBackgroundWorkTask>();
-
-  const providerThreads =
-    input.activeProviderThreadId === undefined || input.activeProviderThreadId === null
-      ? input.providerThreads
-      : input.providerThreads.filter((thread) => thread.id === input.activeProviderThreadId);
-
-  for (const providerThread of providerThreads) {
-    for (const task of providerThread.pendingBackgroundTasks ?? []) {
-      if (task.taskId.length === 0 || byTaskId.has(task.taskId)) {
-        continue;
-      }
-      const { description: rawDescription, ...named } = task;
-      const description = rawDescription?.trim();
-      byTaskId.set(task.taskId, {
-        ...named,
-        ...(task.kind === "subagent"
-          ? { providerInstanceId: providerThread.providerInstanceId }
-          : {}),
-        ...(description === undefined || description.length === 0 ? {} : { description }),
-      });
-    }
-  }
+  const byTaskId = rosterTasks(input);
 
   for (const item of pendingBackgroundTurnItems(input)) {
     const taskId = nativeTaskIdFromTurnItem(item);

@@ -75,7 +75,10 @@ import {
   SECRET_REQUEST_UNSAVED_NOTE,
 } from "@t3tools/contracts";
 import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
-import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import {
+  backgroundWorkHoldsCompletion,
+  rosterCommandsDuringRun,
+} from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { acknowledgedReport, fnv1a } from "../orchestration-v2/ChildAttentionService.ts";
 import {
   childAttention,
@@ -1119,6 +1122,22 @@ function threadBackgroundWork(
   };
 }
 
+// The shell lists background work once the run settles. A provider can hold a run open on a
+// command it started, so a read of that run lists the provider's commands too.
+function runBackgroundTasks(
+  shell: Pick<OrchestrationV2ThreadShell, "pendingBackgroundTasks">,
+  projection: Pick<OrchestrationV2ThreadProjection, "thread" | "providerThreads">,
+): NonNullable<OrchestrationV2ThreadShell["pendingBackgroundTasks"]> {
+  const listed = shell.pendingBackgroundTasks ?? [];
+  return [
+    ...listed,
+    ...rosterCommandsDuringRun({
+      providerThreads: projection.providerThreads,
+      activeProviderThreadId: projection.thread.activeProviderThreadId,
+    }).filter((command) => !listed.some((task) => task.taskId === command.taskId)),
+  ];
+}
+
 function threadPullRequests(
   links: OrchestrationV2ThreadShell["pullRequests"],
   includeLinks = true,
@@ -1220,7 +1239,10 @@ function detailActiveRunId(
 
 function threadDetail(
   scope: McpInvocationScope,
-  projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "runtimeRequests">,
+  projection: Pick<
+    OrchestrationV2ThreadProjection,
+    "thread" | "runs" | "runtimeRequests" | "providerThreads"
+  >,
   runCount: number,
   itemCount: number,
   shell: OrchestrationV2ThreadShell,
@@ -1273,7 +1295,11 @@ function threadDetail(
     ...threadSettlement(projection.thread),
     ...threadSnooze(shell, nowMs),
     pinned: shell.pinnedAt != null,
-    ...threadBackgroundWork(shell),
+    ...threadBackgroundWork(
+      shell.activeRunId == null
+        ? shell
+        : { ...shell, pendingBackgroundTasks: runBackgroundTasks(shell, projection) },
+    ),
     ...threadChildAttention(shell),
     createdAt: DateTime.formatIso(projection.thread.createdAt),
     updatedAt: DateTime.formatIso(projection.thread.updatedAt),
@@ -1910,6 +1936,7 @@ const make = Effect.gen(function* () {
         .getProjectThreadRecords(input, [
           "runs",
           "providerTurns",
+          "providerThreads",
           "runtimeRequests",
           "contextTransfers",
         ])
@@ -1918,11 +1945,15 @@ const make = Effect.gen(function* () {
     }
     // Long threads hold thousands of runs; the read shows only the recent and active ones.
     const [records, runCount] = yield* Effect.all([
-      threadManagement.getProjectThreadRecords(input, ["runs", "runtimeRequests"], {
-        latestRunLimit: runLimit,
-        runStatuses: ThreadManagementService.ACTIVE_RUN_STATUSES,
-        runtimeRequestStatuses: ["pending"],
-      }),
+      threadManagement.getProjectThreadRecords(
+        input,
+        ["runs", "runtimeRequests", "providerThreads"],
+        {
+          latestRunLimit: runLimit,
+          runStatuses: ThreadManagementService.ACTIVE_RUN_STATUSES,
+          runtimeRequestStatuses: ["pending"],
+        },
+      ),
       threadManagement.getRunCount(shell.id),
     ]).pipe(Effect.mapError(threadManagementFailure));
     const { providerTurns } = yield* threadManagement

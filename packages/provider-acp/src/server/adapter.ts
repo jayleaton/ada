@@ -767,6 +767,12 @@ export interface AcpAdapterV2Flavor {
    */
   readonly toolOutlivesPrompt?: (toolCall: AcpToolCallState) => boolean;
   /**
+   * The command line of a shell command the agent can leave running after its reply ends and
+   * reports no task for. One still running then is listed as the thread's pending background
+   * work until the agent reports that it ended.
+   */
+  readonly outlivingCommandLine?: (toolCall: AcpToolCallState) => string | undefined;
+  /**
    * Finalize a settled turn held only by running commands once the session has been silent for
    * `timeout`, so a command that never reports back cannot leave the thread in Working forever.
    * Other holds (questions, schedules, subagents) keep the turn open as before.
@@ -3452,8 +3458,51 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             }
           });
 
+        // Commands still running after their reply ended: native session id → tool call id →
+        // command line. Every provider thread snapshot carries its session's list.
+        const outlivingCommands = new Map<string, Map<string, string>>();
+        const withOutlivingCommands = (
+          providerThread: OrchestrationV2ProviderThread,
+        ): OrchestrationV2ProviderThread => {
+          const commands = outlivingCommands.get(providerThread.nativeThreadRef?.nativeId ?? "");
+          if (
+            (commands?.size ?? 0) === 0 &&
+            (providerThread.pendingBackgroundTasks?.length ?? 0) === 0
+          ) {
+            return providerThread;
+          }
+          return {
+            ...providerThread,
+            pendingBackgroundTasks: [...(commands ?? [])].map(([taskId, command]) => ({
+              taskId,
+              kind: "command" as const,
+              ...(command.length === 0 ? {} : { command, description: command }),
+            })),
+          };
+        };
+        const listOutlivingCommands = (context: ActiveAcpTurn): boolean => {
+          const commandLine = flavor.outlivingCommandLine;
+          if (commandLine === undefined) return false;
+          let listed = outlivingCommands.get(context.nativeThreadId);
+          let changed = false;
+          for (const tool of context.tools.values()) {
+            if (toolStatus(tool.status) !== "running" || listed?.has(tool.toolCallId)) continue;
+            const command = commandLine(tool);
+            if (command === undefined) continue;
+            listed ??= new Map();
+            listed.set(tool.toolCallId, command.trim());
+            changed = true;
+          }
+          if (listed !== undefined) outlivingCommands.set(context.nativeThreadId, listed);
+          return changed;
+        };
         const emitProviderEvent = (event: ProviderAdapter.ProviderAdapterV2Event) =>
-          Queue.offer(events, event).pipe(Effect.asVoid);
+          Queue.offer(
+            events,
+            flavor.outlivingCommandLine !== undefined && event.type === "provider_thread.updated"
+              ? { ...event, providerThread: withOutlivingCommands(event.providerThread) }
+              : event,
+          ).pipe(Effect.asVoid);
         const withModelContextWindow = Effect.fnUntraced(function* (
           sessionId: string,
           usage: ThreadTokenUsageSnapshot,
@@ -3500,6 +3549,37 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             // Agents like Kimi report usage after the prompt settles, when no run receives it.
             ...(context === null ? { sessionScoped: true } : {}),
           });
+        });
+        const unlistEndedOutlivingCommand = Effect.fnUntraced(function* (
+          notification: EffectAcpSchema.SessionNotification,
+          context: ActiveAcpTurn | null,
+        ) {
+          const update = notification.update;
+          if (
+            (update.sessionUpdate !== "tool_call" && update.sessionUpdate !== "tool_call_update") ||
+            (update.status !== "completed" && update.status !== "failed") ||
+            outlivingCommands.get(notification.sessionId)?.delete(update.toolCallId) !== true
+          ) {
+            return;
+          }
+          yield* publishProviderThreadState(
+            notification.sessionId,
+            context?.finalized === false ? context : null,
+          );
+        });
+        // The agent's commands end with it, and with a Stop.
+        const unlistOutlivingCommands = Effect.fnUntraced(function* () {
+          const sessionIds = [...outlivingCommands].flatMap(([sessionId, commands]) =>
+            commands.size > 0 ? [sessionId] : [],
+          );
+          outlivingCommands.clear();
+          // A turn still open publishes the emptied list when it finalizes.
+          if ((yield* Ref.get(activeTurn))?.finalized === false) return;
+          yield* Effect.forEach(
+            sessionIds,
+            (sessionId) => publishProviderThreadState(sessionId, null),
+            { discard: true },
+          );
         });
         // Replayed history only records the snapshot; `ensureThread` publishes it.
         const projectExtractedContextUsage = Effect.fnUntraced(function* (
@@ -3581,6 +3661,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           );
         // Released commands die with their agent; nothing else ends their rows.
         const failReleasedTools = Effect.fnUntraced(function* () {
+          yield* unlistOutlivingCommands();
           const active = yield* Ref.get(activeTurn);
           const owners = new Map(yield* Ref.getAndSet(detachedUnawaitedTools, new Map()));
           if (active !== null) {
@@ -7553,6 +7634,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           )
             return;
           yield* projectExtractedContextUsage(notification, true);
+          yield* unlistEndedOutlivingCommand(notification, context);
           if (yield* projectAgentTerminalUpdate(notification, context)) return;
           if (yield* projectDetachedBackgroundCommand(notification, context)) return;
           if (context !== null && (yield* projectDetachedUnawaitedTool(notification, context))) {
@@ -7580,6 +7662,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             } else if (context.nativeThreadId === notification.sessionId) {
               if (update.sessionUpdate === "usage_update") {
                 context.replyOpen = false;
+                // The snapshot this update publishes below carries the list.
+                if (context.promptSettled && !context.finalized) listOutlivingCommands(context);
                 yield* reconcileOutlivingSubagents(context);
                 yield* rearmDeferredFinalize(context);
               } else if (acpRootSessionUpdateIngestsOutput(notification)) {
@@ -10401,6 +10485,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               yield* Ref.set(runningBackgroundTaskIds, new Set());
               yield* Ref.set(detachedBackgroundCommands, new Map());
               yield* Ref.set(detachedUnawaitedTools, new Map());
+              yield* unlistOutlivingCommands();
               yield* Ref.set(midTurnUnreportedCompletedTaskIds, new Set());
               const previousCarryover = yield* Ref.getAndSet(carryoverSubagents, null);
               if (previousCarryover !== null) {
@@ -10482,8 +10567,14 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             }
           }
           if (settledStatus === "completed") {
+            listOutlivingCommands(context);
             yield* terminalizeOpenForegroundTools(context);
-          } else if (settledStatus === "interrupted") {
+          } else {
+            for (const toolCallId of context.tools.keys()) {
+              outlivingCommands.get(context.nativeThreadId)?.delete(toolCallId);
+            }
+          }
+          if (settledStatus === "interrupted") {
             yield* terminalizeOpenRunOwnedItems(context, {
               terminalizeSubagents: directStopQuarantine,
             });
@@ -11309,6 +11400,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       yield* settlePendingPromptSteers(context, status);
                     }
                     yield* closeTextStreams(context);
+                    if (listOutlivingCommands(context)) {
+                      yield* publishProviderThreadState(context.nativeThreadId, context);
+                    }
                     yield* schedulePostSettleHoldExpiry(context);
                     if (pendingReply || pendingSteerReply) {
                       context.replyOpen = true;
@@ -12237,7 +12331,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           if (carryover !== null && carryover.subagents.some(acpSubagentHasPendingBackgroundWork)) {
             return true;
           }
-          return false;
+          // Releasing the idle session would end these commands with the agent.
+          return outlivingCommands.values().some((commands) => commands.size > 0);
         });
         const sessionRuntime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
           instanceId: options.instanceId,

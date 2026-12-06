@@ -2056,6 +2056,13 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
   };
 });
 
+const reportedBackgroundTasks = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) => {
+  const latest = events.findLast((event) => event.type === "provider_thread.updated");
+  return latest?.type === "provider_thread.updated"
+    ? (latest.providerThread.pendingBackgroundTasks ?? [])
+    : [];
+};
+
 describe("AntigravityAdapterV2 work after the prompt ends", () => {
   // agy sets `IsDaemon` on a command it does not wait for. When it exits, the agent replies
   // with no prompt open.
@@ -2198,6 +2205,83 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
       assert.isTrue(
         commandItem?.type === "turn_item.updated" && commandItem.turnItem.status === "completed",
         "the silent command is no longer left as live activity on a settled run",
+      );
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  // agy reports no task for a command it leaves running, so a settled thread with a live
+  // command would read the same as one that stopped.
+  it.effect("lists a daemon as pending background work until it exits", () =>
+    Effect.gen(function* () {
+      const { session, command, send, startTurn, until, throughTerminal } =
+        yield* openSessionWithRunningCommand({ IsDaemon: true, WaitMsBeforeAsync: 500 });
+      yield* startTurn(1, false);
+      assert.deepEqual(reportedBackgroundTasks(yield* throughTerminal), [
+        {
+          taskId: command.toolCallId,
+          kind: "command",
+          command: "node fetch_throughput.mjs",
+          description: "node fetch_throughput.mjs",
+        },
+      ]);
+      assert.isTrue(
+        yield* session.hasPendingBackgroundWork!,
+        "releasing the idle agent would end the daemon with it",
+      );
+
+      yield* send({
+        sessionUpdate: "tool_call_update",
+        ...command,
+        status: "completed",
+        rawOutput: { output: "Command exited with code 0.", exit_code: 0 },
+      });
+      assert.deepEqual(
+        reportedBackgroundTasks(yield* until((event) => event.type === "provider_thread.updated")),
+        [],
+      );
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect("lists a command the agent waits on while its run is held open", () =>
+    Effect.gen(function* () {
+      const { command, send, startTurn, until, throughPromptSettled } =
+        yield* openSessionWithRunningCommand({ WaitMsBeforeAsync: 10000 });
+      yield* startTurn(1, false);
+      const prompt = yield* throughPromptSettled;
+      yield* TestClock.adjust("1 minute");
+      yield* send({
+        sessionUpdate: "tool_call_update",
+        ...command,
+        status: "in_progress",
+        rawOutput: { output: "fetched 10 pages" },
+      });
+      const held = yield* until(
+        (event) =>
+          event.type === "turn_item.updated" &&
+          event.turnItem.nativeItemRef?.nativeId === command.toolCallId,
+      );
+      assert.deepEqual(
+        reportedBackgroundTasks([...prompt, ...held]).map((task) => task.taskId),
+        [command.toolCallId],
+      );
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  // The hold bound cannot tell a silent long command from a lost terminal update; the command
+  // stays listed so the settled thread does not read as stopped.
+  it.effect("keeps listing a silent command after the post-settle hold timeout", () =>
+    Effect.gen(function* () {
+      const { command, startTurn, until, throughPromptSettled } =
+        yield* openSessionWithRunningCommand({ WaitMsBeforeAsync: 10000 });
+      yield* startTurn(1, false);
+      yield* throughPromptSettled;
+      yield* TestClock.adjust("20 minutes");
+      yield* TestClock.adjust("11 minutes");
+      assert.deepEqual(
+        reportedBackgroundTasks(yield* until((event) => event.type === "turn.terminal")).map(
+          (task) => task.taskId,
+        ),
+        [command.toolCallId],
       );
     }).pipe(Effect.provide(layerSession)),
   );

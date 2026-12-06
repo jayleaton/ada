@@ -107,6 +107,8 @@ export interface McpClientSession {
   readonly peerEnvironmentId: EnvironmentId | undefined;
   /** Minted by the tailnet handshake for a roster member, not by a pairing code. */
   readonly member: boolean;
+  /** Minted by this machine's own CLI: it acts as the user, not as an agent. */
+  readonly owner: boolean;
   /** When a peer link's session ends unless it is used again; the linking side keeps this. */
   readonly linkExpiresAt?: DateTime.Utc;
 }
@@ -534,6 +536,8 @@ export class EnvironmentAuth extends Context.Service<
       readonly access: AuthMcpClientAccess;
       readonly peerLink: boolean;
       readonly member?: boolean;
+      /** Only this machine's own CLI passes it. */
+      readonly owner?: boolean;
       readonly peerEnvironmentId?: EnvironmentId;
       readonly client: AuthClientMetadata;
       /**
@@ -1473,6 +1477,7 @@ export const make = Effect.gen(function* () {
             peerLink: session.peerLink === true,
             peerEnvironmentId: session.peerEnvironmentId,
             member: session.member === true,
+            owner: session.owner === true && session.peerLink !== true,
           } satisfies McpClientSession;
           let access: McpClientSession["access"] = client.access;
           if (session.peerEnvironmentId !== undefined) {
@@ -1535,6 +1540,7 @@ export const make = Effect.gen(function* () {
         ...(input.access === "read-only" ? {} : { runtimeModeCeiling: input.access }),
         peerLink: input.peerLink,
         ...(input.member === true ? { member: true } : {}),
+        ...(input.owner === true ? { owner: true } : {}),
         ...(input.peerEnvironmentId === undefined
           ? {}
           : { peerEnvironmentId: input.peerEnvironmentId }),

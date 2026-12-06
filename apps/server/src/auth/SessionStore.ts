@@ -68,6 +68,8 @@ export interface VerifiedSession {
   readonly peerLink?: true;
   /** A member's session, minted by the tailnet handshake; only these may sync the roster. */
   readonly member?: true;
+  /** Minted by this machine's own CLI, which holds the signing secret: it acts as the user. */
+  readonly owner?: true;
   /** The environment holding the session, when another T3 server holds it. */
   readonly peerEnvironmentId?: EnvironmentId;
 }
@@ -444,6 +446,7 @@ export class SessionStore extends Context.Service<
       readonly runtimeModeCeiling?: RuntimeMode;
       readonly peerLink?: boolean;
       readonly member?: boolean;
+      readonly owner?: boolean;
       readonly peerEnvironmentId?: EnvironmentId;
       /** The member that asked for the credential this session is redeemed from. */
       readonly brokeredBy?: EnvironmentId;
@@ -547,6 +550,8 @@ const SessionClaims = Schema.Struct({
   plk: Schema.optionalKey(Schema.Literal(1)),
   /** Signed, so a pairing-code link cannot pass itself off as a member. */
   mbr: Schema.optionalKey(Schema.Literal(1)),
+  /** Signed, so only a process holding this machine's secret can act as its user. */
+  own: Schema.optionalKey(Schema.Literal(1)),
   /** Signed, so only sessions issued as renewable can renew. */
   rnw: Schema.optionalKey(Schema.Literal(1)),
   iat: Schema.Number,
@@ -793,6 +798,7 @@ const make = Effect.gen(function* () {
         ...(input?.runtimeModeCeiling ? { rtc: input.runtimeModeCeiling } : {}),
         ...(input?.peerLink === true ? { plk: 1 as const } : {}),
         ...(input?.member === true ? { mbr: 1 as const } : {}),
+        ...(input?.owner === true ? { own: 1 as const } : {}),
         ...(input?.renewalWindow ? { rnw: 1 as const } : {}),
         iat: issuedAt.epochMilliseconds,
         exp: expiresAt.epochMilliseconds,
@@ -982,6 +988,7 @@ const make = Effect.gen(function* () {
         ...(claims.rtc ? { runtimeModeCeiling: claims.rtc } : {}),
         ...(claims.plk === 1 ? { peerLink: true as const } : {}),
         ...(claims.mbr === 1 ? { member: true as const } : {}),
+        ...(claims.own === 1 ? { owner: true as const } : {}),
         ...(row.value.peerEnvironmentId === null
           ? {}
           : { peerEnvironmentId: row.value.peerEnvironmentId }),

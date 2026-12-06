@@ -248,6 +248,22 @@ const makeThreadTools = (session: McpToolSession, origin: string) => {
 };
 export type ThreadTools = ReturnType<typeof makeThreadTools>;
 
+/** Runs every call on a linked environment; the server forwards it over its link. */
+export const inEnvironment = (
+  tools: ThreadTools,
+  environment: Option.Option<string>,
+): ThreadTools =>
+  Option.match(environment, {
+    onNone: () => tools,
+    onSome: (environmentId) => ({
+      call: <S extends Schema.Decoder<unknown>>(
+        tool: string,
+        args: Readonly<Record<string, unknown>>,
+        schema: S,
+      ) => tools.call(tool, { ...args, environmentId }, schema),
+    }),
+  });
+
 /**
  * Signs in as a short-lived MCP client of the running server, the same way an
  * outside agent does, and revokes that session when the command ends.
@@ -257,6 +273,8 @@ export const withThreadTools = Effect.fn("cli.thread.withThreadTools")(function*
     readonly baseDir: Option.Option<string>;
     readonly json: boolean;
     readonly clientLabel?: string;
+    /** Act as the machine's user where tools tell the user from an agent. */
+    readonly owner?: boolean;
   },
   run: (tools: ThreadTools) => Effect.Effect<A, E, R>,
 ) {
@@ -277,6 +295,7 @@ export const withThreadTools = Effect.fn("cli.thread.withThreadTools")(function*
         // the project's default mode, never at this ceiling by default.
         access: "full-access",
         peerLink: false,
+        ...(flags.owner === true ? { owner: true } : {}),
         client: { deviceType: "bot" },
       }),
       (session) =>
@@ -956,6 +975,12 @@ const messageArgument = Argument.String("message").pipe(
   Argument.withDescription("Message for the agent, or - to read it from stdin."),
 );
 const threadArgument = Argument.String("thread").pipe(Argument.withDescription("Thread id."));
+export const environmentFlag = Flag.String("environment").pipe(
+  Flag.withDescription(
+    `A linked environment's id (see \`${CLI_COMMAND} environment list\`). Reads there instead of here.`,
+  ),
+  Flag.optional,
+);
 
 const decodeThreadIdValue = Schema.decodeUnknownEffect(ThreadId);
 const decodeTitle = Schema.decodeUnknownEffect(TrimmedNonEmptyString);
@@ -967,23 +992,38 @@ const decodeThreadId = (value: string) =>
 const threadListCommand = Command.make("list", {
   ...projectLocationFlags,
   project: Flag.String("project").pipe(
-    Flag.withDescription("Project id or a path inside the project. Defaults to this directory."),
-    Flag.withDefault("."),
+    Flag.withDescription(
+      "Project id or a path inside the project. Defaults to this directory; with --environment, a project id there, or every project when omitted.",
+    ),
+    Flag.optional,
   ),
+  environment: environmentFlag,
   json: jsonFlag,
 }).pipe(
   Command.withDescription("List a project's threads, newest first."),
   Command.withHandler((flags) =>
     withThreadTools(
       flags,
-      Effect.fn("cli.thread.list")(function* (tools) {
-        const project = yield* resolveProject(tools, flags.project);
+      Effect.fn("cli.thread.list")(function* (localTools) {
+        const tools = inEnvironment(localTools, flags.environment);
+        // Paths name folders on this machine, so another environment's projects go by id.
+        const scope = Option.isSome(flags.environment)
+          ? Option.match(flags.project, {
+              onNone: () => ({ allProjects: true }),
+              onSome: (projectId) => ({ projectId }),
+            })
+          : {
+              projectId: (yield* resolveProject(
+                tools,
+                Option.getOrElse(flags.project, () => "."),
+              )).id,
+            };
         const threads: Array<OrchestratorMcpThreadListItem> = [];
         let cursor: number | null = 0;
         while (cursor !== null) {
           const page: OrchestratorMcpThreadListResult = yield* tools.call(
             "t3_thread_list",
-            { projectId: project.id, includeSubagents: true, limit: 100, cursor },
+            { ...scope, includeSubagents: true, limit: 100, cursor },
             OrchestratorMcpThreadListResult,
           );
           threads.push(
@@ -1141,6 +1181,7 @@ const threadShowCommand = Command.make("show", {
     Flag.withDescription("How many of the latest messages to print."),
     Flag.withDefault(10),
   ),
+  environment: environmentFlag,
   json: jsonFlag,
 }).pipe(
   Command.withDescription("Show a thread's state and its latest messages."),
@@ -1149,7 +1190,8 @@ const threadShowCommand = Command.make("show", {
       const threadId = yield* decodeThreadId(flags.thread);
       yield* withThreadTools(
         flags,
-        Effect.fn("cli.thread.show")(function* (tools) {
+        Effect.fn("cli.thread.show")(function* (localTools) {
+          const tools = inEnvironment(localTools, flags.environment);
           const { thread, messages: latest } = yield* readLatestMessages(
             tools,
             threadId,
@@ -1184,6 +1226,11 @@ const threadShowCommand = Command.make("show", {
           }
           if (thread.pendingRequestCount > 0) {
             yield* Console.log(`Waiting for ${thread.pendingRequestCount} answer(s).`);
+          }
+          for (const task of thread.pendingBackgroundTasks ?? []) {
+            yield* Console.log(
+              `Background ${task.kind}${task.awaited === true ? " (awaited)" : ""}: ${task.description ?? task.taskId}`,
+            );
           }
           if (error !== null) {
             yield* Console.log(`Error: ${error}`);
