@@ -88,6 +88,10 @@ interface ChildRunRowProps {
   onContextMenu: AgentRunContextMenu;
 }
 
+// The router percent-encodes ids such as `mcp:launch:…` in the pathname.
+const isRunPath = (pathname: string, run: { environmentId: string; id: string }) =>
+  decodeURIComponent(pathname) === `/agents/${run.environmentId}/${run.id}`;
+
 // Swapping the ref in when a run becomes current reveals it without an effect.
 const revealCurrentRun = (node: HTMLElement | null) => node?.scrollIntoView({ block: "nearest" });
 
@@ -102,7 +106,7 @@ function AgentChildRunLink({
   onPointerDown?: (event: ReactPointerEvent<HTMLAnchorElement>) => void;
 }) {
   const isCurrent = useLocation({
-    select: (location) => location.pathname === `/agents/${run.environmentId}/${run.id}`,
+    select: (location) => isRunPath(location.pathname, run),
   });
   const status = agentThreadStatus(
     run,
@@ -208,8 +212,11 @@ function AgentChildRuns(props: {
     return { thread, status, bucket: agentChildStatusBucket(status), updatedAt: thread.updatedAt };
   });
   const counts = countChildStatusBuckets(entries, (entry) => entry.bucket);
-  // Settled children keep their count but no circle, so active ones stand out.
-  const avatars = selectChildAvatars(entries.filter(({ thread }) => thread.settledAt === null));
+  const avatars = selectChildAvatars(entries);
+  // Derived in render: a selector closing over `entries` would miss children that load later.
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const match = entries.find(({ thread }) => isRunPath(pathname, thread));
+  const currentKey = match ? `${match.thread.environmentId}:${match.thread.id}` : null;
   const label = `${entries.length} child ${entries.length === 1 ? "chat" : "chats"}: ${agentChildSummaryText(counts)}`;
   return (
     <ul className="agent-thread-children" aria-label="Child chats">
@@ -242,8 +249,47 @@ function AgentChildRuns(props: {
           <TooltipPopup side="top">{label}</TooltipPopup>
         </Tooltip>
       </li>
-      {open && <AgentChildRunList {...props} />}
+      {open ? (
+        <AgentChildRunList {...props} currentKey={currentKey} />
+      ) : (
+        <PinnedCurrentChildRun {...props} currentKey={currentKey} />
+      )}
     </ul>
+  );
+}
+
+/**
+ * The open child chat's row when the list would otherwise hide it (closed
+ * list, closed settled shelf, past "Show more", or folded), so the sidebar
+ * always marks it.
+ */
+function PinnedCurrentChildRun({
+  runs,
+  currentKey,
+  profiles,
+  childPendingWork,
+  onContextMenu,
+}: {
+  runs: AgentCardChildren<EnvironmentThreadShell>;
+  currentKey: string | null;
+  profiles: readonly McpGatewayProfile[] | undefined;
+  childPendingWork: ReadonlyMap<string, AgentRunPendingWork> | undefined;
+  onContextMenu: AgentRunContextMenu;
+}) {
+  const current = [...runs.live, ...runs.settled].find(
+    ({ thread }) => `${thread.environmentId}:${thread.id}` === currentKey,
+  );
+  if (!current) return null;
+  return (
+    <li className="agent-thread-child-row">
+      <AgentChildRunLink
+        child={{ ...current, depth: 0, hasChildren: false, folded: false }}
+        foldGutter={false}
+        profiles={profiles}
+        childPendingWork={childPendingWork}
+        onContextMenu={onContextMenu}
+      />
+    </li>
   );
 }
 
@@ -256,12 +302,14 @@ function AgentChildRuns(props: {
 function AgentChildRunList({
   runs,
   anchorKey,
+  currentKey,
   profiles,
   childPendingWork,
   onContextMenu,
 }: {
   runs: AgentCardChildren<EnvironmentThreadShell>;
   anchorKey: string;
+  currentKey: string | null;
   profiles: readonly McpGatewayProfile[] | undefined;
   childPendingWork: ReadonlyMap<string, AgentRunPendingWork> | undefined;
   onContextMenu: AgentRunContextMenu;
@@ -321,8 +369,22 @@ function AgentChildRunList({
     );
   };
   const settledCount = runs.settled.filter((child) => child.depth === 0).length;
+  const liveRows = foldAgentChildRuns(arranged.rows, foldedKeys);
+  const settledRows = settledOpen ? foldAgentChildRuns(runs.settled, foldedKeys) : [];
+  const currentShown = [...liveRows, ...settledRows].some(
+    ({ thread }) => `${thread.environmentId}:${thread.id}` === currentKey,
+  );
   return (
     <>
+      {!currentShown && (
+        <PinnedCurrentChildRun
+          runs={runs}
+          currentKey={currentKey}
+          profiles={profiles}
+          childPendingWork={childPendingWork}
+          onContextMenu={onContextMenu}
+        />
+      )}
       {foldGutter && (
         <li>
           <button
@@ -334,7 +396,7 @@ function AgentChildRunList({
           </button>
         </li>
       )}
-      {foldAgentChildRuns(arranged.rows, foldedKeys).map(row)}
+      {liveRows.map(row)}
       {arranged.overflow > 0 && (
         <li>
           <button
@@ -359,7 +421,7 @@ function AgentChildRunList({
           </button>
         </li>
       )}
-      {settledOpen && foldAgentChildRuns(runs.settled, foldedKeys).map(row)}
+      {settledRows.map(row)}
     </>
   );
 }
@@ -465,7 +527,7 @@ export const ThreadCard = memo(function ThreadCard({
   onContextMenu: AgentRunContextMenu;
 }) {
   const isCurrent = useLocation({
-    select: (location) => location.pathname === `/agents/${thread.environmentId}/${thread.id}`,
+    select: (location) => isRunPath(location.pathname, thread),
   });
   const environment = useEnvironment(thread.environmentId);
   useNowMinute();

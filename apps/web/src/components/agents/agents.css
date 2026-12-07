@@ -1063,13 +1063,7 @@
   color: var(--muted-foreground);
 }
 .agent-thread-container[data-current="true"] {
-  --agent-card-surface: color-mix(
-    in srgb,
-    var(--agent-color, var(--primary)) 12%,
-    var(--background)
-  );
-  border-color: var(--agent-color, var(--ring));
-  box-shadow: inset 3px 0 0 var(--agent-color, var(--ring));
+  border-color: var(--ring);
 }
 /* Phone widths: the rail and chat list, or the selected chat on its own. */
 @media (max-width: 767px) {

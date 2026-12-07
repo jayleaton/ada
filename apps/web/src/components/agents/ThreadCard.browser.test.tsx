@@ -140,7 +140,9 @@ describe("agent card linked chats", () => {
       }),
       child("Waiting worker", { hasPendingUserInput: true }),
     ],
-    settled: [child("Settled worker", { settledAt: "2026-09-10T00:00:00Z" })],
+    settled: [
+      child("mcp:launch:settled", { title: "Settled worker", settledAt: "2026-09-10T00:00:00Z" }),
+    ],
   };
 
   it("collapses children to who is on them and their counts, then lists them", async () => {
@@ -174,14 +176,18 @@ describe("agent card linked chats", () => {
       "Cody · Running worker · In progress",
       ...Array.from({ length: 3 }, (_, index) => `Cody · Finished worker ${index} · Done`),
     ]);
-    // The settled child keeps its count but gets no circle.
-    expect(container.querySelector(".agent-child-avatars-more")?.textContent).toBe("+17");
+    expect(container.querySelector(".agent-child-avatars-more")?.textContent).toBe("+18");
     expect(avatars().some((avatar) => summary.contains(avatar))).toBe(false);
     await act(async () => avatars()[0]!.click());
     expect(decodeURIComponent(screen.router!.state.location.pathname)).toBe(
       `/agents/${parent.environmentId}/Waiting worker`,
     );
     expect(summary.getAttribute("aria-expanded")).toBe("false");
+    // The closed list still shows the open child chat's row, marked current.
+    expect(titles()).toEqual(["Waiting worker"]);
+    expect(
+      container.querySelector('.agent-thread-child[data-current="true"]')?.textContent,
+    ).toContain("Waiting worker");
     await act(async () => summary.click());
     expect(summary.getAttribute("aria-expanded")).toBe("true");
     expect(titles().slice(0, 2)).toEqual(["Waiting worker", "Running worker"]);
@@ -197,7 +203,21 @@ describe("agent card linked chats", () => {
     await act(async () => button("Settled children").click());
     expect(container.textContent).not.toContain("Settled worker");
     await act(async () => summary.click());
-    expect(titles()).toHaveLength(0);
+    expect(titles()).toEqual(["Waiting worker"]);
+    // Ids like `mcp:launch:…` are percent-encoded in the path; the row still marks current.
+    await act(() =>
+      screen.router!.navigate({
+        to: "/agents/$environmentId/$threadId",
+        params: { environmentId: parent.environmentId, threadId: "mcp:launch:settled" },
+      }),
+    );
+    expect(titles()).toEqual(["Settled worker"]);
+    // The open list keeps it pinned while the settled shelf stays closed.
+    await act(async () => summary.click());
+    expect(titles().filter((title) => title === "Settled worker")).toHaveLength(1);
+    expect(
+      container.querySelector('.agent-thread-child[data-current="true"]')?.textContent,
+    ).toContain("Settled worker");
   });
 
   it("folds a child's own children, folds them all, and raises link cards from deep inside", async () => {
