@@ -401,8 +401,7 @@ export function AgentsBoard(props: {
             statusLabel: agentThreadStatusLabel(status),
           };
         });
-        // Faces are the work in flight; settled children stay behind their own toggle.
-        const avatars = selectChildAvatars(entries.slice(0, live.length));
+        const avatars = selectChildAvatars(entries);
         const listOpen = expandedParents.has(key);
         const summary: BoardRow = {
           kind: "card-children",
