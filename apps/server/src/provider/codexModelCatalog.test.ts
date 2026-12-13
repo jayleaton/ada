@@ -1,8 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ServerProviderModel } from "@t3tools/contracts";
+import { ProviderDriverKind, type ServerProviderModel } from "@t3tools/contracts";
 import type * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 
 import { applyCodexModelCatalog } from "./codexModelCatalog.ts";
+import * as ModelManifest from "./ModelManifest.ts";
 
 const model = (overrides: Partial<ServerProviderModel>): ServerProviderModel => ({
   slug: "gpt-test",
@@ -65,6 +66,18 @@ describe("applyCodexModelCatalog", () => {
     ]) {
       assert.isUndefined(result.updateRequiredModels);
     }
+  });
+
+  it("asks a pre-6.3 Codex CLI to update for the bundled GPT-6.3 Astra", () => {
+    const bundled = ModelManifest.resolveProviderCatalog(
+      ModelManifest.BUNDLED_MODEL_MANIFEST,
+      ProviderDriverKind.make("codex"),
+    )!;
+    const discovered = [model({ slug: "gpt-6.2-astra" }), model({ slug: "gpt-6.2-sol" })];
+    assert.deepInclude(
+      applyCodexModelCatalog(draft("0.175.0", discovered), bundled).updateRequiredModels ?? [],
+      { slug: "gpt-6.3-astra", name: "GPT-6.3 Astra", minVersion: "0.177.3" },
+    );
   });
 
   it("classifies qualified Codex families without changing their wire ids", () => {
