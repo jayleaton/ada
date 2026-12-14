@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -7,16 +8,19 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as TestClock from "effect/testing/TestClock";
 import { ChildProcessSpawner } from "effect/process";
+import * as NodeNet from "node:net";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 
 import {
   findTailscaleExecutable,
+  inspectTailscaleServePort,
   isServeTargetFor,
   isTailnetAddress,
   readTailnet,
@@ -812,5 +816,99 @@ describe("tailscale serve port selection", () => {
       );
       assert.deepEqual(yield* pick({ 443: "http://127.0.0.1:9" }), [443, "stale"]);
     }),
+  );
+
+  it.effect("probes targets with HEAD and manual redirects so 303 counts as taken", () =>
+    Effect.gen(function* () {
+      const requests: Array<{
+        readonly method: string;
+        readonly url: string;
+        readonly redirect: RequestRedirect | undefined;
+      }> = [];
+      const layer = Layer.merge(
+        layerMockSpawner(() => ({
+          stdout: serveStatus({ 443: "http://127.0.0.1:4077" }),
+        })),
+        Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((request, url, _signal, fiber) => {
+            requests.push({
+              method: request.method,
+              url: url.toString(),
+              redirect: Context.getOrUndefined(fiber.context, FetchHttpClient.RequestInit)
+                ?.redirect,
+            });
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(null, { status: 303, headers: { location: "/login" } }),
+              ),
+            );
+          }),
+        ),
+      );
+
+      const selected = yield* selectTailscaleServePort({ localPort: 3773 }).pipe(
+        Effect.provide(layer),
+      );
+      assert.deepEqual(selected, { servePort: 8443, ownership: { _tag: "free" } });
+      assert.deepEqual(requests, [
+        { method: "HEAD", url: "http://127.0.0.1:4077/", redirect: "manual" },
+      ]);
+    }),
+  );
+
+  it.live("treats an HTTP/1.0 close response with a large body as taken over FetchHttpClient", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const requestLines: Array<string> = [];
+        const body = "x".repeat(77_635);
+        const server = yield* Effect.acquireRelease(
+          Effect.promise(
+            () =>
+              new Promise<NodeNet.Server>((resolve) => {
+                const srv = NodeNet.createServer((sock) => {
+                  sock.on("error", () => {});
+                  sock.once("data", (chunk) => {
+                    const line = chunk.toString().split("\r\n", 1)[0] ?? "";
+                    requestLines.push(line);
+                    const reply =
+                      requestLines.length === 1
+                        ? `HTTP/1.0 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`
+                        : `HTTP/1.0 303 See Other\r\nLocation: /login\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`;
+                    sock.end(reply);
+                  });
+                });
+                srv.listen(0, "127.0.0.1", () => resolve(srv));
+              }),
+          ),
+          (srv) =>
+            Effect.promise(
+              () =>
+                new Promise<void>((resolve) => {
+                  srv.close(() => resolve());
+                }),
+            ),
+        );
+        const address = server.address() as NodeNet.AddressInfo;
+        const target = `http://127.0.0.1:${address.port}`;
+        const layer = Layer.merge(
+          layerMockSpawner(() => ({ stdout: serveStatus({ 443: target }) })),
+          FetchHttpClient.layer,
+        );
+
+        assert.deepEqual(
+          yield* inspectTailscaleServePort({ localPort: 3773, servePort: 443 }).pipe(
+            Effect.provide(layer),
+          ),
+          { _tag: "taken", target },
+        );
+        assert.deepEqual(
+          yield* selectTailscaleServePort({ localPort: 3773 }).pipe(Effect.provide(layer)),
+          { servePort: 8443, ownership: { _tag: "free" } },
+        );
+        assert.deepEqual(requestLines, ["HEAD / HTTP/1.1", "HEAD / HTTP/1.1"]);
+      }),
+    ),
   );
 });

@@ -10,7 +10,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 export const DEFAULT_TAILSCALE_SERVE_PORT = 443;
@@ -1030,9 +1030,14 @@ const isServeTargetLive = (target: string) =>
   target.startsWith("tcp://")
     ? Effect.succeed(true)
     : Effect.gen(function* () {
-        const client = yield* HttpClient.HttpClient;
-        return yield* client.execute(HttpClientRequest.get(target)).pipe(
+        const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
+        // Probe with HEAD + manual redirects and drain the body inside the scope: a 303
+        // redirect otherwise flips HEAD to GET, and closing an unread/paused response body
+        // on socket close can trigger undici's `assert(!this.paused)` (nodejs/undici#5360).
+        return yield* client.execute(HttpClientRequest.head(target)).pipe(
+          Effect.flatMap((response) => Effect.ignore(response.arrayBuffer)),
           Effect.scoped,
+          Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
           Effect.timeoutOption(TAILSCALE_PROBE_TIMEOUT),
           Effect.map(Option.isSome),
           Effect.orElseSucceed(() => false),
