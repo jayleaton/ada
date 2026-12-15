@@ -29,6 +29,20 @@ export const profileFields = {
   skillIds: z.array(z.string().trim().min(1)).optional(),
   systemPrompt: z.string().max(32_000).optional(),
   reasoningEffort: z.string().trim().min(1).optional(),
+  modelOptions: z
+    .array(
+      z
+        .object({
+          id: z.string().trim().min(1),
+          value: z.union([z.string().trim().min(1), z.boolean()]),
+        })
+        .strict(),
+    )
+    .max(16)
+    .optional()
+    .describe(
+      "Options the agent's chats start with, by the model's advertised ids, e.g. Codex [{id:'serviceTier',value:'default'}] for standard speed. [] clears them.",
+    ),
   runtimeMode: z.enum([
     "approval-required",
     "auto-accept-edits",

@@ -90,6 +90,9 @@ export interface GatewayProfile {
   readonly modelLabel?: string | undefined;
   readonly modelSelection?: GatewayProfileModelSelection | undefined;
   readonly reasoningEffort?: string | undefined;
+  readonly modelOptions?:
+    | ReadonlyArray<{ readonly id: string; readonly value: string | boolean }>
+    | undefined;
   readonly runtimeMode:
     | "approval-required"
     | "auto-accept-edits"
@@ -110,6 +113,7 @@ export type GatewayProfileInput = Pick<
   | "providerLabel"
   | "modelLabel"
   | "reasoningEffort"
+  | "modelOptions"
   | "skillIds"
   | "systemPrompt"
   | "color"

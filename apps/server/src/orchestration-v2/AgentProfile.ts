@@ -15,7 +15,11 @@ import {
   profileSnapshotContentHash,
 } from "./ProfileSnapshotContent.ts";
 import { APP_NAME } from "@t3tools/shared/branding";
-import { matchModelLabel, withReasoningEffortOption } from "@t3tools/shared/model";
+import {
+  matchModelLabel,
+  withProfileModelOptions,
+  withReasoningEffortOption,
+} from "@t3tools/shared/model";
 
 /**
  * Selects an agent's current revision for a new thread. Fields the caller set
@@ -136,17 +140,20 @@ export function resolveThreadCreateProfile<
     .find((provider) => provider.instanceId === baseModelSelection.instanceId)
     ?.models.find((model) => model.slug === baseModelSelection.model)
     ?.capabilities?.optionDescriptors;
+  // Explicit launch options replace the agent's saved options and thinking level together.
+  const profileOptions = withProfileModelOptions(
+    baseModelSelection.options,
+    profile.modelOptions,
+    descriptors,
+  );
+  const options =
+    reasoningEffort === undefined
+      ? profileOptions
+      : withReasoningEffortOption(profileOptions, reasoningEffort, descriptors);
   const modelSelection =
-    reasoningEffort === undefined || overrides.has("reasoningEffort")
+    overrides.has("reasoningEffort") || options === baseModelSelection.options
       ? baseModelSelection
-      : {
-          ...baseModelSelection,
-          options: withReasoningEffortOption(
-            baseModelSelection.options,
-            reasoningEffort,
-            descriptors,
-          ),
-        };
+      : { ...baseModelSelection, options };
   const runtimeMode = overrides.has("runtimeMode") ? command.runtimeMode : profile.runtimeMode;
   const interactionMode = overrides.has("interactionMode")
     ? command.interactionMode
