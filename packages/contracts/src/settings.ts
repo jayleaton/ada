@@ -45,6 +45,7 @@ import {
   CustomModelSetting,
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_REASONING_EFFORT,
+  ProviderOptionSelection,
   ProviderOptionSelections,
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
@@ -1395,6 +1396,10 @@ export const McpGatewayProfile = Schema.Struct({
    */
   modelSelection: Schema.optional(ModelSelection),
   reasoningEffort: Schema.optional(TrimmedNonEmptyString),
+  /** Model options by advertised id (e.g. Codex `serviceTier`), applied unless a launch sets its own. */
+  modelOptions: Schema.optional(
+    Schema.Array(ProviderOptionSelection).check(Schema.isMaxLength(16)),
+  ),
   runtimeMode: Schema.Literals([
     "approval-required",
     "auto-accept-edits",

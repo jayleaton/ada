@@ -14,6 +14,7 @@ import {
   resolveThreadCreateProfile,
 } from "./AgentProfile.ts";
 import { compileClaudeModelSelection } from "../claudeModelOptions.ts";
+import { getCodexServiceTierOptionValue } from "../codexModelOptions.ts";
 import {
   BUNDLED_CLAUDE_MODEL_CATALOG,
   getClaudeCatalogModelCapabilities,
@@ -211,6 +212,68 @@ describe("V2 profile association", () => {
       model: "antigravity-model",
       options: [{ id: "thought_level", value: "xhigh" }],
     });
+  });
+  it("pins an agent's standard speed over a Codex fast-mode default unless the launch sets options", () => {
+    const codex = {
+      instanceId: ProviderInstanceId.make("codex"),
+      driver: "codex",
+      displayName: "Codex",
+      enabled: true,
+      models: [
+        {
+          slug: "gpt-6.3-astra",
+          name: "GPT-6.3 Astra",
+          isCustom: false,
+          capabilities: {
+            optionDescriptors: [
+              {
+                id: "serviceTier",
+                label: "Service Tier",
+                type: "select",
+                options: [
+                  { id: "default", label: "Standard" },
+                  { id: "priority", label: "Fast", isDefault: true },
+                ],
+                currentValue: "priority",
+              },
+            ],
+          },
+        },
+      ],
+    } as unknown as ServerProvider;
+    const trev: McpGatewayProfile = {
+      ...profile,
+      modelSelection: undefined,
+      reasoningEffort: undefined,
+      providerLabel: "Codex",
+      modelLabel: "gpt-6.3-astra",
+      modelOptions: [
+        { id: "serviceTier", value: "default" },
+        { id: "fastMode", value: true },
+      ],
+    };
+    const launch: { modelSelection?: McpGatewayProfile["modelSelection"] } & typeof command =
+      command;
+    const launched = resolveThreadCreateProfile(launch, [trev], [codex]).modelSelection;
+    expect(launched).toEqual({
+      instanceId: "codex",
+      model: "gpt-6.3-astra",
+      options: [{ id: "serviceTier", value: "default" }],
+    });
+    expect(getCodexServiceTierOptionValue(launched)).toBe("default");
+    const fast = {
+      instanceId: ProviderInstanceId.make("codex"),
+      model: "gpt-6.3-astra",
+      options: [{ id: "serviceTier", value: "priority" }],
+    };
+    const overrideFields = ["modelSelection", "reasoningEffort"] as const;
+    expect(
+      resolveThreadCreateProfile(
+        { modelSelection: fast, profileSelection: { ...command.profileSelection, overrideFields } },
+        [trev],
+        [codex],
+      ).modelSelection,
+    ).toEqual(fast);
   });
 });
 

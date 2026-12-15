@@ -638,6 +638,20 @@ export function withReasoningEffortOption(
   ];
 }
 
+/** Overlays an agent's saved model options, dropping ids the model does not advertise. */
+export function withProfileModelOptions(
+  options: ReadonlyArray<ProviderOptionSelection> | undefined,
+  profileOptions: ReadonlyArray<ProviderOptionSelection> | undefined,
+  descriptors: ReadonlyArray<ProviderOptionDescriptor> | undefined,
+): ReadonlyArray<ProviderOptionSelection> | undefined {
+  const applicable = (profileOptions ?? []).filter(
+    (option) => descriptors?.some((descriptor) => descriptor.id === option.id) ?? true,
+  );
+  if (applicable.length === 0) return options;
+  const ids = new Set(applicable.map((option) => option.id));
+  return [...(options ?? []).filter((option) => !ids.has(option.id)), ...applicable];
+}
+
 /**
  * Models a saved model label names: a slug or name, else `<slug>-<level>` for one of that model's
  * own effort levels, since some agents also list each thinking level as a model of its own.

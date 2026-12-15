@@ -69,3 +69,28 @@ export function agentThinkingChoices(
     ? [...levels, { value: current, label: `${current} (unlisted)` }]
     : levels;
 }
+
+/** The model's speed control (Codex service tier, Claude fast mode) as editor choices. */
+export function agentSpeedControl(model: Pick<ServerProviderModel, "capabilities"> | undefined) {
+  const descriptors = model?.capabilities?.optionDescriptors ?? [];
+  const descriptor =
+    descriptors.find(
+      (candidate) => candidate.id === "serviceTier" && candidate.type === "select",
+    ) ??
+    descriptors.find((candidate) => candidate.id === "fastMode" && candidate.type === "boolean");
+  if (descriptor === undefined) return undefined;
+  return {
+    id: descriptor.id,
+    choices:
+      descriptor.type === "select"
+        ? descriptor.options.map((option) => ({ value: option.id, label: option.label }))
+        : [
+            { value: "false", label: "Standard" },
+            { value: "true", label: "Fast" },
+          ],
+    toOption: (value: string) => ({
+      id: descriptor.id,
+      value: descriptor.type === "boolean" ? value === "true" : value,
+    }),
+  };
+}

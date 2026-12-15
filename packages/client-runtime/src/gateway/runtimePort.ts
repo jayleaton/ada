@@ -70,7 +70,11 @@ import type {
   GatewayThreadExecutionState,
 } from "./port.ts";
 import { APP_NAME } from "@t3tools/shared/branding";
-import { findReasoningEffortDescriptor, matchModelLabel } from "@t3tools/shared/model";
+import {
+  findReasoningEffortDescriptor,
+  matchModelLabel,
+  withProfileModelOptions,
+} from "@t3tools/shared/model";
 import { threadShellHasActiveWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
 /**
@@ -269,6 +273,22 @@ export function resolveGatewayDevice(
 /** Resolve readable labels only when one live provider/model pair matches.
  * Profiles without labels validate their persisted selection against that catalog. */
 export function resolveGatewayProfileModelSelection(
+  profile: Pick<GatewayProfile, "providerLabel" | "modelLabel" | "modelSelection" | "modelOptions">,
+  providers: ReadonlyArray<ServerProvider>,
+): GatewayProfileModelSelection | undefined {
+  const selection = resolveProfileModel(profile, providers);
+  if (selection === undefined) return undefined;
+  const options = withProfileModelOptions(
+    selection.options,
+    profile.modelOptions,
+    providers
+      .find((provider) => provider.instanceId === selection.instanceId)
+      ?.models.find((model) => model.slug === selection.model)?.capabilities?.optionDescriptors,
+  );
+  return options === selection.options ? selection : { ...selection, options };
+}
+
+function resolveProfileModel(
   profile: Pick<GatewayProfile, "providerLabel" | "modelLabel" | "modelSelection">,
   providers: ReadonlyArray<ServerProvider>,
 ): GatewayProfileModelSelection | undefined {

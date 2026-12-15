@@ -107,6 +107,16 @@ describe("Gateway Runtime Port", () => {
       instanceId: "codex-main",
       model: "gpt-5.6-sol",
     });
+    expect(
+      resolveGatewayProfileModelSelection(
+        { ...profile, modelOptions: [{ id: "serviceTier", value: "default" }] },
+        [provider],
+      ),
+    ).toEqual({
+      instanceId: "codex-main",
+      model: "gpt-5.6-sol",
+      options: [{ id: "serviceTier", value: "default" }],
+    });
     expect(resolveGatewayProfileModelSelection(profile, [provider, provider])).toBeUndefined();
     expect(
       resolveGatewayProfileModelSelection(profile, [{ ...provider, status: "error" }]),

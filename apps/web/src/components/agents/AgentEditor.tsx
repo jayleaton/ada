@@ -23,7 +23,12 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
 import { Alert, AlertDescription } from "../ui/alert";
-import { agentModelOptions, agentThinkingChoices, presetProviderLabel } from "./agentModelCatalog";
+import {
+  agentModelOptions,
+  agentSpeedControl,
+  agentThinkingChoices,
+  presetProviderLabel,
+} from "./agentModelCatalog";
 import type { AgentSkill, McpGatewayProfile, ServerProvider } from "@t3tools/contracts";
 import { agentNameKey, MCP_GATEWAY_RUNTIME_MODE_LABELS } from "@t3tools/contracts";
 import { agentColors, defaultAgentColor, soleOption } from "./agents.logic";
@@ -182,6 +187,9 @@ export function AgentEditor({
   const [thinking, setThinking] = useState(
     profile?.reasoningEffort ?? preset?.model.reasoningEffort ?? "",
   );
+  const [modelOptions, setModelOptions] = useState<NonNullable<McpGatewayProfile["modelOptions"]>>(
+    profile?.modelOptions ?? [],
+  );
   const [runtimeMode, setRuntimeMode] = useState<McpGatewayProfile["runtimeMode"]>(
     profile?.runtimeMode ?? preset?.runtimeMode ?? "approval-required",
   );
@@ -232,6 +240,16 @@ export function AgentEditor({
     { value: PROVIDER_DEFAULT, label: "Provider default" },
     ...agentThinkingChoices(selectedModel, effort),
   ];
+  const speed = agentSpeedControl(selectedModel);
+  const speedValue = String(modelOptions.find((option) => option.id === speed?.id)?.value ?? "");
+  const speedItems = speed && [
+    { value: PROVIDER_DEFAULT, label: "Provider default" },
+    ...speed.choices,
+  ];
+  const advertisedIds = selectedModel?.capabilities?.optionDescriptors?.map((d) => d.id);
+  const savedModelOptions = advertisedIds
+    ? modelOptions.filter((option) => advertisedIds.includes(option.id))
+    : modelOptions;
   const customColor = !agentColors.includes(color);
   const swatchClass =
     "relative size-6 shrink-0 cursor-pointer rounded-full aria-pressed:ring-2 aria-pressed:ring-foreground aria-pressed:ring-inset data-selected:ring-2 data-selected:ring-foreground data-selected:ring-inset";
@@ -269,6 +287,7 @@ export function AgentEditor({
                   providerLabel: provider,
                   modelLabel: selectedModel?.slug ?? model,
                   ...(effort ? { reasoningEffort: effort } : {}),
+                  ...(savedModelOptions.length ? { modelOptions: savedModelOptions } : {}),
                   runtimeMode,
                   interactionMode,
                   ...(environmentIds.length ? { environmentIds } : {}),
@@ -459,7 +478,9 @@ export function AgentEditor({
                     Choose an available provider and model to save this agent.
                   </p>
                 )}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div
+                  className={`grid grid-cols-1 gap-3 ${speedItems ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}
+                >
                   <FormField label="Thinking" htmlFor={`${ids}-thinking`}>
                     <Select
                       items={thinkingItems}
@@ -481,6 +502,34 @@ export function AgentEditor({
                       </SelectPopup>
                     </Select>
                   </FormField>
+                  {speed && speedItems && (
+                    <FormField label="Speed" htmlFor={`${ids}-speed`}>
+                      <Select
+                        items={speedItems}
+                        value={speedValue}
+                        onValueChange={(value) => {
+                          if (value === null) return;
+                          const others = modelOptions.filter((option) => option.id !== speed.id);
+                          setModelOptions(
+                            value === PROVIDER_DEFAULT
+                              ? others
+                              : [...others, speed.toOption(value)],
+                          );
+                        }}
+                      >
+                        <SelectTrigger id={`${ids}-speed`}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectPopup>
+                          {speedItems.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
+                        </SelectPopup>
+                      </Select>
+                    </FormField>
+                  )}
                   <FormField label="Permission mode" htmlFor={`${ids}-runtime`}>
                     <Select
                       items={MCP_GATEWAY_RUNTIME_MODE_LABELS}
