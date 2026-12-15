@@ -19,6 +19,7 @@ import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import { resolveHostCliCommand } from "./invocation.ts";
 import * as CliService from "./service.ts";
+import { createUpdateProgress } from "./updateProgress.ts";
 
 /** How other devices reach this machine now. */
 interface Setup {
@@ -247,9 +248,11 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     if (update && !interactive) {
       yield* Console.log(`Updating ${APP_NAME}. Running agent turns will stop.`);
     }
+    const progress = createUpdateProgress();
     const result = newer
       ? ({ changed: false } as const)
-      : yield* CliService.reconcileService().pipe(
+      : yield* CliService.reconcileService({ onProgress: progress.report }).pipe(
+          Effect.ensuring(Effect.sync(progress.finish)),
           Effect.catchTags({
             BootServicePrerequisiteError: (error) => Effect.succeed({ failed: error.message }),
             BootServiceUnsupportedError: (error) => Effect.succeed({ failed: error.message }),

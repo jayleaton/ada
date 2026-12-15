@@ -30,7 +30,6 @@ import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { environmentSession, useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { m } from "../../i18n/messages";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { ConnectionEnvironmentRow } from "../connection/ConnectionEnvironmentRow";
 import { ConnectionLogSection } from "./ConnectionLogSection";
@@ -39,6 +38,7 @@ import { OutdatedServerUpdateSection } from "./OutdatedServerUpdateSection";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
+import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import {
   canMaintainEnvironment,
   canUpdateEnvironmentProvider,
@@ -141,7 +141,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
         section,
         message:
           cause instanceof Error
-            ? (errorDisplayMessage(cause, m) ?? cause.message)
+            ? (errorDisplayMessage(cause, messages) ?? cause.message)
             : gt`The action could not be completed. Try again.`,
         failed: true,
       });
@@ -241,7 +241,17 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                 onReconnect={connections.onReconnectEnvironment}
                 onRemove={connections.onRemoveEnvironmentPress}
                 onSetEnabled={connections.onSetEnvironmentEnabled}
+                onSetPinned={connections.onSetEnvironmentPinned}
                 onUpdate={connections.onUpdateEnvironment}
+              />
+              <SettingsSwitchRow
+                icon="pin"
+                label={gt({ context: "verb, keep the environment at the top" })`Pin`}
+                subtitle={gt`Pinned environments come first in environment pickers.`}
+                value={environment.isPinned}
+                onValueChange={(pinned) =>
+                  void connections.onSetEnvironmentPinned(environmentId, pinned)
+                }
               />
             </SettingsSection>
             <ConnectionLogSection environmentId={environmentId} />

@@ -111,13 +111,10 @@ export interface DevShareTarget {
   readonly localTarget?: { readonly port: number; readonly host: string };
 }
 
-// Proxy to the hostname Vite binds rather than the package default of
-// 127.0.0.1. Vite listens on `localhost`, which Node 17+ resolves to `::1`
-// first, so it only binds the IPv6 loopback and a 127.0.0.1 target has
-// nothing behind it (tailscale answers 502).
+// Vite binds 127.0.0.1; a `localhost` target could reach another account's ::1 listener.
 const localTargetOf = (input: DevShareTarget) => ({
   localPort: input.localTarget?.port ?? input.webPort,
-  localHost: input.localTarget?.host ?? "localhost",
+  localHost: input.localTarget?.host ?? "127.0.0.1",
 });
 
 interface UnshareResult {

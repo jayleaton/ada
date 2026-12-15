@@ -71,7 +71,7 @@ export const layer = Layer.effect(
     const reconcileMutex = yield* Semaphore.make(1);
 
     const preflightErrorRef = yield* Ref.make(Option.none<string>());
-    const refusedRef = yield* Ref.make(Option.none<DesktopBackendPool.BackendInstanceId>());
+    const refusedInstanceRef = yield* Ref.make(Option.none<DesktopBackendPool.BackendInstanceId>());
 
     const findExistingWslInstance = pool.list.pipe(
       Effect.map((instances) => instances.find((instance) => isWslInstanceId(instance.id))),
@@ -109,18 +109,18 @@ export const layer = Layer.effect(
       const allocatedPort = port.value;
 
       const targetId = resolveTargetInstanceId(input.distro);
-      // A refused instance stays stopped until the distro or setting changes;
-      // reconcile would otherwise restart it into the same refusal.
-      const refuse = (message: string) =>
-        Ref.set(refusedRef, Option.some(targetId)).pipe(
-          Effect.andThen(Ref.set(preflightErrorRef, Option.some(message))),
-        );
       yield* logWslBackendInfo("registering WSL backend with pool", {
         id: targetId,
         port: allocatedPort,
         distro: input.distro ?? null,
       });
 
+      // A refused instance stays stopped until the distro or setting changes;
+      // reconcile would otherwise restart it into the same refusal.
+      const recordRefusal = (reason: string) =>
+        Ref.set(refusedInstanceRef, Option.some(targetId)).pipe(
+          Effect.andThen(Ref.set(preflightErrorRef, Option.some(reason))),
+        );
       const instance = yield* pool
         .register({
           id: targetId,
@@ -128,16 +128,18 @@ export const layer = Layer.effect(
           configResolve: configuration.resolveWsl({ port: allocatedPort, distro: input.distro }),
           onPreflightFailed: (failure) =>
             Ref.set(preflightErrorRef, Option.some(failure.reason)).pipe(Effect.as(false)),
+          onStartupFailure: (failure) =>
+            failure.kind === "incompatible-database" ? recordRefusal(failure.reason) : Effect.void,
           onStateDirOwned: () =>
-            refuse(
+            recordRefusal(
               `Another ${APP_NAME} server is using this distro's ${APP_NAME} home, or an older background service is set up for it. Run these commands with the distro's ${APP_NAME} CLI (\`${CLI_COMMAND}\`, or legacy \`${LEGACY_CLI_COMMAND}\`). Stop that server or pair with it, or try \`update\` in the distro. If the older launcher cannot update, run \`service uninstall\` and optionally reinstall with \`service install\` from a current CLI in the distro. If the CLI is missing or outdated, install it in the distro with \`${cliInstallCommand("posix")}\`, and pass \`--base-dir\` with the service's ${APP_NAME} home to each command.`,
             ),
           onDatabaseRefused: () =>
-            refuse(
+            recordRefusal(
               `${APP_NAME} could not open this distro's database because its migration history comes from a build this version does not recognise. The database was not changed, and the server log lists the migration rows it refused. Install the build that last opened it in the distro, or report the server log.`,
             ),
           onReady: () =>
-            Ref.set(refusedRef, Option.none()).pipe(
+            Ref.set(refusedInstanceRef, Option.none()).pipe(
               Effect.andThen(Ref.set(preflightErrorRef, Option.none())),
             ),
         })
@@ -183,7 +185,7 @@ export const layer = Layer.effect(
         const isIdle =
           !snapshot.ready && Option.isNone(snapshot.activePid) && !snapshot.restartScheduled;
         if (isIdle) {
-          const refused = yield* Ref.get(refusedRef);
+          const refused = yield* Ref.get(refusedInstanceRef);
           if (Option.isSome(refused) && refused.value === existingInstance.id) return;
           yield* logWslBackendInfo("retrying idle WSL backend", { id: existingInstance.id });
           yield* Ref.set(preflightErrorRef, Option.none());
@@ -193,7 +195,7 @@ export const layer = Layer.effect(
       }
 
       yield* Ref.set(preflightErrorRef, Option.none());
-      yield* Ref.set(refusedRef, Option.none());
+      yield* Ref.set(refusedInstanceRef, Option.none());
 
       if (Option.isSome(existingId)) {
         yield* logWslBackendInfo("tearing down WSL backend", { id: existingId.value });

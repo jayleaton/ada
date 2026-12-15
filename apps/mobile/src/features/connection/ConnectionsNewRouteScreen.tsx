@@ -1,6 +1,6 @@
 import { MOBILE_APP_NAME } from "../../lib/mobileBranding";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { T, useGT } from "gt-react-native";
+import { useMessages, T, useGT } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { CameraView, useCameraPermissions } from "expo-camera";
@@ -39,7 +39,6 @@ import {
 import { linkedEnvironmentPrefillAtom } from "./linkedEnvironmentPrefill";
 import { leaveSettingsPage } from "../settings/settings-navigation";
 import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
-import { m } from "../../i18n/messages";
 
 type ConnectionsNewRouteParams = {
   readonly mode?: string;
@@ -78,6 +77,7 @@ function PairingForm({
   readonly routeFor: EnvironmentId | undefined;
   readonly linked: { readonly label: string; readonly host: string | null } | null;
 }) {
+  const m = useMessages();
   const gt = useGT();
   const { connectionPairingUrl, onChangeConnectionPairingUrl, onConnectPress } =
     useRemoteConnections();
@@ -252,7 +252,7 @@ function PairingForm({
 
           <View collapsable={false} className="gap-2">
             <Text className="px-4 text-sm font-t3-medium text-foreground-muted">
-              <T>Or enter it</T>
+              {gt`Or enter the address and code`}
             </Text>
             <View
               collapsable={false}
@@ -385,7 +385,7 @@ function PairingScanCard(props: {
           )}
         </View>
         <Text className={cn("text-center text-sm", light ? "text-black/70" : "text-white/80")}>
-          {gt`Scan the code from ${{ command: "ada pair" }} or desktop Connections settings`}
+          {gt`On desktop, open Sharing & access or run ${{ command: "ada pair" }}.`}
         </Text>
       </View>
     </Pressable>

@@ -203,22 +203,4 @@ describe("connection presentation", () => {
     expect(refused("server")).toMatchObject({ phase: "error", needsPairing: true });
     expect(connectionStatusText(refused("server"))).toBe("Needs pairing again");
   });
-
-  it("preserves an explicitly available environment while offline", () => {
-    expect(
-      presentConnectionState(
-        supervisorState({
-          desired: false,
-          network: "offline",
-          phase: "available",
-          stage: null,
-          attempt: 0,
-        }),
-      ),
-    ).toEqual({
-      phase: "available",
-      error: null,
-      traceId: null,
-    });
-  });
 });

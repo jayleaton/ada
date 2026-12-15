@@ -6,7 +6,7 @@ import type {
   ConnectionHop,
   SupervisorConnectionState,
 } from "./model.ts";
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 export type ConnectionHopResult = "ok" | "failed" | "unchecked";
@@ -69,6 +69,12 @@ function headline(
       return resolve(msg`${{ host }} runs an older version`);
     case "pairing_revoked":
       return resolve(msg`${{ host }} revoked this device's pairing`);
+    case "session_expired":
+      return resolve(msg`This device's session on ${{ host }} expired`);
+    case "session_revoked":
+      return resolve(msg`This device's access to ${{ host }} was revoked`);
+    case "missing_credential":
+      return resolve(msg`${{ host }} did not receive this device's sign-in`);
     case null:
       break;
   }
@@ -76,7 +82,10 @@ function headline(
     case "device":
       return resolve(msg("This device could not prepare the connection"));
     case "server":
-      return failure?.reason === "authentication" || failure?.reason === "permission"
+      if (failure?.reason === "permission") {
+        return resolve(msg`This device does not have permission to access ${{ host }}`);
+      }
+      return failure?.reason === "authentication"
         ? resolve(msg`${{ host }} did not accept this device`)
         : resolve(msg`${{ host }} did not answer`);
   }
@@ -98,6 +107,24 @@ function steps(
         resolve(msg`On ${{ host }}, open Settings > Connections and create a pairing link.`),
         resolve(msg("On this device, add it as a route to this environment. Your threads stay.")),
       ];
+    case "session_expired":
+      return [
+        resolve(
+          msg`This device's session on ${{ host }} expired. Pair it again with a new pairing link from ${{ host }}.`,
+        ),
+      ];
+    case "session_revoked":
+      return [
+        resolve(
+          msg`This device's access to ${{ host }} was revoked. Pair it again with a new pairing link from ${{ host }}.`,
+        ),
+      ];
+    case "missing_credential":
+      return [
+        resolve(
+          msg`Check whether a reverse proxy in front of ${{ host }} is stripping the Authorization header, or pair this device again with a new pairing link from ${{ host }}.`,
+        ),
+      ];
     case null:
       break;
   }
@@ -108,6 +135,13 @@ function steps(
         resolve(msg`If it keeps failing, remove ${{ host }} from this device and add it again.`),
       ];
     case "server":
+      if (failure?.reason === "permission") {
+        return [
+          resolve(
+            msg`This device's sign-in to ${{ host }} does not grant the required access. Pair it again with a pairing link from ${{ host }} that grants the needed permissions.`,
+          ),
+        ];
+      }
       return failure?.reason === "authentication"
         ? [
             resolve(
@@ -138,7 +172,7 @@ function hopLabel(hop: ConnectionHop, host: string, resolve: M): string {
  */
 export function presentConnectionDiagnosis(
   input: ConnectionDiagnosisInput,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): ConnectionDiagnosis | null {
   const located = locate(input);
   if (located === null) return null;

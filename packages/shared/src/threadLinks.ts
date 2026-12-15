@@ -6,13 +6,18 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified, type Processor } from "unified";
 
+import { UNFINISHED_DRIVE_PATH } from "./markdownLinks.ts";
+import { remarkKeepWindowsPaths } from "./markdownWindowsPaths.ts";
+import { parseUrl } from "./url.ts";
+
 export const THREAD_LINK_PROTOCOL = "t3-thread";
 const V1_PREFIX = `${THREAD_LINK_PROTOCOL}://v1/`;
 const V2_PREFIX = `${THREAD_LINK_PROTOCOL}://v2/`;
 const HOSTED_SEGMENT = "[A-Za-z0-9_%-]+(?:\\.+[A-Za-z0-9_%-]+)*";
 const THREAD_HREF = String.raw`t3-thread:\/\/v[12]\/`;
 // Unescaped brackets end a label, so consecutive unclosed brackets cannot restart a long scan.
-const LABEL = String.raw`(?:\\[^\n]|[^\\[\]\n])*`;
+// Code spans and autolinks bind tighter than brackets, so a label holding ` or < is left to the parser.
+const LABEL = String.raw`(?:\\[^\n]|[^\\[\]\n<\`])*`;
 const FLAT_LABEL = new RegExp(`^${LABEL}$`);
 const LIST_MARKERS = String.raw`(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*`;
 const QUOTE_PREFIX = new RegExp(String.raw`^([ \t]*${LIST_MARKERS})(>(?:[ \t]*>)+)`, "gm");
@@ -185,25 +190,56 @@ export function hostedThreadLink(ref: ScopedThreadRef, origin: string): string {
 
 const HOSTED_PATH = new RegExp(`^(${HOSTED_SEGMENT})/(${HOSTED_SEGMENT})$`);
 
+function parseHostedThreadLinkPath(path: string): ThreadLink | null {
+  const match = HOSTED_PATH.exec(path);
+  if (!match) return null;
+  try {
+    const environmentId = Option.getOrNull(decodeEnvironmentId(decodeURIComponent(match[1]!)));
+    const threadId = Option.getOrNull(decodeThreadId(decodeURIComponent(match[2]!)));
+    return environmentId === null || threadId === null
+      ? null
+      : { environmentId, threadId, hosted: true };
+  } catch {
+    return null;
+  }
+}
+
+// First path segments the web app or its server serve as something other than `/$env/$thread`.
+const NON_THREAD_SEGMENTS = new Set([
+  "api",
+  "assets",
+  "attachments",
+  "draft",
+  "mcp",
+  "oauth",
+  "projects",
+  "settings",
+]);
+
+function parseAppThreadLink(href: string, appOrigins: ReadonlyArray<string>): ThreadLink | null {
+  const url = parseUrl(href);
+  // Opaque origins all serialize as "null", so they never name an app.
+  if (!url || url.origin === "null" || url.search || url.hash) return null;
+  if (!appOrigins.some((origin) => parseUrl(origin)?.origin === url.origin)) return null;
+  if (url.pathname.startsWith("/threads/")) {
+    return parseHostedThreadLinkPath(url.pathname.slice("/threads/".length));
+  }
+  const path = url.pathname.slice(1);
+  return NON_THREAD_SEGMENTS.has(path.slice(0, path.indexOf("/")))
+    ? null
+    : parseHostedThreadLinkPath(path);
+}
+
 /**
  * The ids as written. Thread ids can hold percent escapes of their own, so they are not decoded,
- * except in a link on `hostedAppUrl`, which escapes them itself.
+ * except in a link on one of `appOrigins`, which escapes them itself. `appOrigins` are origins
+ * serving Ada (the page's own, a self-hosted server's), whose thread routes are links too.
  */
-export function parseThreadLinkHref(href: string, hostedAppUrl?: string): ThreadLink | null {
-  const hostedPrefix = hostedAppUrl === undefined ? null : `${hostedAppUrl}/threads/`;
-  if (hostedPrefix !== null && href.startsWith(hostedPrefix)) {
-    const match = HOSTED_PATH.exec(href.slice(hostedPrefix.length));
-    if (!match) return null;
-    try {
-      const environmentId = Option.getOrNull(decodeEnvironmentId(decodeURIComponent(match[1]!)));
-      const threadId = Option.getOrNull(decodeThreadId(decodeURIComponent(match[2]!)));
-      return environmentId === null || threadId === null
-        ? null
-        : { environmentId, threadId, hosted: true };
-    } catch {
-      return null;
-    }
-  }
+export function parseThreadLinkHref(
+  href: string,
+  appOrigins: ReadonlyArray<string> = [],
+): ThreadLink | null {
+  if (appOrigins.length > 0 && /^https?:/i.test(href)) return parseAppThreadLink(href, appOrigins);
   if (href.startsWith(V1_PREFIX)) {
     const threadId = Option.getOrNull(decodeThreadId(href.slice(V1_PREFIX.length)));
     return threadId === null ? null : { environmentId: null, threadId };
@@ -266,11 +302,42 @@ function threadLinkHref({ environmentId, threadId }: ThreadLink): string {
   return environmentId === null ? V1_PREFIX + id : `${V2_PREFIX}${environmentId}/${id}`;
 }
 
+// A label is plain text, such as a thread's title: escaped, its brackets, backslashes and inline
+// markup show as written. A label already written as Markdown is read with `threadLinkLabelText`.
+// Renderers keep escapes inside a drive path literally (`remarkKeepWindowsPaths`), so there
+// characters are written as character references instead.
 const linkLabel = (label: string | undefined) =>
   label
-    ?.replace(/[[\]\\\r\n]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+    ?.replace(/\s+/g, " ")
+    .trim()
+    .replace(/[[\]\\*_`~<&|$]/g, (character, index: number, text: string) =>
+      UNFINISHED_DRIVE_PATH.test(text.slice(text.lastIndexOf(" ", index) + 1, index))
+        ? `&#${character.charCodeAt(0)};`
+        : `\\${character}`,
+    );
+
+const LABEL_SYNTAX = /[\\&*_`~<[]/;
+const plainText = (node: Nodes): string =>
+  node.type === "break"
+    ? " "
+    : "value" in node
+      ? node.value
+      : "children" in node
+        ? node.children.map(plainText).join("")
+        : "alt" in node
+          ? (node.alt ?? "")
+          : "";
+
+const labelParser = unified().use(remarkParse).use(remarkGfm).use(remarkKeepWindowsPaths);
+
+/** A written label as the text a Markdown renderer shows: escapes, entities and emphasis resolved. */
+export function threadLinkLabelText(label: string): string {
+  if (!LABEL_SYNTAX.test(label)) return label;
+  // Parsed as link text, as the renderer reads it, so a label starting `#` or `-` stays inline.
+  const link = labelParser.parse(`[${label}](x)`).children[0];
+  const text = link?.type === "paragraph" ? link.children[0] : undefined;
+  return text?.type === "link" ? plainText(text) : label;
+}
 
 /** Without a label, an autolink: clients show the thread's current title. */
 export function formatThreadLink(ref: ThreadLink, label?: string): string {
@@ -405,7 +472,7 @@ function maskHtmlTags(markdown: string) {
       const spanEnd = findCodeSpanEnd(markdown, match.index, ticks.length, lines, lineIndex);
       if (spanEnd !== -1) pattern.lastIndex = spanEnd;
     } else if (match[0].startsWith("<") && (match[0].includes("`") || hasThreadLinks(match[0]))) {
-      masked += markdown.slice(cursor, match.index) + match[0].replace(/[^\r\n]/g, ";");
+      masked += markdown.slice(cursor, match.index) + match[0].replace(/(?!^)[^\r\n]/g, ";");
       cursor = pattern.lastIndex;
     }
   }

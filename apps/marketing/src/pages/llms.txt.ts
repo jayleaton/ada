@@ -8,7 +8,7 @@ import { absoluteUrl, SITE_TAGLINE } from "../lib/seo";
 export const GET: APIRoute = () => {
   const body = `# ${APP_NAME}
 
-> ${SITE_TAGLINE} ${APP_NAME} (${APP_FULL_NAME}) is free and MIT-licensed. It runs Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, and other coding agents from one desktop and web app.
+> ${SITE_TAGLINE} ${APP_NAME} (${APP_FULL_NAME}) is free and MIT-licensed. It runs Claude Code, Codex, Cursor, Grok Build, Muse Code, OpenCode, Antigravity, and other coding agents from one desktop and web app.
 
 Official builds come from ${absoluteUrl("/download")} and ${GITHUB_REPOSITORY_URL}/releases.
 

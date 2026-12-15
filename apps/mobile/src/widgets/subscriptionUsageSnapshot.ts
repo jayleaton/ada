@@ -8,9 +8,9 @@ import {
   type LimitPresentations,
 } from "@t3tools/shared/usageLimits";
 import { APP_NAME } from "@t3tools/shared/branding";
-import { msg, plural, part } from "gt-react-native";
+import { type M, mSource, msg, plural, part } from "gt-react-native";
 
-import { m, type MessageResolver } from "../i18n/messages";
+import type { MessageResolver } from "../i18n/messages";
 
 import { providerColors } from "../features/usage/providerColors";
 import type { WidgetTheme } from "./widgetTheme";
@@ -76,7 +76,7 @@ export const WIDGET_REFRESH_INTERVAL = 5 * 60_000;
 export function createWidgetRefresher<Id>(refresh: (id: Id) => Promise<unknown>) {
   const attempted = new Map<Id, number>();
   const pending = new Set<Id>();
-  return async (connected: readonly Id[], now: number) => {
+  const run = async (connected: readonly Id[], now: number) => {
     await Promise.allSettled(
       connected.map(async (id) => {
         if (pending.has(id) || now - (attempted.get(id) ?? -Infinity) < WIDGET_REFRESH_INTERVAL)
@@ -91,6 +91,11 @@ export function createWidgetRefresher<Id>(refresh: (id: Id) => Promise<unknown>)
       }),
     );
   };
+  return Object.assign(run, {
+    resetCooldown: () => {
+      attempted.clear();
+    },
+  });
 }
 
 // Widget snapshots must not persist account emails.
@@ -300,7 +305,7 @@ export function buildSubscriptionUsageSnapshot(
   presentations: LimitPresentations,
   url: string,
   maxWindowsPerProvider = 6,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): SubscriptionUsageSnapshot {
   const configuredDrivers = new Set(
     [...presentations.values()].flatMap((presentation) =>
@@ -333,7 +338,7 @@ export function buildSubscriptionUsageSnapshot(
   };
 }
 
-export function subscriptionUsageTimeline(snapshot: SubscriptionUsageSnapshot, now: number) {
+export function subscriptionUsageTimeline(snapshot: SubscriptionUsageSnapshot, now: number, m: M) {
   const deadlines = [...new Set(snapshot.providers.map((p) => p.expiresAt))]
     .filter((deadline) => deadline > now)
     .sort((a, b) => a - b);

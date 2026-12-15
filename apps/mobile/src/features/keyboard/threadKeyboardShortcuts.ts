@@ -2,7 +2,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts";
 
 import type { PendingNewTask } from "../../state/pending-new-tasks-model";
-import type { ThreadListV2ListItem } from "../threads/threadListV2";
+import type { ThreadListRowItem } from "../threads/threadList";
 import {
   useHardwareKeyboardCommand,
   type HardwareKeyboardCommand,
@@ -11,8 +11,8 @@ import {
 const NO_JUMP_COMMANDS: readonly HardwareKeyboardCommand[] = [];
 
 type ThreadShortcutListItem =
-  | ThreadListV2ListItem
-  | { readonly type: "v2-show-more" }
+  | ThreadListRowItem
+  | { readonly type: "list-show-more" }
   | { readonly type: "agent-thread"; readonly thread: EnvironmentThreadShell };
 
 export function threadJumpIndex(command: HardwareKeyboardCommand) {
@@ -26,7 +26,7 @@ export function threadJumpTarget(
   let index = threadJumpIndex(command);
   if (index < 0) return null;
   for (const item of items) {
-    if (item.type !== "v2-thread" && item.type !== "v2-pending" && item.type !== "agent-thread") {
+    if (item.type !== "list-thread" && item.type !== "list-pending" && item.type !== "agent-thread") {
       continue;
     }
     if (index-- === 0) return item;
@@ -42,9 +42,9 @@ export function useThreadJumpShortcuts(
 ) {
   const jumpToThread = (command: HardwareKeyboardCommand) => {
     const target = threadJumpTarget(items, command);
-    if (target?.type === "v2-thread") onSelectThread(target.item.thread);
+    if (target?.type === "list-thread") onSelectThread(target.item.thread);
     if (target?.type === "agent-thread") onSelectThread(target.thread);
-    if (target?.type === "v2-pending") onSelectPendingTask?.(target.pendingTask);
+    if (target?.type === "list-pending") onSelectPendingTask?.(target.pendingTask);
     return true;
   };
   useHardwareKeyboardCommand(

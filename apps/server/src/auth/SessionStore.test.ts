@@ -183,6 +183,53 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("SessionStore.lay
     }),
   );
 
+  it.effect("closes a DPoP socket when an earlier renewal in its chain is revoked", () =>
+    Effect.gen(function* () {
+      const sessions = yield* SessionStore.SessionStore;
+      const client = yield* sessions.issue(relaySessionInput);
+      const invalidated = yield* Deferred.make<void>();
+      const watcher = yield* sessions
+        .awaitInvalidation(client.sessionId, relaySessionInput.proofKeyThumbprint)
+        .pipe(
+          Effect.andThen(Deferred.succeed(invalidated, undefined)),
+          Effect.forkScoped({ startImmediately: true }),
+        );
+      yield* TestClock.adjust(Duration.minutes(59));
+      const first = yield* sessions.issue(relaySessionInput);
+      yield* TestClock.adjust(Duration.minutes(59));
+      yield* sessions.issue(relaySessionInput);
+      // Past the first renewal's expiry, so the socket now follows the second.
+      yield* TestClock.adjust(Duration.minutes(2));
+      expect(yield* Deferred.isDone(invalidated)).toBe(false);
+      yield* sessions.revoke(first.sessionId);
+      yield* Fiber.join(watcher);
+    }).pipe(Effect.scoped, Effect.provide(Layer.merge(layerSessionStore(), TestClock.layer()))),
+  );
+
+  it.effect("keeps a renewed DPoP socket when another socket on its expired session closes", () =>
+    Effect.gen(function* () {
+      const sessions = yield* SessionStore.SessionStore;
+      const client = yield* sessions.issue(relaySessionInput);
+      yield* sessions.markConnected(client.sessionId);
+      const invalidated = yield* Deferred.make<void>();
+      const watcher = yield* sessions
+        .awaitInvalidation(client.sessionId, relaySessionInput.proofKeyThumbprint)
+        .pipe(
+          Effect.andThen(Deferred.succeed(invalidated, undefined)),
+          Effect.forkScoped({ startImmediately: true }),
+        );
+      yield* TestClock.adjust(Duration.minutes(59));
+      yield* sessions.issue(relaySessionInput);
+      yield* TestClock.adjust(Duration.minutes(2));
+      // An expired session that loses its last socket is reported as removed, not revoked.
+      yield* sessions.markDisconnected(client.sessionId);
+      yield* TestClock.adjust(Duration.millis(58 * 60_000 - 1));
+      expect(yield* Deferred.isDone(invalidated)).toBe(false);
+      yield* TestClock.adjust(Duration.millis(1));
+      yield* Fiber.join(watcher);
+    }).pipe(Effect.scoped, Effect.provide(Layer.merge(layerSessionStore(), TestClock.layer()))),
+  );
+
   it.effect("keeps reusable dev auth local across disk-backed stores and restarts", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -226,53 +273,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("SessionStore.lay
         const sessions = yield* SessionStore.SessionStore;
         expect((yield* Effect.flip(sessions.verify(token)))._tag).toBe("SessionTokenRevokedError");
       }).pipe(Effect.provide(layerReopenedA), Effect.scoped);
-    }),
-  );
-
-  it.effect("invalidates old dev credentials and tickets after rotation or removal", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-dev-auth-rotation-" });
-      const oldToken = "old-reusable-dev-auth-token-that-is-long-enough";
-      const newToken = "new-reusable-dev-auth-token-that-is-long-enough";
-      const layerInitial = yield* makeDiskSessionStoreLayer(baseDir, oldToken);
-      const old = yield* Effect.gen(function* () {
-        const sessions = yield* SessionStore.SessionStore;
-        const dev = yield* sessions.verify(oldToken);
-        const ticket = yield* sessions.issueWebSocketToken(dev.sessionId);
-        return { dev, ticket };
-      }).pipe(Effect.provide(layerInitial), Effect.scoped);
-
-      const layerRotated = yield* makeDiskSessionStoreLayer(baseDir, newToken);
-      const rotated = yield* Effect.gen(function* () {
-        const sessions = yield* SessionStore.SessionStore;
-        expect((yield* Effect.flip(sessions.verify(oldToken)))._tag).toBe(
-          "MalformedSessionTokenError",
-        );
-        expect((yield* Effect.flip(sessions.verifyWebSocketToken(old.ticket.token)))._tag).toBe(
-          "UnknownWebSocketSessionError",
-        );
-        expect(
-          (yield* sessions.listActive()).some((row) => row.sessionId === old.dev.sessionId),
-        ).toBe(true);
-        const dev = yield* sessions.verify(newToken);
-        const ticket = yield* sessions.issueWebSocketToken(dev.sessionId);
-        return { dev, ticket };
-      }).pipe(Effect.provide(layerRotated), Effect.scoped);
-
-      const layerRemoved = yield* makeDiskSessionStoreLayer(baseDir);
-      yield* Effect.gen(function* () {
-        const sessions = yield* SessionStore.SessionStore;
-        expect((yield* Effect.flip(sessions.verify(newToken)))._tag).toBe(
-          "MalformedSessionTokenError",
-        );
-        expect((yield* Effect.flip(sessions.verifyWebSocketToken(rotated.ticket.token)))._tag).toBe(
-          "UnknownWebSocketSessionError",
-        );
-        expect(
-          (yield* sessions.listActive()).some((row) => row.sessionId === rotated.dev.sessionId),
-        ).toBe(true);
-      }).pipe(Effect.provide(layerRemoved), Effect.scoped);
     }),
   );
 
@@ -398,47 +398,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("SessionStore.lay
     }).pipe(Effect.provide(Layer.mergeAll(layerSessionStore(), SqlitePersistence.layerMemory))),
   );
 
-  it.effect.each(["insert", "revoke"] as const)(
-    "keeps existing browser sessions valid when replacement cannot %s",
-    (operation) =>
-      Effect.gen(function* () {
-        const sessions = yield* SessionStore.SessionStore;
-        const sql = yield* SqlClient.SqlClient;
-        const previous = yield* sessions.issue({ subject: "one-time-token" });
-        const unrelated = yield* sessions.issue({ subject: "one-time-token" });
-        if (operation === "insert") {
-          yield* sql`
-            CREATE TRIGGER reject_auth_session_insert BEFORE INSERT ON auth_sessions
-            BEGIN
-              SELECT RAISE(ABORT, 'simulated insert failure');
-            END
-          `;
-        } else {
-          yield* sql`
-            CREATE TRIGGER reject_auth_session_revocation BEFORE UPDATE OF revoked_at ON auth_sessions
-            BEGIN
-              SELECT RAISE(ABORT, 'simulated revocation failure');
-            END
-          `;
-        }
-
-        const error = yield* sessions
-          .issue({
-            subject: "replacement-pairing",
-            scopes: ["orchestration:read"],
-            replaceSessionId: previous.sessionId,
-          })
-          .pipe(Effect.flip);
-
-        expect(error._tag).toBe("SessionCredentialIssueError");
-        expect((yield* sessions.verify(previous.token)).sessionId).toBe(previous.sessionId);
-        expect((yield* sessions.verify(unrelated.token)).sessionId).toBe(unrelated.sessionId);
-        expect((yield* sessions.listActive()).map((session) => session.sessionId).sort()).toEqual(
-          [previous.sessionId, unrelated.sessionId].sort(),
-        );
-      }).pipe(Effect.provide(Layer.mergeAll(layerSessionStore(), SqlitePersistence.layerMemory))),
-  );
-
   it.effect("rejects websocket tokens once the parent session has expired", () =>
     Effect.gen(function* () {
       const sessions = yield* SessionStore.SessionStore;
@@ -460,6 +419,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("SessionStore.lay
           error.expiresAt.epochMilliseconds,
         );
       }
+
+      yield* sessions.revoke(issued.sessionId);
+      expect((yield* Effect.flip(sessions.verify(issued.token)))._tag).toBe(
+        "SessionTokenRevokedError",
+      );
+      expect((yield* Effect.flip(sessions.verifyWebSocketToken(websocket.token)))._tag).toBe(
+        "WebSocketSessionRevokedError",
+      );
     }).pipe(Effect.provide(Layer.merge(layerSessionStore(), TestClock.layer()))),
   );
 

@@ -1,9 +1,9 @@
 import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m as resolveMessage } from "~/i18n/messages";
+
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { SessionPermissions } from "./SessionPermissions";
 import { useSearch } from "@tanstack/react-router";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon, PinIcon, PinOffIcon } from "lucide-react";
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { type ReactNode, useState } from "react";
 import { T, useGT, useMessages, Var, plural, part } from "gt-react";
@@ -22,6 +22,7 @@ import {
   EnvironmentId,
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
+import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
 import {
   isAtomCommandInterrupted,
   settlePromise,
@@ -44,8 +45,10 @@ import { ManagedByOrganization } from "../ManagedPolicy";
 import { LocalEnvironmentSetting } from "./LocalEnvironmentSetting";
 import { useSearchableSetting } from "./settingsSearch";
 import { EnvironmentActionsMenu } from "./EnvironmentActionsMenu";
+import { MenuItem } from "../ui/menu";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
 import { MachinesSettings } from "./NetworkSettings";
+import { textDirection } from "~/textDirection";
 import { addEnvironmentPrefillAtom } from "~/state/linkedThreadView";
 import { LoadBalancingSettings } from "./LoadBalancingSettings";
 import { McpGatewaySettings } from "./McpGatewaySettings";
@@ -108,6 +111,7 @@ import {
   usePrimaryEnvironment,
 } from "~/state/environments";
 import { requestConfirmDialog } from "~/confirmDialog";
+import { useSetEnvironmentPinned } from "~/hooks/useEnvironmentPin";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useUpdateEnvironmentSettings } from "~/hooks/useSettings";
 import { environmentIdsKey } from "~/state/environmentAtomList";
@@ -194,34 +198,39 @@ export function ConnectionsSettings() {
                 const environment = candidates.find(
                   (candidate) => candidate.environmentId === value,
                 );
-                return environment ? settingsScopeEnvironmentLabel(environment, candidates) : null;
+                if (!environment) return null;
+                const label = settingsScopeEnvironmentLabel(environment, candidates);
+                return <span dir={textDirection(label)}>{label}</span>;
               }}
             </SelectValue>
           </SelectTrigger>
           <SelectPopup alignItemWithTrigger={false}>
-            {candidates.map((environment) => (
-              <SelectItem
-                hideIndicator
-                key={environment.environmentId}
-                value={environment.environmentId}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <EnvironmentMachineIcon
-                    aria-hidden
-                    kind={resolveEnvironmentMachineKind(environment.serverConfig)}
-                    className="size-3.5 shrink-0"
-                  />
-                  <span className="min-w-0 truncate">
-                    {settingsScopeEnvironmentLabel(environment, candidates)}
-                  </span>
-                  {environment.connection.phase !== "connected" ? (
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      <T>Offline</T>
+            {candidates.map((environment) => {
+              const label = settingsScopeEnvironmentLabel(environment, candidates);
+              return (
+                <SelectItem
+                  hideIndicator
+                  key={environment.environmentId}
+                  value={environment.environmentId}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <EnvironmentMachineIcon
+                      aria-hidden
+                      kind={resolveEnvironmentMachineKind(environment.serverConfig)}
+                      className="size-3.5 shrink-0"
+                    />
+                    <span className="min-w-0 truncate" dir={textDirection(label)}>
+                      {label}
                     </span>
-                  ) : null}
-                </span>
-              </SelectItem>
-            ))}
+                    {environment.connection.phase !== "connected" ? (
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        <T>Offline</T>
+                      </span>
+                    ) : null}
+                  </span>
+                </SelectItem>
+              );
+            })}
           </SelectPopup>
         </Select>
       </div>
@@ -253,6 +262,7 @@ function ConnectionsSettingsContent({
   const setEnvironmentEnabled = useAtomCommand(environmentCatalog.setEnabled, {
     reportFailure: false,
   });
+  const handleSetEnvironmentPinned = useSetEnvironmentPinned();
   const primaryEnvironmentId = primaryEnvironment?.environmentId ?? null;
   const accessEnvironment = useEnvironment(accessEnvironmentId);
   // Desktop network, Tailscale, and WSL controls change the backend this app spawned.
@@ -306,10 +316,13 @@ function ConnectionsSettingsContent({
       ];
     },
   );
-  const loadBalancingEnvironments = [
-    ...(primaryEnvironment ? [primaryEnvironment] : []),
-    ...savedEnvironments.filter((environment) => environment.entry.enabled),
-  ].filter((environment) => environment.connection.phase !== "unsupported");
+  const loadBalancingEnvironments = orderPinnedEnvironmentsFirst(
+    [
+      ...(primaryEnvironment ? [primaryEnvironment] : []),
+      ...savedEnvironments.filter((environment) => environment.entry.enabled),
+    ].filter((environment) => environment.connection.phase !== "unsupported"),
+    (environment) => environment.pinned,
+  );
   const [desktopServerExposureMutationError, setDesktopServerExposureMutationError] = useState<
     string | null
   >(null);
@@ -486,7 +499,7 @@ function ConnectionsSettingsContent({
     } catch (error) {
       const message =
         error instanceof Error
-          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+          ? (thrownErrorMessage(error, m) ?? error.message)
           : gt`Failed to update network exposure.`;
       setPendingDesktopServerExposureMode(null);
       setDesktopServerExposureMutationError(message);
@@ -529,7 +542,7 @@ function ConnectionsSettingsContent({
       const error = Cause.squash(settled.cause);
       const message =
         error instanceof Error
-          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+          ? (thrownErrorMessage(error, m) ?? error.message)
           : gt`Failed to configure Tailscale HTTPS.`;
       setDesktopServerExposureMutationError(message);
       toastManager.add(
@@ -571,7 +584,7 @@ function ConnectionsSettingsContent({
       const error = Cause.squash(settled.cause);
       const message =
         error instanceof Error
-          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+          ? (thrownErrorMessage(error, m) ?? error.message)
           : gt`Failed to disable Tailscale HTTPS.`;
       setDesktopServerExposureMutationError(message);
       toastManager.add(
@@ -585,7 +598,7 @@ function ConnectionsSettingsContent({
     setIsUpdatingTailscaleServe(false);
   };
 
-  const handleStartTailscaleServeDisable = (_endpoint: AdvertisedEndpoint) => {
+  const handleStartTailscaleServeDisable = () => {
     setDisableTailscaleServeDialogOpen(true);
   };
 
@@ -602,7 +615,7 @@ function ConnectionsSettingsContent({
       const error = squashAtomCommandFailure(result);
       const message =
         error instanceof Error
-          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+          ? (thrownErrorMessage(error, m) ?? error.message)
           : gt`Failed to revoke pairing link.`;
       setDesktopAccessManagementMutationError(message);
       toastManager.add(
@@ -631,7 +644,7 @@ function ConnectionsSettingsContent({
       const error = squashAtomCommandFailure(result);
       const message =
         error instanceof Error
-          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+          ? (thrownErrorMessage(error, m) ?? error.message)
           : gt`Failed to revoke client access.`;
       setDesktopAccessManagementMutationError(message);
       toastManager.add(
@@ -672,7 +685,7 @@ function ConnectionsSettingsContent({
       const error = squashAtomCommandFailure(result);
       const message =
         error instanceof Error
-          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+          ? (thrownErrorMessage(error, m) ?? error.message)
           : gt`Failed to revoke other clients.`;
       setDesktopAccessManagementMutationError(message);
       toastManager.add(
@@ -693,7 +706,7 @@ function ConnectionsSettingsContent({
       const error = squashAtomCommandFailure(result);
       const message =
         error instanceof Error
-          ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
+          ? (errorDisplayMessage(error, m) ?? error.message)
           : enabled
             ? gt`Failed to switch the backend on.`
             : gt`Failed to switch the backend off.`;
@@ -718,7 +731,7 @@ function ConnectionsSettingsContent({
       const error = squashAtomCommandFailure(result);
       const message =
         error instanceof Error
-          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+          ? (thrownErrorMessage(error, m) ?? error.message)
           : gt`Failed to remove backend.`;
       setSavedBackendError(message);
       toastManager.add(
@@ -809,7 +822,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
       const error = Cause.squash(settled.cause);
       const message =
         error instanceof Error
-          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+          ? (thrownErrorMessage(error, m) ?? error.message)
           : gt`Failed to update WSL backend.`;
       setDesktopWslMutationError(message);
       toastManager.add(
@@ -1039,33 +1052,31 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
     );
   };
 
+  const tailscaleEnabled = desktopServerExposureState?.tailscaleServeEnabled === true;
   const renderTailscaleRow = () => (
     <SettingsRow
       title={searchableSetting("tailscale-https").title}
       description={
-        tailscaleHttpsEndpoint
-          ? tailscaleHttpsEndpoint.status === "available"
-            ? tailscaleHttpsEndpoint.httpBaseUrl
-            : gt`Use Tailscale Serve to expose this backend through a MagicDNS HTTPS URL.`
-          : missingTailscaleEndpointDescription(desktopServerExposureState, m)
+        tailscaleHttpsEndpoint?.status === "available"
+          ? tailscaleHttpsEndpoint.httpBaseUrl
+          : tailscaleEnabled
+            ? gt`Not connected`
+            : tailscaleHttpsEndpoint
+              ? gt`Use Tailscale Serve to expose this backend through a MagicDNS HTTPS URL.`
+              : missingTailscaleEndpointDescription(desktopServerExposureState, m)
       }
       control={
-        tailscaleHttpsEndpoint ? (
-          <Switch
-            checked={tailscaleHttpsEndpoint.status === "available"}
-            disabled={isUpdatingTailscaleServe}
-            onCheckedChange={(checked) => {
-              if (checked) {
-                handleStartTailscaleServeSetup(tailscaleHttpsEndpoint);
-                return;
-              }
-              handleStartTailscaleServeDisable(tailscaleHttpsEndpoint);
-            }}
-            aria-label={gt`Enable Tailscale HTTPS`}
-          />
-        ) : null
+        <Switch
+          checked={tailscaleEnabled}
+          disabled={isUpdatingTailscaleServe || (!tailscaleEnabled && !tailscaleHttpsEndpoint)}
+          onCheckedChange={(checked) => {
+            if (!checked) handleStartTailscaleServeDisable();
+            else if (tailscaleHttpsEndpoint) handleStartTailscaleServeSetup(tailscaleHttpsEndpoint);
+          }}
+          aria-label={gt`Enable Tailscale HTTPS`}
+        />
       }
-      managed={tailscaleHttpsEndpoint?.status === "available" ? undefined : remoteClientsDenial}
+      managed={tailscaleEnabled ? undefined : remoteClientsDenial}
     />
   );
   const newestPairingLink = visibleDesktopPairingLinks.find(
@@ -1207,7 +1218,23 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                   environmentId={accessEnvironmentId}
                   label={accessEnvironment?.label ?? gt`This machine`}
                   serverConfig={accessServerConfig}
-                />
+                >
+                  {accessEnvironment ? (
+                    <MenuItem
+                      onClick={() =>
+                        handleSetEnvironmentPinned(
+                          accessEnvironment.environmentId,
+                          !accessEnvironment.pinned,
+                        )
+                      }
+                    >
+                      {accessEnvironment.pinned ? <PinOffIcon /> : <PinIcon />}
+                      {accessEnvironment.pinned
+                        ? gt({ context: "verb, unpin an environment" })`Unpin`
+                        : gt({ context: "verb, pin an environment" })`Pin`}
+                    </MenuItem>
+                  ) : null}
+                </EnvironmentActionsMenu>
               ) : null
             }
           >
@@ -1683,6 +1710,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             network={network}
             removingEnvironmentId={removingSavedEnvironmentId}
             onSetEnabled={handleSetSavedBackendEnabled}
+            onSetPinned={handleSetEnvironmentPinned}
             onRemove={handleRemoveSavedBackend}
             onAddRoute={openAddRoute}
           />

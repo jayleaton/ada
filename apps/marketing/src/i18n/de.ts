@@ -8,6 +8,7 @@ export const de: Messages = {
     socialImageAlt: `${APP_NAME}: die Open-Source-Steuerzentrale für Coding-Agents, mit Claude Code, Codex, Cursor, OpenCode, Grok Build und Antigravity.`,
     homeLabel: `Startseite von ${APP_NAME}`,
     docs: "Doku",
+    webApp: "Web-App",
     download: "Download",
     starsLabel: `${APP_NAME} auf GitHub einen Stern geben, {stars} Sterne`,
     githubStars: "{stars} GitHub-Sterne",
@@ -19,7 +20,7 @@ export const de: Messages = {
     description: `${APP_NAME}. Die Open-Source-Steuerzentrale für Coding-Agents.`,
     heroTitle: [APP_SLOGAN],
     heroSub:
-      "Steuere Claude Code, Codex, Antigravity, OpenCode, Grok Build von einer Oberfläche aus. Nutze dein eigenes Abo. Forke das ganze Ding.",
+      "Steuere Claude Code, Codex, Antigravity, OpenCode, Grok Build und Muse Code von einer Oberfläche aus. Nutze dein eigenes Abo. Forke das ganze Ding.",
     downloadForMac: "Für macOS herunterladen",
     downloadForWindows: "Für Windows herunterladen",
     downloadForLinux: "Für Linux herunterladen",
@@ -76,7 +77,10 @@ export const de: Messages = {
     nightly: "Nightly",
     intelNote: "Mac mit Intel-Chip? {link}.",
     intelLink: "Lade den x64-Build herunter",
-    armNote: "Auf ARM? Lade das {deb} oder {appimage} für arm64 herunter.",
+    linuxNote:
+      "Für Updates in der App installiere das .deb-Paket oder starte die AppImage-Datei direkt. Entpackte Kopien können sich nicht selbst aktualisieren.",
+    mobile: "Mobil",
+    iphoneIpad: "iPhone & iPad",
     terminal: "Terminal",
     allBuilds: "Alle Builds findest du auf der {link}",
     releasesPage: "GitHub-Releases-Seite",

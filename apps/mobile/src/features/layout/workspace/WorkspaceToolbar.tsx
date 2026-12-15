@@ -24,6 +24,7 @@ import { WorkspaceTabToolbarButtons } from "./WorkspaceSectionToolbar";
 import { WorkspaceBoardToggle } from "../../home/AgentsBoard";
 import { useWorkspaceCompose } from "./useWorkspaceCompose";
 import { useThreadSearchHistory } from "../../home/useThreadSearchHistory";
+import { useOpenPullRequestReference } from "../../pull-requests/useOpenPullRequestReference";
 
 const SEARCH_LABELS = {
   threads: msg("Search threads"),
@@ -46,7 +47,7 @@ export function WorkspaceToolbar(props: {
   const duoSearch = NATIVE_LIQUID_GLASS_SUPPORTED && isDuoDevice(deviceType);
   const bottomSearch = duoSearch && sidebarTabs !== "picker";
   const compose = useWorkspaceCompose();
-  // On the Duo, compose sits in the list's bar when folded and the detail column's when unfolded.
+  // The folded Duo has no tab dock, so compose sits in the list's bar.
   const nativeToolbarCompose =
     deviceType === "duo-folded" && compose !== null && activeNewTask === null;
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
@@ -54,6 +55,7 @@ export function WorkspaceToolbar(props: {
   const { layout, togglePrimarySidebar } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
   const searchRef = useRef<SearchBarCommands>(null);
+  const openPullRequestReference = useOpenPullRequestReference();
   const settingsMenu = useSettingsEnvironmentMenu();
   // The Settings list takes the selected tab's place, so search follows it.
   const selectedTab = workspace.settingsOpen ? "settings" : workspace.state.selectedTab;
@@ -145,7 +147,9 @@ export function WorkspaceToolbar(props: {
     return () => cancelAnimationFrame(frame);
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Moving the search bar to the bottom toolbar restores its focus and query.
   }, [restoreSearch, tabActive, bottomSearch]);
-  const composeButton = nativeToolbarCompose ? (
+  const bottomCompose =
+    deviceType === "duo-unfolded" && bottomSearch && searchVisible && compose !== null;
+  const composeButton = (
     <Toolbar.Button
       identifier="workspace-compose"
       accessibilityLabel={compose?.label}
@@ -153,7 +157,19 @@ export function WorkspaceToolbar(props: {
       onPress={compose?.onPress}
       separateBackground
     />
-  ) : null;
+  );
+  const headerComposeButton =
+    compose !== null &&
+    !isDuoDevice(deviceType) &&
+    !(deviceType === "pad" && layout.usesSplitView) &&
+    sidebarTabs !== "picker" &&
+    !floatingTabs ? (
+      <Toolbar.Button
+        accessibilityLabel={compose.label}
+        icon="square.and.pencil"
+        onPress={compose.onPress}
+      />
+    ) : null;
   // Home draws no list of its own beside a split view's sidebar, which has its own toggle.
   const boardToggle =
     selectedTab === "threads" && !(layout.usesSplitView && primaryColumn === null) ? (
@@ -205,6 +221,10 @@ export function WorkspaceToolbar(props: {
                   onBlur: () => workspace.dispatch({ type: "expand", tab: selectedTab }),
                   onSearchButtonPress: () => {
                     if (selectedTab === "threads") searchHistory.remember(tab.query);
+                    if (selectedTab === "pullRequests" && openPullRequestReference(tab.query)) {
+                      workspace.dispatch({ type: "query", query: "", tab: selectedTab });
+                      searchRef.current?.setText("");
+                    }
                     searchRef.current?.blur();
                   },
                   onChangeText: ({ nativeEvent }) => {
@@ -223,7 +243,10 @@ export function WorkspaceToolbar(props: {
       {workspace.settingsOpen ? (
         <Toolbar placement="right">
           {searchButton}
+          {nativeToolbarCompose && foldedSearch ? <Toolbar.Spacer width={8} /> : null}
           {createNativeHeaderMenu(settingsMenu)}
+          {nativeToolbarCompose ? composeButton : null}
+          {headerComposeButton}
         </Toolbar>
       ) : (
         <Toolbar placement="right">
@@ -232,18 +255,8 @@ export function WorkspaceToolbar(props: {
           {selectedTab === "threads" && searchHistory.menu
             ? createNativeHeaderMenu(searchHistory.menu)
             : null}
-          {composeButton}
-          {compose === null ||
-          isDuoDevice(deviceType) ||
-          (deviceType === "pad" && layout.usesSplitView) ||
-          sidebarTabs === "picker" ||
-          floatingTabs ? null : (
-            <Toolbar.Button
-              accessibilityLabel={compose.label}
-              icon="square.and.pencil"
-              onPress={compose.onPress}
-            />
-          )}
+          {nativeToolbarCompose ? composeButton : null}
+          {headerComposeButton}
           {NATIVE_LIQUID_GLASS_SUPPORTED ? null : (
             <Toolbar.Button
               accessibilityLabel={searchLabel}
@@ -257,6 +270,8 @@ export function WorkspaceToolbar(props: {
       <Toolbar placement="bottom">
         {sidebarTabs === "toolbar" ? <WorkspaceTabToolbarButtons /> : null}
         {bottomSearch && searchVisible ? <Toolbar.SearchBarSlot /> : null}
+        {bottomCompose ? <Toolbar.Spacer width={0} /> : null}
+        {bottomCompose ? composeButton : null}
       </Toolbar>
     </>
   );

@@ -88,13 +88,29 @@ export const installCli = Effect.fn("cli.install.install")(function* () {
     const name = windows ? `${command}.cmd` : command;
     const link = path.join(binDir, name);
     const current = windows
-      ? yield* fs.readFileString(link).pipe(Effect.map(generatedWindowsShimTarget), Effect.option)
+      ? yield* fs.readFileString(link).pipe(
+          Effect.map(generatedWindowsShimTarget),
+          Effect.flatMap((target) =>
+            target === undefined
+              ? Effect.undefined
+              : fs.realPath(target).pipe(Effect.orElseSucceed(() => target)),
+          ),
+          Effect.option,
+        )
       : yield* fs.readLink(link).pipe(
           Effect.flatMap((target) =>
             fs.realPath(link).pipe(Effect.orElseSucceed(() => path.resolve(binDir, target))),
           ),
           // Not a link: the script this command and the install scripts write.
-          Effect.catch(() => readPosixLauncherTarget(link)),
+          Effect.catch(() =>
+            readPosixLauncherTarget(link).pipe(
+              Effect.flatMap((target) =>
+                target === undefined
+                  ? Effect.undefined
+                  : fs.realPath(target).pipe(Effect.orElseSucceed(() => target)),
+              ),
+            ),
+          ),
           Effect.option,
           Effect.map(Option.filter((target) => target !== undefined)),
         );
@@ -301,13 +317,13 @@ const topLevelCommand = (args: ReadonlyArray<string>) => {
 const PROMPT_TIMEOUT = Duration.seconds(30);
 
 /** `/proc/<pid>/stat` fields after the parenthesized command name: state ppid pgrp session tty_nr tpgid. */
-export const isForegroundProcStat = (stat: string) => {
+const isForegroundProcStat = (stat: string) => {
   const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
   return fields[2] !== undefined && fields[2] !== "" && fields[2] === fields[5];
 };
 
 /** Output of `ps -o tpgid=,pgid=`; tpgid is -1 without a controlling terminal. */
-export const isForegroundPs = (output: string) => {
+const isForegroundPs = (output: string) => {
   const [tpgid, pgid] = output.trim().split(/\s+/);
   return tpgid !== undefined && tpgid !== "" && tpgid === pgid;
 };

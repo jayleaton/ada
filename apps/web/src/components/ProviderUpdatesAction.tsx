@@ -107,7 +107,7 @@ export function useProviderUpdates() {
         })),
       ),
     );
-    const view = quiet ? null : getProviderUpdateRunToastView(runs);
+    const view = quiet ? null : getProviderUpdateRunToastView(runs, resolve);
     if (view) {
       toastManager.add(
         stackedThreadToast({

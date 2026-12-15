@@ -1,5 +1,5 @@
-import { msg, plural, part } from "gt-react";
-import { m } from "~/i18n/messages";
+import { useMessages, msg, plural, part } from "gt-react";
+
 import type { ChatComposerProps } from "./ChatComposer";
 import {
   type ComposerContextRecord,
@@ -31,7 +31,9 @@ import type { PendingUserInputProgress } from "../../pendingUserInput";
 import { type PendingUserInput } from "../../session-logic";
 import { type ReviewCommentContext } from "../../reviewCommentContext";
 import { collapseExpandedComposerCursor } from "../../composer-logic";
+import { restoreTrailingTokenSpace } from "@t3tools/shared/composerInlineTokens";
 import { collectComposerPromptInlineTokens } from "../../composer-editor-mentions";
+import { readResizeImageAttachments } from "../../hooks/useResizeImageAttachments";
 import { compressImageForStash } from "../../lib/imageCompression";
 import {
   formatInlineContextReference,
@@ -43,6 +45,7 @@ import { pendingDraftWork } from "./pendingDraftWork";
 import { isComposerEventForSurface } from "./composerEventScope";
 import { countPreparingComposerImages } from "./preparingComposerImages";
 import {
+  asKnownContextRecord,
   isResponseContextRecord,
   previewAnnotationContextRecord,
   reviewCommentContextRecord,
@@ -75,6 +78,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 import { isInsideRestingComposerControlScope } from "./composerEventScope";
 import { isEditableFocused } from "../../lib/editableFocus";
@@ -96,6 +100,7 @@ export interface QueuedMessageStashMove {
  */
 export function useComposerStash(input: {
   readonly environmentId: EnvironmentId;
+  readonly linkedEnvironments: ReadonlyMap<EnvironmentId, string>;
   readonly composerDraftTarget: ChatComposerProps["composerDraftTarget"];
   readonly promptRef: ChatComposerProps["promptRef"];
   readonly readAttachmentDraft: () => Pick<ComposerThreadDraftState, "images" | "files">;
@@ -135,8 +140,10 @@ export function useComposerStash(input: {
     readonly onMovedToStash: (move: QueuedMessageStashMove) => Promise<boolean>;
   } | null;
 }) {
+  const m = useMessages();
   const {
     environmentId,
+    linkedEnvironments,
     composerDraftTarget,
     promptRef,
     readAttachmentDraft,
@@ -184,7 +191,20 @@ export function useComposerStash(input: {
   const setComposerDraftEnvironmentContexts = useComposerDraftStore(
     (store) => store.setEnvironmentContexts,
   );
-  const [isStashMenuOpen, setIsStashMenuOpen] = useState(false);
+  const [openMenuAnchor, setOpenMenuAnchor] = useState<{
+    readonly prompt: string;
+    readonly composerMenuOpen: boolean;
+  } | null>(null);
+  const closeStashMenu = () => setOpenMenuAnchor(null);
+  const toggleOpen = () =>
+    setOpenMenuAnchor((current) => (current === null ? { prompt, composerMenuOpen } : null));
+  if (openMenuAnchor !== null) {
+    if (openMenuAnchor.prompt !== prompt) {
+      setOpenMenuAnchor(null);
+    } else if (openMenuAnchor.composerMenuOpen !== composerMenuOpen) {
+      setOpenMenuAnchor(composerMenuOpen ? null : { prompt, composerMenuOpen });
+    }
+  }
   // Each stash bumps the key; the badge replays its one-shot pulse animation per key.
   const [stashPulseKey, setStashPulseKey] = useState(0);
   const stashInFlightRef = useRef<Set<string>>(new Set());
@@ -229,6 +249,24 @@ export function useComposerStash(input: {
       });
       return;
     }
+    // Restoring drops a thread this machine cannot read, so keep the entry for one that can.
+    if (
+      menuEntry.records?.some((candidate) => {
+        const record = asKnownContextRecord(candidate);
+        return (
+          record?.kind === "thread" &&
+          record.environmentId !== environmentId &&
+          !linkedEnvironments.has(record.environmentId)
+        );
+      })
+    ) {
+      toastManager.add({
+        type: "error",
+        title: m(msg("Stashed thread mentions belong to another environment")),
+        description: m(msg("Restore this prompt in an environment that can read those threads.")),
+      });
+      return;
+    }
     if (refuseRestoreDuringQuestion(menuEntry)) return;
     // Taking the entry now would leave its images nowhere to land once they finish saving.
     const savingImages = usePromptStashStore
@@ -241,7 +279,7 @@ export function useComposerStash(input: {
       });
       return;
     }
-    setIsStashMenuOpen(false);
+    closeStashMenu();
 
     // An expired upload restores as a needs-reattach row instead of a reference
     // the next send would fail to verify. Verify BEFORE taking: the take
@@ -313,7 +351,7 @@ export function useComposerStash(input: {
       restoredPrompt.length === 0
         ? currentPrompt
         : currentPrompt.trim().length
-          ? `${currentPrompt.replace(/\s+$/, "")}\n\n${restoredPrompt}`
+          ? `${currentPrompt.trimEnd()}\n\n${restoredPrompt}`
           : restoredPrompt;
     let promptChanged = nextPrompt !== currentPrompt;
     if (promptChanged) {
@@ -562,7 +600,7 @@ export function useComposerStash(input: {
   const deleteStashEntry = (entry: PromptStashEntry) => {
     const { entry: removed, durable } = takeStashEntry(entry.id);
     if (!stashQueue.some((candidate) => candidate.id !== entry.id)) {
-      setIsStashMenuOpen(false);
+      closeStashMenu();
     }
     if (durable && removed) {
       for (const file of removed.files ?? []) {
@@ -601,10 +639,7 @@ export function useComposerStash(input: {
     // Leading whitespace can be code indentation, so only trailing whitespace is dropped.
     const trimmedPrompt = promptRef.current.trimEnd();
     // A trailing chip only parses with whitespace after it, so keep one space to restore it.
-    const endsWithChip =
-      collectComposerPromptInlineTokens(promptRef.current).at(-1)?.end ===
-      promptRef.current.trimEnd().length;
-    const prompt = endsWithChip ? `${trimmedPrompt} ` : trimmedPrompt;
+    const prompt = restoreTrailingTokenSpace(trimmedPrompt, collectComposerPromptInlineTokens);
     const attachmentDraft = readAttachmentDraft();
     const images = [...attachmentDraft.images];
     const files = [...attachmentDraft.files];
@@ -638,7 +673,7 @@ export function useComposerStash(input: {
       if (entry && !entry.pendingImageCount) {
         await restoreStashEntry(entry);
       } else {
-        setIsStashMenuOpen((open) => !open);
+        toggleOpen();
       }
       return;
     }
@@ -795,7 +830,9 @@ export function useComposerStash(input: {
       const oversizedImageNames: string[] = [];
       const unreadableImageNames: string[] = [];
       for (const image of images) {
-        const result = await compressImageForStash(image.file);
+        const result = await compressImageForStash(image.file, undefined, {
+          resize: readResizeImageAttachments(),
+        });
         if (!result.ok) {
           (result.reason === "too-large" ? oversizedImageNames : unreadableImageNames).push(
             image.name,
@@ -816,6 +853,7 @@ export function useComposerStash(input: {
       const { kept, droppedNames } = partitionStashAttachments(candidateAttachments);
 
       const { attached, durable: imagesDurable } = finalizeStashEntryImages(entryId, {
+        sourceImageIds: images.map((image) => image.id),
         attachments: kept,
         droppedImageNames: [...oversizedImageNames, ...droppedNames],
         unreadableImageNames,
@@ -857,23 +895,15 @@ export function useComposerStash(input: {
   const toggleStashMenu = () => {
     if (isComposerCollapsedMobile) {
       expandMobileComposer();
-      setIsStashMenuOpen(true);
+      setOpenMenuAnchor({ prompt, composerMenuOpen });
       return;
     }
-    setIsStashMenuOpen((open) => !open);
+    toggleOpen();
   };
   const toggleStashMenuStable = useStableCallback(toggleStashMenu);
 
-  const [stashMenuClosesOn, setStashMenuClosesOn] = useState({ prompt, composerMenuOpen });
-  if (
-    stashMenuClosesOn.prompt !== prompt ||
-    stashMenuClosesOn.composerMenuOpen !== composerMenuOpen
-  ) {
-    setStashMenuClosesOn({ prompt, composerMenuOpen });
-    if (stashMenuClosesOn.prompt !== prompt || composerMenuOpen) setIsStashMenuOpen(false);
-  }
-
   const embedded = use(BackgroundThreadContext);
+  const view = useOwnerWindow();
   // Read at event time, so the scope registers once per mounted composer instead of
   // re-registering (and reshuffling capture-scope priority) whenever a guard flips.
   const handleStashShortcut = useStableCallback((event: KeyboardEvent) => {
@@ -882,9 +912,10 @@ export function useComposerStash(input: {
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat) return;
-    if (isCommandPaletteOpen() || isRevertingCheckpoint()) return;
-    if (isContextMenuOpen() || document.querySelector(OPEN_MODAL_DIALOG_SELECTOR) !== null) return;
-    if (!embedded && document.querySelector(OPEN_SHEET_SELECTOR) !== null) return;
+    if (isCommandPaletteOpen(view) || isRevertingCheckpoint()) return;
+    if (isContextMenuOpen() || view.document.querySelector(OPEN_MODAL_DIALOG_SELECTOR) !== null)
+      return;
+    if (!embedded && view.document.querySelector(OPEN_SHEET_SELECTOR) !== null) return;
     if (embedded && !isSideChatCommandTarget(event.target)) return;
     if (
       event.target instanceof Element &&
@@ -895,7 +926,7 @@ export function useComposerStash(input: {
       return;
     }
     if (pendingUserInputs.length > 0) {
-      setIsStashMenuOpen((open) => !open);
+      toggleOpen();
       return;
     }
     if (projectSelectionRequired || activePendingProgress !== null) return;
@@ -920,22 +951,23 @@ export function useComposerStash(input: {
       { "composer.stash": handleStashShortcut },
       {
         capture: true,
+        view,
         context: readShortcutContext,
         // A side chat's composer claims the keys pressed in its pane or its popups; the main one takes the rest.
         when: (event) =>
           isSideChatShortcutTarget(event.target) === embedded &&
           isComposerEventForSurface(
-            document.activeElement,
+            view.document.activeElement,
             composerFormRef.current?.closest("[data-embedded-chat-composer]") ?? null,
           ),
       },
     );
-  }, [embedded, hiddenThread, composerFormRef, handleStashShortcut, readShortcutContext]);
+  }, [embedded, hiddenThread, composerFormRef, handleStashShortcut, readShortcutContext, view]);
 
   return {
     stashQueue,
-    isStashMenuOpen,
-    setIsStashMenuOpen,
+    isStashMenuOpen: openMenuAnchor !== null,
+    closeStashMenu,
     stashPulseKey,
     restoreStashEntryStable,
     deleteStashEntryStable,

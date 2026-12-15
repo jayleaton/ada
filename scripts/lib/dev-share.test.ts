@@ -15,7 +15,6 @@ import {
 } from "./dev-share.ts";
 
 const TAILNET_STATUS = JSON.stringify({ Self: { DNSName: "host.example.ts.net." } });
-const NO_HANDLER_STDERR = "error: failed to remove web serve: handler does not exist";
 
 interface CallResult {
   readonly exitCode: number;
@@ -95,7 +94,7 @@ const httpLayer = (live: ReadonlyArray<string> = []) =>
 const tailscale = (input: Parameters<typeof spawnerLayer>[0], live?: ReadonlyArray<string>) =>
   Layer.merge(spawnerLayer(input), httpLayer(live));
 
-const OURS = "http://localhost:5788";
+const OURS = "http://127.0.0.1:5788";
 
 describe("unshareDevServer", () => {
   // `tailscale serve … off` exits 1 when the port had no mapping, which is the
@@ -158,9 +157,8 @@ describe("unshareDevServer", () => {
 });
 
 describe("shareDevServer", () => {
-  // Vite binds `localhost`, which modern Node resolves to `::1` first, so a
-  // 127.0.0.1 target would proxy to a loopback nothing listens on.
-  it.effect("proxies to the localhost name Vite binds, not 127.0.0.1", () =>
+  // Vite binds 127.0.0.1; a `localhost` target could reach another account's ::1 listener.
+  it.effect("proxies to the numeric loopback Vite binds, not the localhost name", () =>
     Effect.gen(function* () {
       const calls: Array<ReadonlyArray<string>> = [];
       yield* shareDevServer({ webPort: 5788 }).pipe(
@@ -168,7 +166,7 @@ describe("shareDevServer", () => {
       );
 
       const serveCall = calls.find((args) => args.includes("--bg"));
-      assert.deepEqual(serveCall, ["serve", "--bg", "--https=5788", "http://localhost:5788"]);
+      assert.deepEqual(serveCall, ["serve", "--bg", "--https=5788", "http://127.0.0.1:5788"]);
     }),
   );
 
@@ -247,7 +245,7 @@ describe("shareDevServer", () => {
         calls.filter((args) => args.includes("off") || args.includes("--bg")),
         [
           ["serve", "--https=5788", "--set-path=/", "off"],
-          ["serve", "--bg", "--https=5788", "http://localhost:5788"],
+          ["serve", "--bg", "--https=5788", "http://127.0.0.1:5788"],
         ],
       );
     }),

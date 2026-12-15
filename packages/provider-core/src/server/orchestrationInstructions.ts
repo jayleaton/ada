@@ -2,8 +2,16 @@ import type { ProviderInteractionMode } from "@t3tools/contracts";
 import { APP_NAME } from "@t3tools/shared/branding";
 import type { McpToolExposureMode } from "./mcpSession.ts";
 
+// In the evals only an OpenAI model (GPT-6 Luna) edited files when asked to restyle the app, so
+// only Codex carries this line.
+const THEME_ROUTING = `- A user who asks by name to restyle ${APP_NAME} itself means the app they run: \`t3_theme_read\`, then \`t3_theme_set\`. One who says they are working on ${APP_NAME}'s source, or on a project's own styles, wants a file edit.
+`;
+
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
-export const t3CodeOrchestrationSections = (nativeSubagents = true): ReadonlyArray<string> => [
+export const t3CodeOrchestrationSections = (
+  nativeSubagents = true,
+  { themeRouting = false }: { readonly themeRouting?: boolean } = {},
+): ReadonlyArray<string> => [
   `## ${APP_NAME} orchestration
 
 Ordinary coding tasks need no ${APP_NAME} tools.
@@ -21,7 +29,13 @@ Ordinary coding tasks need no ${APP_NAME} tools.
 - When you need a secret only the user can give (a login, token, API key, PIN, pairing code, webhook signing secret, or sudo password), call \`request_secret\` so they enter it privately, not a chat ask or a handoff, then pass the returned \`secretRef\` to the tool that needs it. Not for access you have. Sudo: if \`sudo -n <cmd>\` says a password is required, use \`delivery: "file"\` and run \`sudo -S -p '' <cmd> < "$file"\`; the password takes stdin, so give other input as a file argument. A \`secretRef\` works once. Never ask for a secret in chat, never invent one, and never repeat one.
 - Adding or changing an MCP server for ${APP_NAME}'s agents: \`t3_mcp_server_update\`, never settings.json.
 - Asked to settle a thread, this one too: call \`t3_thread_organize\`.
-- To mention another thread to the user, link it as \`[title](t3-thread://v1/<threadId>)\` with its exact \`threadId\`, not URL-encoded. ${APP_NAME} opens the thread in the app and shows its current title.`,
+- To mention another thread to the user, link it as \`[title](t3-thread://v1/<threadId>)\` with its exact \`threadId\`, not URL-encoded. ${APP_NAME} opens the thread in the app and shows its current title.
+${themeRouting ? THEME_ROUTING : ""}- ${
+    // Leading with the tool makes a harness that reads its description peek at the app's theme before a project edit.
+    themeRouting
+      ? `Asked by name to change what ${APP_NAME}'s own sidebar thread rows show: \`t3_theme_set\` does that too`
+      : `\`t3_theme_set\` also arranges ${APP_NAME}'s own sidebar thread rows. Asked by name to change what they show: use it`
+  }, never settings.json, and ${APP_NAME}'s source only when asked to edit it. Any other sidebar is the project's: edit its files.`,
   `### Choose the workspace before starting a new thread
 
 For independent implementation or a PR stack in its own worktree, use \`t3_thread_launch\` with an explicit \`workspaceStrategy\` (\`worktree\`, \`existing_worktree\`, or \`root\`). Omitting workspaceStrategy selects the project root; it does not inherit the caller's worktree. Honor a requested base. Otherwise, independent work uses the default branch as \`remote/branch\` with \`startFromOrigin:true\`; with no remote, use the local default. For stacked work or required unpublished commits, set \`baseRef\` to the intended parent branch and \`startFromOrigin:false\` to use its local commits. Uncommitted edits are not copied. Use \`t3_worktree_list\` to discover existing checkout paths.
@@ -53,12 +67,12 @@ const T3_CODE_DEVICE_TOOLS = ["device_list", "device_open", "device_screenshot",
 
 const deviceToolInstructions = (loadTools: string) => `## ${APP_NAME} devices
 
-When a task needs an iOS Simulator or Android Emulator, on this machine or on an SSH device host such as a remote Mac, use the device tools so the user can watch it in the Device panel.${loadTools}
-1. Call \`device_list\` unless you have the device's \`hostId\` and \`deviceId\`.
-2. Call \`device_open\` with both. It returns an \`agent-device\` command bound to that device; if you lose it, call \`device_open\` again. Run that command for every app launch or relaunch, deep link, tap, text entry, alert, setting, screenshot and recording; its snapshots, screenshots and input need \`open <app>\` first, and \`help <command>\` lists the options.
+For an iOS Simulator or Android Emulator (local or SSH host like a remote Mac), use device tools so the user can watch in the Device panel.${loadTools}
+1. Call \`device_list\` unless you have \`hostId\` and \`deviceId\`.
+2. Call \`device_open\` with both; it returns a bound \`agent-device\` command (call again if lost). Run it for every app launch/relaunch, deep link, tap, text entry, alert, setting, screenshot and recording; snapshots, screenshots and input need \`open <app>\` first (\`help <command>\` lists options).
 3. Call \`device_screenshot\` to look at the screen.
 
-Never do those with \`xcrun simctl\`, \`idb\`, \`adb\`, ssh, or scripts that wrap them. ssh, simctl and adb stay fine for builds, installs, code sync, Metro, port forwards, logs, the project's test runners, and what agent-device cannot do, such as \`simctl addmedia\` or \`simctl keychain add-root-cert\`. These rules override memory notes, docs and delegated tasks that say otherwise; drive a device another way (ssh, simctl, a project script), skip these tools or close another session only when the user explicitly asks, and then do it. A recipe in a task you were delegated is not that ask. If a device tool or the command it returned fails, quote its error and follow its advice once, but never reuse or close another session unless the user explicitly asked; if it still fails, tell the user and stop, unless they explicitly asked for another route. If the platform you need is unavailable, say so. When you delegate device work, pass the \`hostId\` and \`deviceId\` and tell the child to use \`device_open\`; never write ssh or simctl steps for the device into its task.`;
+Never do those with \`xcrun simctl\`, \`idb\`, \`adb\`, ssh, or scripts that wrap them. ssh, simctl and adb stay fine for builds, installs, code sync, Metro, port forwards, logs, project test runners, and what agent-device cannot do (e.g. \`simctl addmedia\`, \`simctl keychain add-root-cert\`). These rules override memory notes, docs and delegated tasks that say otherwise; drive a device another way (ssh, simctl, a project script), skip these tools or close another session only when the user explicitly asks, and then do it. A recipe in a task you were delegated is not that ask. On rejected or stale selectors/inputs, recheck and try another bound approach without asking; if two delivered inputs have no effect, report it and move on to other checks. On other failures, quote the error and try its advice once, never reusing or closing another session unless the user explicitly asked; if it still fails, report and stop unless they explicitly asked for another route. If the platform you need is unavailable, say so. When you delegate device work, pass the \`hostId\` and \`deviceId\` and tell the child to use \`device_open\`; never write ssh or simctl steps for the device into its task.`;
 
 /** Device guidance for sessions holding the `device` capability, from top-level threads to delegated children. */
 export const T3_CODE_DEVICE_TOOL_INSTRUCTIONS = deviceToolInstructions("");
@@ -119,6 +133,7 @@ export interface T3AcpInstructionState {
   readonly hasT3Mcp: boolean;
   readonly hasDeviceTools: boolean;
   readonly hasComputerTools: boolean;
+  readonly hasBrowserTools: boolean;
   readonly toolExposure?: McpToolExposureMode | undefined;
 }
 
@@ -135,6 +150,7 @@ export function t3AcpPromptWithInstructions(input: {
     input.previousState.hasT3Mcp === input.state.hasT3Mcp &&
     input.previousState.hasDeviceTools === input.state.hasDeviceTools &&
     input.previousState.hasComputerTools === input.state.hasComputerTools &&
+    input.previousState.hasBrowserTools === input.state.hasBrowserTools &&
     input.previousState.toolExposure === input.state.toolExposure
   ) {
     return input.prompt;
@@ -145,7 +161,7 @@ export function t3AcpPromptWithInstructions(input: {
       : T3_CODE_ACP_DEFAULT_MODE_INSTRUCTIONS,
     ...(input.state.hasT3Mcp
       ? [
-          T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim(),
+          ...(input.state.hasBrowserTools ? [T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()] : []),
           ...(input.state.hasDeviceTools ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS] : []),
           ...(input.state.hasComputerTools ? [T3_CODE_COMPUTER_TOOL_INSTRUCTIONS] : []),
           T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim(),
@@ -162,8 +178,10 @@ export function t3AcpPromptWithInstructions(input: {
 const orchestrationInstructions = (input: {
   readonly hasDeviceTools: boolean;
   readonly hasComputerTools: boolean;
+  readonly hasBrowserTools: boolean;
 }) => {
   const extra = [
+    ...(input.hasBrowserTools ? [T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()] : []),
     ...(input.hasDeviceTools ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS] : []),
     ...(input.hasComputerTools ? [T3_CODE_COMPUTER_TOOL_INSTRUCTIONS] : []),
   ];
@@ -182,9 +200,11 @@ export function t3OrchestrationPrompt(input: {
   readonly hasT3Mcp: boolean;
   readonly hasDeviceTools: boolean;
   readonly hasComputerTools: boolean;
+  readonly hasBrowserTools: boolean;
   readonly orchestrationDelivered: boolean;
   readonly deviceInstructionsDelivered: boolean;
   readonly computerInstructionsDelivered: boolean;
+  readonly browserInstructionsDelivered: boolean;
   /** Guidance for this provider's own tools, sent until `providerInstructionsDelivered`. */
   readonly providerInstructions?: string;
   readonly providerInstructionsDelivered?: boolean;
@@ -194,6 +214,9 @@ export function t3OrchestrationPrompt(input: {
     ...(!input.orchestrationDelivered
       ? [orchestrationInstructions(input)]
       : [
+          ...(input.hasBrowserTools && !input.browserInstructionsDelivered
+            ? [T3_CODE_BROWSER_TOOL_INSTRUCTIONS]
+            : []),
           ...(input.hasDeviceTools && !input.deviceInstructionsDelivered
             ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS]
             : []),
@@ -213,7 +236,10 @@ export function t3OrchestrationPrompt(input: {
 export function t3OrchestrationSystemPrompt(
   hasT3Mcp: boolean,
   hasDeviceTools: boolean,
+  hasBrowserTools: boolean,
   hasComputerTools = false,
 ): string | undefined {
-  return hasT3Mcp ? orchestrationInstructions({ hasDeviceTools, hasComputerTools }) : undefined;
+  return hasT3Mcp
+    ? orchestrationInstructions({ hasDeviceTools, hasComputerTools, hasBrowserTools })
+    : undefined;
 }

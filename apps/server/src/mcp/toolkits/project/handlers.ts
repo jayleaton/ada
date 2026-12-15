@@ -3,6 +3,9 @@ import {
   OrchestrationDispatchCommandError,
   type RuntimeMode,
   type ProviderInteractionMode,
+  type EnvironmentId,
+  GitRefName,
+  linkOriginIsFenced,
   MessageId,
   type ModelSelection,
   ThreadId,
@@ -12,6 +15,7 @@ import {
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
   type TaskFolderError,
   type Project as ProjectRecord,
+  type RunId,
   type ServerProvider,
   T3_PROJECT_FILE_NAME,
 } from "@t3tools/contracts";
@@ -19,6 +23,7 @@ import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as ThreadTaskService from "../../../threadTask/ThreadTaskService.ts";
 import { resolveMcpProfileSelection } from "../../agentProfileSelection.ts";
@@ -26,6 +31,7 @@ import * as RemoteThreads from "../../agents/remoteThreads.ts";
 import * as Option from "effect/Option";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
+import { runOutcome } from "../../../orchestration-v2/RestartBackgroundNote.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
@@ -58,7 +64,16 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestrationMcp from "../../OrchestratorMcpService.ts";
 import { firstLineTitle } from "../../firstLineTitle.ts";
-import { newCommandId, readCaller, resolveProjectId, unavailable } from "../../threadAccess.ts";
+import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
+import * as SpawnGroup from "../../spawnGroup.ts";
+import {
+  loadCaller,
+  newCommandId,
+  readCaller,
+  resolveProjectId,
+  unavailable,
+} from "../../threadAccess.ts";
+import { ThreadToolkit } from "../thread/tools.ts";
 import { ProjectToolkit } from "./tools.ts";
 
 const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
@@ -117,13 +132,13 @@ const projectWorktreePath = Effect.fn("mcp.assertProjectWorktree")(function* (
 ) {
   const git = yield* GitVcsDriver.GitVcsDriver;
   const fileSystem = yield* FileSystem.FileSystem;
-  const real = (path: string) => fileSystem.realPath(path).pipe(Effect.orElseSucceed(() => path));
+  const real = (path: string) => fileSystem.realPath(path).pipe(Effect.orElseSucceed(() => null));
   const registered = yield* git
     .listWorktreePaths(workspaceRoot)
     .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
   const requested = yield* real(worktreePath);
   for (const candidate of registered) {
-    if ((yield* real(candidate)) === requested) return candidate;
+    if (requested !== null && (yield* real(candidate)) === requested) return candidate;
   }
   return yield* new OrchestratorMcpFailure({
     code: "invalid_request",
@@ -201,7 +216,7 @@ const launchCommandId = Effect.fn("mcp.launchCommandId")(function* (
   key: string,
 ) {
   const crypto = yield* Digest.Digest;
-  // @effect-diagnostics-next-line globalJsonInEffect:off - a JSON pair keeps the caller apart from the key.
+  // oxlint-disable-next-line effecttsgo/global-json-in-effect -- a JSON pair keeps the caller apart from the key.
   const bytes = new TextEncoder().encode(JSON.stringify([namespace, key]));
   const digest = yield* crypto.digest(Digest.sha256, bytes).pipe(Effect.mapError(unavailable));
   return CommandId.make(`mcp:launch:${Hex.encode(digest)}`);
@@ -269,6 +284,7 @@ const withSavedProjectSettings = Effect.gen(function* () {
           ? resolved.settings.defaultModelSelection
           : null,
       scripts: resolveProjectScripts(settings, project),
+      autoPull: resolved.settings.defaultAutoPull,
     };
   };
 });
@@ -276,6 +292,93 @@ const withSavedProjectSettings = Effect.gen(function* () {
 // The project is already committed, so a failed Settings read must not report the create as failed.
 const withSavedProjectSettingsAfterCreate = withSavedProjectSettings.pipe(
   Effect.orElseSucceed(() => (project: ProjectRecord) => project),
+);
+
+const NOTICE_WAIT_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * For `notifyOnCompletion`: queues one message to the caller once the launch's first run and the
+ * work it delegated end. Best effort and detached from the tool call: a restart, a lost link or
+ * any error drops it. Stable ids make a launch retry's second notice a replay.
+ */
+const notifyWhenLaunchEnds = Effect.fn("mcp.notifyWhenLaunchEnds")(
+  function* (
+    launched: {
+      readonly callerId: ThreadId;
+      readonly threadId: ThreadId;
+      readonly projectId: ProjectId;
+      readonly runId: RunId;
+      readonly link: string | undefined;
+    },
+    environmentId?: EnvironmentId,
+  ) {
+    const { scope, threads } = yield* loadCaller();
+    const forwarding = yield* Effect.serviceOption(PeerForwarding.PeerForwarding);
+    const wait = { threadId: launched.threadId, runId: launched.runId };
+    const status =
+      environmentId === undefined
+        ? yield* threads
+            .waitForThread({
+              ...wait,
+              projectId: launched.projectId,
+              timeoutMs: NOTICE_WAIT_MS,
+              untilDelegatedWorkSettled: true,
+            })
+            .pipe(
+              Effect.map((result) => {
+                const run = result.timedOut ? undefined : (result.resultRun ?? result.run);
+                return run == null ? undefined : runOutcome(run);
+              }),
+            )
+        : Option.isNone(forwarding)
+          ? undefined
+          : yield* forwarding.value
+              .waitForThread(scope, environmentId, {
+                ...wait,
+                timeoutMs: 45_000,
+                untilDelegatedWorkSettled: true,
+              })
+              .pipe(
+                Effect.repeat({
+                  while: (result) => result.timedOut,
+                  schedule: Schedule.spaced("1 second"),
+                }),
+                Effect.timeoutOption(NOTICE_WAIT_MS),
+                Effect.map(
+                  Option.match({
+                    onNone: () => undefined,
+                    onSome: (result) => result.resultRun?.status ?? result.status,
+                  }),
+                ),
+              );
+    // An archived or deleted caller is not woken; loadCaller refuses a deleted one.
+    const { caller } = yield* loadCaller();
+    if (status === undefined || caller === undefined || caller.archivedAt !== null) return;
+    const key = `${environmentId ?? "here"}:${launched.threadId}:${launched.runId}`;
+    const where = environmentId === undefined ? "" : ` environmentId ${environmentId}`;
+    yield* threads.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make(`server:launch-notice:${key}`),
+      threadId: launched.callerId,
+      messageId: MessageId.make(`message:launch-notice:${key}`),
+      text: `The thread you launched, ${launched.link ?? launched.threadId}, ended: ${status}. Read it with t3_thread_read threadId ${launched.threadId}${where}.`,
+      notification: {
+        source: { kind: "system" },
+        outcome:
+          status === "completed" || status === "failed"
+            ? status
+            : status === "cancelled" || status === "interrupted"
+              ? "cancelled"
+              : "unknown",
+        summary: `Launched thread ${status}`,
+      },
+      attachments: [],
+      dispatchMode: { type: "queue_after_active" },
+      createdBy: "agent",
+      creationSource: "server",
+    });
+  },
+  (effect) => effect.pipe(Effect.ignoreCause({ log: true }), Effect.forkDetach, Effect.asVoid),
 );
 
 export const layer = McpToolAccess.toLayer(
@@ -421,16 +524,58 @@ export const layer = McpToolAccess.toLayer(
                         }),
                       ),
                     );
-              const workspaceStrategy =
-                project !== undefined && input.workspaceStrategy?.type === "existing_worktree"
-                  ? {
-                      ...input.workspaceStrategy,
-                      worktreePath: yield* projectWorktreePath(
-                        project.workspaceRoot,
-                        input.workspaceStrategy.worktreePath,
+              let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
+              if (project !== undefined && input.workspaceStrategy?.type === "existing_worktree") {
+                workspaceStrategy = {
+                  ...input.workspaceStrategy,
+                  worktreePath: yield* projectWorktreePath(
+                    project.workspaceRoot,
+                    input.workspaceStrategy.worktreePath,
+                  ),
+                };
+              } else if (input.workspaceStrategy?.type === "worktree") {
+                if (input.workspaceStrategy.baseRef !== undefined) {
+                  workspaceStrategy = {
+                    ...input.workspaceStrategy,
+                    baseRef: input.workspaceStrategy.baseRef,
+                  };
+                } else if (replaying) {
+                  workspaceStrategy = {
+                    ...input.workspaceStrategy,
+                    baseRef: GitRefName.make("HEAD"),
+                  };
+                } else if (project !== undefined) {
+                  const git = yield* GitVcsDriver.GitVcsDriver;
+                  const remoteDefault = yield* git
+                    .resolvePrimaryRemoteName(project.workspaceRoot)
+                    .pipe(
+                      Effect.flatMap((remoteName) =>
+                        git
+                          .resolveDefaultBranchName(project.workspaceRoot, remoteName)
+                          .pipe(
+                            Effect.map((branch) =>
+                              branch === null ? null : GitRefName.make(`${remoteName}/${branch}`),
+                            ),
+                          ),
                       ),
-                    }
-                  : input.workspaceStrategy;
+                      Effect.orElseSucceed(() => null),
+                    );
+                  let baseRef: typeof GitRefName.Type;
+                  if (remoteDefault !== null) {
+                    baseRef = remoteDefault;
+                  } else {
+                    const fallback = yield* defaultWorktreeStrategy(project.workspaceRoot);
+                    baseRef =
+                      fallback?.type === "worktree" ? fallback.baseRef : GitRefName.make("HEAD");
+                  }
+                  workspaceStrategy = {
+                    ...input.workspaceStrategy,
+                    baseRef,
+                  };
+                }
+              } else {
+                workspaceStrategy = input.workspaceStrategy;
+              }
               let validatedModelSelection = input.modelSelection;
               if (!replaying && input.modelSelection !== undefined) {
                 const requestedSelection = input.modelSelection;
@@ -699,10 +844,25 @@ export const layer = McpToolAccess.toLayer(
                   });
               }
               const run = result.projection.runs.find((run) => run.userMessageId === messageId);
+              // A retry leaves the thread's group to the user. One that raced the first call only
+              // shows as resumed.
+              if (caller !== undefined && !replaying && !result.resumed)
+                yield* SpawnGroup.groupSpawnedThread(scope, context.threads, caller.id, (group) =>
+                  SpawnGroup.joinSpawnGroup(context.threads, thread.id, group),
+                );
+              const link = McpInvocationContext.threadLinkFor(scope, thread.id, thread.title);
+              if (input.notifyOnCompletion === true && caller !== undefined && run !== undefined)
+                yield* notifyWhenLaunchEnds({
+                  callerId: caller.id,
+                  threadId: thread.id,
+                  projectId: thread.projectId,
+                  runId: run.id,
+                  link,
+                });
               return {
                 environmentId: scope.environmentId,
                 threadId: thread.id,
-                link: McpInvocationContext.threadLinkFor(scope, thread.id, thread.title),
+                link,
                 projectId: thread.projectId,
                 modelSelection: thread.modelSelection,
                 runId: run?.id ?? null,
@@ -715,7 +875,43 @@ export const layer = McpToolAccess.toLayer(
         // There the parent is a link session, so only this side can make the agent its task.
         (input, environmentId, launched) =>
           Effect.gen(function* () {
-            const scope = yield* McpInvocationContext.McpInvocationContext;
+            const { scope, threads, caller } = yield* loadCaller();
+            const forwarding = yield* Effect.serviceOption(PeerForwarding.PeerForwarding);
+            if (
+              input.notifyOnCompletion === true &&
+              caller !== undefined &&
+              launched.runId !== null
+            )
+              yield* notifyWhenLaunchEnds(
+                {
+                  callerId: caller.id,
+                  threadId: launched.threadId,
+                  projectId: launched.projectId,
+                  runId: launched.runId,
+                  link: launched.link,
+                },
+                environmentId,
+              );
+            // A task or a workflow step there belongs to its run here, not to a group.
+            if (
+              caller !== undefined &&
+              Option.isSome(forwarding) &&
+              input.delegatedFrom === undefined &&
+              input.workflowRun === undefined
+            )
+              // The machine there refuses while its Thread groups is off, and an older one has no such tool.
+              yield* SpawnGroup.groupSpawnedThread(
+                scope,
+                threads,
+                caller.id,
+                (group) =>
+                  forwarding.value.call(scope, ThreadToolkit.tools.t3_thread_group, environmentId, {
+                    threadId: launched.threadId,
+                    action: "group",
+                    group,
+                  }),
+                `${environmentId}:${launched.threadId}`,
+              );
             if (input.profileId === undefined || scope.thread === undefined) return launched;
             const taskWarning = yield* RemoteThreads.assignRemoteChild({
               ownerThreadId: scope.thread.threadId,
@@ -739,7 +935,8 @@ export const layer = McpToolAccess.toLayer(
         (input, { runtimeMode, interactionMode, linkOrigin }) =>
           Effect.gen(function* () {
             // The receiving half of a move, which only arrives over a link.
-            if ((yield* McpInvocationContext.McpInvocationContext).client?.linked !== true)
+            const scope = yield* McpInvocationContext.McpInvocationContext;
+            if (scope.client?.linked !== true)
               return yield* new OrchestratorMcpFailure({
                 code: "capability_denied",
                 message: "Only a linked environment moving a thread here can import one.",
@@ -757,6 +954,11 @@ export const layer = McpToolAccess.toLayer(
               return yield* new OrchestratorMcpFailure({
                 code: "invalid_request",
                 message: "The project was not found.",
+              });
+            if (input.subagentBranches?.length && input.bundle === undefined)
+              return yield* new OrchestratorMcpFailure({
+                code: "invalid_request",
+                message: "Subagent branches require a Git bundle.",
               });
             if (input.worktreePath !== undefined && input.bundle !== undefined)
               return yield* new OrchestratorMcpFailure({
@@ -803,13 +1005,20 @@ export const layer = McpToolAccess.toLayer(
               bundle === undefined
                 ? undefined
                 : handoffs.applyBundle({
+                    projectId: input.projectId,
                     repoRoot: project.workspaceRoot,
                     handoffId: input.source.handoffId,
+                    fenced: linkOrigin !== undefined && linkOriginIsFenced(linkOrigin),
                     bundle,
+                    subagentBranches: input.subagentBranches,
+                    uploadOwner: McpInvocationContext.pendingUploadOwner(scope),
                   });
+            // A moved thread keeps its group only where Thread groups is on.
+            const { group, ...moved } = input;
             return yield* imports
               .importThread({
-                ...input,
+                ...moved,
+                ...(scope.threadGroups === true && group !== undefined ? { group } : {}),
                 ...(worktreePath === undefined ? {} : { worktreePath }),
                 runtimeMode: offeredMode,
                 interactionMode,

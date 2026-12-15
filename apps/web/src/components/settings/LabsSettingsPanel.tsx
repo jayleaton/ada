@@ -1,10 +1,20 @@
-import { T, Var, useGT } from "gt-react";
-import { Link } from "@tanstack/react-router";
+import { T, Var, useGT, useMessages } from "gt-react";
+import { backgroundCompactionDescription } from "@t3tools/client-runtime/contract-labels";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { FlaskConicalIcon } from "lucide-react";
+import { useState } from "react";
 import {
   DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT,
   MAX_WORKFLOW_SKIPPED_RUNS_KEPT,
 } from "@t3tools/contracts";
 
+import {
+  persistClientSettingsUpdate,
+  useClientSettings,
+  useClientSettingsHydrationStatus,
+} from "~/hooks/useSettings";
+import { Button } from "../ui/button";
+import { toastManager } from "../ui/toast";
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import { Switch } from "../ui/switch";
 import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
@@ -23,17 +33,91 @@ import {
 } from "./useScopedSettings";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { APP_NAME } from "@t3tools/shared/branding";
+import { threadPopoutsSupported } from "~/threadPopoutStore";
 
 /** Features still settling in. */
 export function LabsSettingsPanel() {
+  const hydrationStatus = useClientSettingsHydrationStatus();
+  const accepted = useClientSettings((settings) => settings.labsWarningAccepted);
+  // The settings behind the warning consume a link's #setting target, so the latest one is
+  // kept and replayed on accept.
+  const hash = useLocation({ select: (location) => location.hash });
+  const [targetHash, setTargetHash] = useState(hash);
+  if (hash !== "" && hash !== targetHash) setTargetHash(hash);
+  if (hydrationStatus === "pending") return null;
+  if (accepted) return <LabsSettings />;
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div inert aria-hidden className="flex min-h-0 flex-1 flex-col opacity-40 blur-xs">
+        <LabsSettings />
+      </div>
+      <LabsWarning targetHash={targetHash} />
+    </div>
+  );
+}
+
+/** Shown once per device so nobody turns on a Labs feature without knowing it is unfinished. */
+function LabsWarning({ targetHash }: { readonly targetHash: string }) {
+  const navigate = useNavigate();
+  const gt = useGT();
+  const accept = async () => {
+    try {
+      await persistClientSettingsUpdate((current) => ({ ...current, labsWarningAccepted: true }));
+    } catch {
+      toastManager.add({ type: "error", title: gt`Couldn't save. Try again.` });
+      return;
+    }
+    if (targetHash !== "") void navigate({ to: ".", hash: targetHash, replace: true });
+  };
+  return (
+    <div className="absolute inset-0 flex items-center-safe justify-center overflow-y-auto scrollbar-gutter-both bg-background/40 px-4 py-10">
+      <section
+        role="dialog"
+        aria-labelledby="labs-warning-title"
+        aria-describedby="labs-warning-description"
+        className="dialog-glass w-full max-w-md rounded-2xl border p-6"
+      >
+        <FlaskConicalIcon className="size-6 text-muted-foreground" aria-hidden />
+        <h2 id="labs-warning-title" className="mt-4 text-lg leading-tight font-semibold">
+          <T>Labs features are not stable</T>
+        </h2>
+        <div id="labs-warning-description" className="mt-2 space-y-2 text-sm text-muted-foreground">
+          <p>
+            <T>
+              Everything in Labs is still being built. Features here can change, break, or go away
+              in any update, and some act on your threads and machines.
+            </T>
+          </p>
+          <p>
+            <T>Turn on only what you want to try. You can turn any of them off here later.</T>
+          </p>
+        </div>
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="outline" onClick={() => void navigate({ to: "/settings/general" })}>
+            <T>Go back</T>
+          </Button>
+          <Button autoFocus onClick={() => void accept()}>
+            <T>I understand</T>
+          </Button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function LabsSettings() {
   const gt = useGT();
   return (
     <SettingsPageContainer>
       <SettingsSection id="beta" title={gt`Beta`}>
         <BoringSidebarRow />
+        <ThreadGroupsRow />
+        <ThreadGroupTintRow />
+        {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}
         <WorkflowsRow />
         <WorkflowSkippedRunsRow />
-        <PromptSuggestionsRow />
+        <BackgroundCompactionRow />
+        <McpGatewayRow />
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
       </SettingsSection>
@@ -68,6 +152,52 @@ function BoringSidebarRow() {
   );
 }
 
+function ThreadGroupsRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("thread-groups")}
+      settingKeys={["threadGroupsEnabled"]}
+      description={gt`In the sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Subagents stay separate.`}
+      control={
+        <ScopedSwitch
+          settingKeys={["threadGroupsEnabled"]}
+          checked={settings.threadGroupsEnabled}
+          onCheckedChange={(checked) => updateSettings({ threadGroupsEnabled: Boolean(checked) })}
+          aria-label={gt`Thread groups`}
+        />
+      }
+    />
+  );
+}
+
+function ThreadGroupTintRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      {...searchableSetting("thread-group-tint")}
+      devicePreference
+      description={gt`Tint a thread group and its threads with the group's icon color.`}
+      control={
+        <Switch
+          checked={settings.sidebarThreadGroupTint}
+          onCheckedChange={(checked) =>
+            updateSettings({ sidebarThreadGroupTint: Boolean(checked) })
+          }
+          aria-label={gt`Group color background`}
+        />
+      }
+    />
+  );
+}
+
 function BoringSidebarMultilineRow() {
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
@@ -86,6 +216,29 @@ function BoringSidebarMultilineRow() {
             updateSettings({ boringSidebarMultilineRows: Boolean(checked) })
           }
           aria-label={gt`Two-line folder rows`}
+        />
+      }
+    />
+  );
+}
+
+function ThreadPopoutWindowsRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      {...searchableSetting("thread-popout-windows")}
+      devicePreference
+      description={gt`Open a thread in its own window, from its title or right-click menu.`}
+      control={
+        <Switch
+          checked={settings.threadPopoutWindowsEnabled}
+          onCheckedChange={(checked) =>
+            updateSettings({ threadPopoutWindowsEnabled: Boolean(checked) })
+          }
+          aria-label={gt`Thread pop-out windows`}
         />
       }
     />
@@ -117,7 +270,7 @@ function WorkflowsRow() {
 
 const NO_GROUPING: Intl.NumberFormatOptions = { useGrouping: false };
 
-export function WorkflowSkippedRunsRow() {
+function WorkflowSkippedRunsRow() {
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
@@ -168,7 +321,33 @@ export function WorkflowSkippedRunsRow() {
   );
 }
 
-function PromptSuggestionsRow() {
+function BackgroundCompactionRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  const m = useMessages();
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("background-compaction-beta")}
+      settingKeys={["backgroundCompactionEnabled"]}
+      description={m(backgroundCompactionDescription)}
+      control={
+        <ScopedSwitch
+          settingKeys={["backgroundCompactionEnabled"]}
+          checked={settings.backgroundCompactionEnabled}
+          onCheckedChange={(checked) =>
+            updateSettings({ backgroundCompactionEnabled: Boolean(checked) })
+          }
+          aria-label={gt`Background compaction`}
+        />
+      }
+    />
+  );
+}
+
+function McpGatewayRow() {
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
@@ -176,17 +355,15 @@ function PromptSuggestionsRow() {
   return (
     <SettingsRow
       serverScoped
-      {...searchableSetting("prompt-suggestions-beta")}
-      settingKeys={["promptSuggestionsEnabled"]}
-      description={gt`Show a predicted next message in the empty composer after a Claude or Codex turn. Tab uses it. Each is an extra cached request on your plan. Needs Codex 0.165+. Claude threads update on restart.`}
+      {...searchableSetting("mcp-gateway-beta")}
+      settingKeys={["mcpGatewayEnabled"]}
+      description={gt`Agents reach HTTP MCP servers through ${{ appName: APP_NAME }}, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.`}
       control={
         <ScopedSwitch
-          settingKeys={["promptSuggestionsEnabled"]}
-          checked={settings.promptSuggestionsEnabled}
-          onCheckedChange={(checked) =>
-            updateSettings({ promptSuggestionsEnabled: Boolean(checked) })
-          }
-          aria-label={gt`Suggest next prompt`}
+          settingKeys={["mcpGatewayEnabled"]}
+          checked={settings.mcpGatewayEnabled}
+          onCheckedChange={(checked) => updateSettings({ mcpGatewayEnabled: Boolean(checked) })}
+          aria-label={gt`MCP gateway`}
         />
       }
     />

@@ -1,7 +1,7 @@
 import { foldSearchQuery, rankSearchItems, scoreSearchTerms } from "@t3tools/shared/paletteSearch";
-import { msg, type Msg } from "gt-react-native";
+import { mSource, msg, type Msg } from "gt-react-native";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 import type { SettingsPageTarget } from "./components/settings-page-targets";
 
@@ -30,6 +30,14 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`servers`,
   ],
   SettingsAppearance: [
+    msg({ context: "settings search keyword" })`show usage consumed`,
+    msg({ context: "settings search keyword" })`usage limits`,
+    msg({ context: "settings search keyword" })`usage bars`,
+    msg({ context: "settings search keyword" })`bar direction`,
+    msg({ context: "settings search keyword" })`used`,
+    msg({ context: "settings search keyword" })`remaining`,
+    msg({ context: "settings search keyword" })`quota`,
+    msg({ context: "settings search keyword" })`percent`,
     msg({ context: "settings search keyword" })`theme`,
     msg({ context: "settings search keyword" })`dark mode`,
     msg({ context: "settings search keyword" })`light mode`,
@@ -49,6 +57,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`final answers only`,
   ],
   SettingsThreadRows: [
+    msg("Swipe actions"),
+    msg("Full swipe"),
     msg({ context: "settings search keyword" })`thread list`,
     msg({ context: "settings search keyword" })`customize`,
     msg({ context: "settings search keyword" })`layout`,
@@ -81,6 +91,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`hardware keyboard`,
   ],
   SettingsVoice: [
+    msg("Raw audio"),
     msg({ context: "settings search keyword" })`microphone`,
     msg({ context: "settings search keyword" })`dictation`,
     msg({ context: "settings search keyword" })`transcription`,
@@ -93,6 +104,9 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`preferred microphone`,
     msg({ context: "settings search keyword" })`microphone order`,
     msg({ context: "settings search keyword" })`bluetooth`,
+    msg({ context: "settings search keyword" })`read aloud`,
+    msg({ context: "settings search keyword" })`text to speech`,
+    msg({ context: "settings search keyword" })`speech provider`,
   ],
   SettingsScheduledTasks: [
     msg({ context: "settings search keyword" })`automations`,
@@ -142,6 +156,17 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`queue`,
     msg({ context: "settings search keyword" })`steer`,
     msg({ context: "settings search keyword" })`while the agent is running`,
+    msg({ context: "settings search keyword" })`attachments`,
+    msg({ context: "settings search keyword" })`resize image attachments`,
+    msg({ context: "settings search keyword" })`image resizing`,
+    msg({ context: "settings search keyword" })`downscale`,
+    msg({ context: "settings search keyword" })`2000px`,
+    msg({ context: "settings search keyword" })`full resolution`,
+    msg({ context: "settings search keyword" })`original size`,
+    msg({ context: "settings search keyword" })`haptics`,
+    msg({ context: "settings search keyword" })`streaming haptics`,
+    msg({ context: "settings search keyword" })`vibration`,
+    msg({ context: "settings search keyword" })`vibrate`,
   ],
   SettingsComputerUse: [
     msg({ context: "settings search keyword" })`computer use`,
@@ -200,8 +225,12 @@ const SETTINGS_SEARCH_TERMS = {
   ],
   SettingsLabs: [
     msg({ context: "settings search keyword" })`beta`,
+    msg({ context: "settings search keyword" })`boring sidebar`,
+    msg({ context: "settings search keyword" })`group by project`,
+    msg({ context: "settings search keyword" })`project folders`,
     msg({ context: "settings search keyword" })`fast worktree checkout`,
     msg({ context: "settings search keyword" })`clone cache`,
+    msg({ context: "settings search keyword" })`background compaction`,
   ],
   SettingsEnvironmentMaintenance: [
     msg({ context: "settings search keyword" })`updates`,
@@ -241,7 +270,7 @@ export interface SettingsSearchSection<Row extends SettingsSearchRow> {
 export function filterSettingsSections<
   Row extends SettingsSearchRow,
   Section extends SettingsSearchSection<Row>,
->(sections: readonly Section[], query: string, resolve: MessageResolver = m): Section[] {
+>(sections: readonly Section[], query: string, resolve: MessageResolver = mSource): Section[] {
   const normalizedQuery = foldSearchQuery(query);
   const rows = sections.flatMap((section) =>
     section.rows.map((row) => ({ row, section: section.title })),

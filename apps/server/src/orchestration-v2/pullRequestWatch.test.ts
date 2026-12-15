@@ -1567,6 +1567,24 @@ Review triggered.
     assert.isFalse(unanswered(null));
     assert.isTrue(unanswered(STARTED));
   });
+
+  it.each([false, true])(
+    "checks passing again after a pending read is not news (required: %s)",
+    (required) => {
+      const at = (status: PullRequestCheck["status"]) =>
+        detail({ checks: [{ ...check("test", status), required }] });
+      // A required check is one the base branch's rule lists.
+      const gate = required ? ["test"] : [];
+      const passed = evaluatePullRequestWatch(watch(), at("success"), noRemarks, gate);
+      assert.deepEqual(passed.changes, [{ kind: "checks-passed", count: 1, required }]);
+      const rerun = evaluatePullRequestWatch(passed.next, at("pending"), noRemarks, gate);
+      assert.deepEqual(rerun.changes, []);
+      assert.deepEqual(
+        evaluatePullRequestWatch(rerun.next, at("success"), noRemarks, gate).changes,
+        [],
+      );
+    },
+  );
 });
 
 describe("pullRequestWatchEndMessage", () => {

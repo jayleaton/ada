@@ -1,4 +1,9 @@
-import type { TraceRecord, TraceSampling, TraceSink } from "@t3tools/shared/observability";
+import {
+  isDroppableRoutineOtlpRecord,
+  type TraceRecord,
+  type TraceSampling,
+  type TraceSink,
+} from "@t3tools/shared/observability";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -25,16 +30,30 @@ export const keepBrowserRecord = (record: TraceRecord, sampling: TraceSampling):
   Number.parseInt(record.traceId.slice(-8), 16) / 2 ** 32 < sampling.rate;
 
 /** @public */
-export const make = (sink: TraceSink, sampling: TraceSampling): BrowserTraceCollector["Service"] =>
+export const make = (
+  sink: TraceSink,
+  options: { readonly sampling?: TraceSampling; readonly sampleRoutineSpans: boolean },
+): BrowserTraceCollector["Service"] =>
   BrowserTraceCollector.of({
     record: Effect.fn("BrowserTraceCollector.record")(function (records) {
       return Effect.sync(() => {
         for (const record of records) {
-          if (keepBrowserRecord(record, sampling)) sink.push(record);
+          if (
+            options.sampleRoutineSpans &&
+            record.type === "otlp-span" &&
+            isDroppableRoutineOtlpRecord(record)
+          ) {
+            continue;
+          }
+          if (options.sampling === undefined || keepBrowserRecord(record, options.sampling)) {
+            sink.push(record);
+          }
         }
       });
     }),
   });
 
-export const layer = (sink: TraceSink, sampling: TraceSampling) =>
-  Layer.succeed(BrowserTraceCollector, make(sink, sampling));
+export const layer = (
+  sink: TraceSink,
+  options: { readonly sampling?: TraceSampling; readonly sampleRoutineSpans: boolean },
+) => Layer.succeed(BrowserTraceCollector, make(sink, options));

@@ -8,6 +8,7 @@ export const ja: Messages = {
     socialImageAlt: `${APP_NAME}：コーディングエージェントのためのオープンソースのコントロールプレーン。Claude Code、Codex、Cursor、OpenCode、Grok Build、Antigravity に対応。`,
     homeLabel: `${APP_NAME} ホーム`,
     docs: "ドキュメント",
+    webApp: "Webアプリ",
     download: "ダウンロード",
     starsLabel: `GitHub で ${APP_NAME} にスターを付ける（{stars} スター）`,
     githubStars: "GitHub スター {stars}",
@@ -19,7 +20,7 @@ export const ja: Messages = {
     description: `${APP_NAME}。コーディングエージェントのためのオープンソースのコントロールプレーン。`,
     heroTitle: [APP_SLOGAN],
     heroSub:
-      "Claude Code、Codex、Antigravity、OpenCode、Grok Build をひとつの画面からオーケストレーション。サブスクリプションは手持ちのものをそのまま。まるごとフォークも自由です。",
+      "Claude Code、Codex、Antigravity、OpenCode、Grok Build、Muse Code をひとつの画面からオーケストレーション。サブスクリプションは手持ちのものをそのまま。まるごとフォークも自由です。",
     downloadForMac: "macOS 版をダウンロード",
     downloadForWindows: "Windows 版をダウンロード",
     downloadForLinux: "Linux 版をダウンロード",
@@ -76,7 +77,10 @@ export const ja: Messages = {
     nightly: "Nightly",
     intelNote: "Intel Mac をお使いですか？　{link}。",
     intelLink: "x64 版をダウンロード",
-    armNote: "ARM をお使いですか？　arm64 版の {deb} または {appimage} をダウンロード。",
+    linuxNote:
+      "アプリ内で更新するには、.deb をインストールするか、AppImage を直接実行してください。展開したコピーはアプリ内で更新できません。",
+    mobile: "モバイル",
+    iphoneIpad: "iPhone と iPad",
     terminal: "ターミナル",
     allBuilds: "すべてのビルドは {link} にあります",
     releasesPage: "GitHub のリリースページ",

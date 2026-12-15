@@ -8,6 +8,7 @@ export const zh: Messages = {
     socialImageAlt: `${APP_NAME}：面向编程智能体的开源控制中心，支持 Claude Code、Codex、Cursor、OpenCode、Grok Build 和 Antigravity。`,
     homeLabel: `${APP_NAME} 首页`,
     docs: "文档",
+    webApp: "网页版",
     download: "下载",
     starsLabel: `在 GitHub 上为 ${APP_NAME} 加星标，已有 {stars} 个星标`,
     githubStars: "{stars} GitHub 星标",
@@ -19,7 +20,7 @@ export const zh: Messages = {
     description: `${APP_NAME}：面向编程智能体的开源控制中心。`,
     heroTitle: [APP_SLOGAN],
     heroSub:
-      "在同一个界面里调度 Claude Code、Codex、Antigravity、OpenCode、Grok Build。用你自己的订阅。整个项目都可以 fork。",
+      "在同一个界面里调度 Claude Code、Codex、Antigravity、OpenCode、Grok Build 和 Muse Code。用你自己的订阅。整个项目都可以 fork。",
     downloadForMac: "下载 macOS 版",
     downloadForWindows: "下载 Windows 版",
     downloadForLinux: "下载 Linux 版",
@@ -73,7 +74,10 @@ export const zh: Messages = {
     nightly: "Nightly 版",
     intelNote: "使用 Intel 芯片的 Mac？{link}。",
     intelLink: "下载 x64 版本",
-    armNote: "ARM 架构？下载 arm64 版 {deb} 或 {appimage}。",
+    linuxNote:
+      "如需在应用内更新，请安装 .deb 软件包或直接运行 AppImage。解压后的副本无法自行更新。",
+    mobile: "移动端",
+    iphoneIpad: "iPhone 和 iPad",
     terminal: "终端",
     allBuilds: "所有版本都在 {link}上",
     releasesPage: "GitHub 发布页面",

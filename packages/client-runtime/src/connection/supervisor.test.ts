@@ -890,6 +890,31 @@ describe("EnvironmentSupervisor", () => {
     }),
   );
 
+  it.effect("a network change during failed setup shortens one wait and preserves backoff", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        prepare: () => Effect.sleep("100 millis").pipe(Effect.andThen(Effect.fail(transient()))),
+      });
+      const supervisor = yield* EnvironmentSupervisor.make(LAN_ENTRY, {
+        initiallyDesired: true,
+      }).pipe(Effect.provide(harness.dependencies));
+
+      // The harness draws the maximum jitter. Even repeated wakes during setup
+      // must leave the third failure on its original rung.
+      for (const [index, delay] of [2_000, 2_000, 8_000].entries()) {
+        if (index > 0) yield* harness.wake("network-changed");
+        yield* TestClock.adjust("100 millis");
+        const state = yield* SubscriptionRef.get(supervisor.state);
+        expect(state).toMatchObject({
+          phase: "backoff",
+          attempt: index + 1,
+          retryAt: (yield* Clock.currentTimeMillis) + delay,
+        });
+        yield* TestClock.adjust(delay);
+      }
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
   it.effect.each([
     { label: "fails", cause: Cause.fail(blocked()) },
     {
@@ -1234,6 +1259,45 @@ describe("EnvironmentSupervisor", () => {
     }).pipe(Effect.provide(TestClock.layer())),
   );
 
+  it.effect("publishes each step of a reconnect once", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness();
+      const supervisor = yield* EnvironmentSupervisor.make(TARGET_ENTRY, {
+        initiallyDesired: true,
+      }).pipe(Effect.provide(harness.dependencies));
+      yield* awaitState(supervisor.state, (state) => state.phase === "connected");
+
+      const states = yield* SubscriptionRef.changes(supervisor.state).pipe(
+        Stream.takeUntil((state) => state.phase === "connected" && state.generation === 2),
+        Stream.map((state) => [state.phase, state.stage]),
+        Stream.runCollect,
+        Effect.forkChild({ startImmediately: true }),
+      );
+      // Ends at the lease the disconnect below clears, which every version publishes.
+      let cleared = 0;
+      const leases = yield* SubscriptionRef.changes(supervisor.prepared).pipe(
+        Stream.takeUntil((prepared) => Option.isNone(prepared) && ++cleared === 2),
+        Stream.map(Option.isSome),
+        Stream.runCollect,
+        Effect.forkChild({ startImmediately: true }),
+      );
+
+      yield* harness.closeLatestSession();
+      yield* TestClock.adjust("250 millis");
+      expect(yield* Fiber.join(states)).toEqual([
+        ["connected", null],
+        ["backoff", null],
+        ["connecting", "preparing"],
+        ["connecting", "opening"],
+        ["connecting", "synchronizing"],
+        ["connected", null],
+      ]);
+
+      yield* supervisor.disconnect;
+      expect(yield* Fiber.join(leases)).toEqual([true, false, true, false]);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
   it.effect("does not report a session lost while suspended as a failed connection", () =>
     Effect.gen(function* () {
       const allowReconnect = yield* Deferred.make<void>();
@@ -1376,9 +1440,11 @@ describe("EnvironmentSupervisor", () => {
 
       expect(yield* Ref.get(probeCount)).toBe(1);
       expect(yield* Ref.get(harness.sessionCount)).toBe(1);
+      // Thread lists wait for this answer before they count the socket as current.
       expect(yield* SubscriptionRef.get(supervisor.state)).toMatchObject({
         phase: "connected",
         generation: 1,
+        confirmedResumes: 1,
       });
     }).pipe(Effect.provide(TestClock.layer())),
   );
@@ -1477,9 +1543,12 @@ describe("EnvironmentSupervisor", () => {
 
   it.effect("keeps a live socket that answers before its replacement connects", () =>
     Effect.gen(function* () {
+      const finishClose = yield* Deferred.make<void>();
       const harness = yield* makeHarness({
         probe: (attempt) => (attempt === 1 ? Effect.sleep("300 millis") : Effect.void),
         ready: (attempt) => (attempt === 1 ? Effect.void : Effect.sleep("1 second")),
+        // Interrupting the config subscription can wait a second for the socket to open.
+        release: (attempt) => (attempt === 2 ? Deferred.await(finishClose) : Effect.void),
       });
       const supervisor = yield* EnvironmentSupervisor.make(TARGET_ENTRY, {
         initiallyDesired: true,
@@ -1487,9 +1556,11 @@ describe("EnvironmentSupervisor", () => {
 
       yield* awaitState(supervisor.state, (state) => state.phase === "connected");
       yield* harness.wake("application-active-probe");
-      yield* TestClock.adjust("5 seconds");
+      yield* TestClock.adjust("300 millis");
 
-      expect((yield* SubscriptionRef.get(supervisor.state)).generation).toBe(1);
+      const resumed = yield* SubscriptionRef.get(supervisor.state);
+      yield* Deferred.succeed(finishClose, undefined);
+      expect(resumed).toMatchObject({ generation: 1, confirmedResumes: 1 });
       // The replacement started, and closed when the probe answered.
       expect(yield* Ref.get(harness.sessionCount)).toBe(2);
       expect(yield* Ref.get(harness.releaseCount)).toBe(1);
@@ -2988,6 +3059,7 @@ describe("EnvironmentSupervisor routes", () => {
   const directEndpointReports = [
     "initial",
     "late",
+    "late-delta",
     "withdrawn",
     "withdrawn-upgrade",
     "omitted",
@@ -3041,13 +3113,25 @@ describe("EnvironmentSupervisor routes", () => {
                   }).pipe(Stream.ensuring(Deferred.succeed(initialProcessed, undefined))),
                   Stream.fromEffect(
                     Deferred.await(finishDiscovery).pipe(
-                      Effect.as({
-                        version: 1 as const,
-                        type: "snapshot" as const,
-                        config: {
-                          directEndpoints: [{ kind: "tailnet", httpBaseUrl: lateAddress }],
-                        } as unknown as ServerConfig,
-                      }),
+                      Effect.as(
+                        discovery === "late-delta"
+                          ? ({
+                              version: 1 as const,
+                              type: "discoveryUpdated" as const,
+                              payload: {
+                                directEndpoints: [
+                                  { kind: "tailnet" as const, httpBaseUrl: lateAddress },
+                                ],
+                              },
+                            } satisfies ServerConfigStreamEvent)
+                          : {
+                              version: 1 as const,
+                              type: "snapshot" as const,
+                              config: {
+                                directEndpoints: [{ kind: "tailnet", httpBaseUrl: lateAddress }],
+                              } as unknown as ServerConfig,
+                            },
+                      ),
                     ),
                   ),
                 ).pipe(
