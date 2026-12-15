@@ -385,36 +385,43 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
       });
     return { itemIds, moved };
   });
-  const load = Effect.fn("ThreadFind.load")(function* (threadId: ThreadId, ids: readonly string[]) {
+  const loadBatch = Effect.fn("ThreadFind.load")(function* (
+    threadId: ThreadId,
+    batch: readonly string[],
+    loaded: Map<string, LoadedItem>,
+  ) {
+    yield* Effect.annotateCurrentSpan("thread_find.rows", batch.length);
+    const rows = yield* sql<{
+      turn_item_id: string;
+      payload_json: string;
+      entry_id: string;
+      run_id: OrchestrationV2TurnItem["runId"];
+      item_type: OrchestrationV2TurnItem["type"];
+      empty_text: number | null;
+    }>`
+      SELECT turn_item_id, payload_json,
+        COALESCE(json_extract(payload_json, '$.messageId'), turn_item_id) AS entry_id,
+        json_extract(payload_json, '$.runId') AS run_id,
+        json_extract(payload_json, '$.type') AS item_type,
+        trim(json_extract(payload_json, '$.text'), ${JAVASCRIPT_TRIM_WHITESPACE}) = '' AS empty_text
+      FROM orchestration_v2_projection_turn_items
+      WHERE turn_item_id IN (SELECT value FROM json_each(${yield* encodeStrings(batch)}))
+    `;
+    for (const row of rows) {
+      loaded.set(row.turn_item_id, {
+        payload: row.payload_json,
+        entryId: row.entry_id,
+        runId: row.run_id,
+        type: row.item_type,
+        emptyText: row.empty_text === 1,
+      });
+    }
+    if (rows.length !== batch.length) return yield* new ProjectionStoreReadError({ threadId });
+  });
+  const load = Effect.fn(function* (threadId: ThreadId, ids: readonly string[]) {
     const loaded = new Map<string, LoadedItem>();
     for (let start = 0; start < ids.length; start += 512) {
-      const batch = ids.slice(start, start + 512);
-      const rows = yield* sql<{
-        turn_item_id: string;
-        payload_json: string;
-        entry_id: string;
-        run_id: OrchestrationV2TurnItem["runId"];
-        item_type: OrchestrationV2TurnItem["type"];
-        empty_text: number | null;
-      }>`
-        SELECT turn_item_id, payload_json,
-          COALESCE(json_extract(payload_json, '$.messageId'), turn_item_id) AS entry_id,
-          json_extract(payload_json, '$.runId') AS run_id,
-          json_extract(payload_json, '$.type') AS item_type,
-          trim(json_extract(payload_json, '$.text'), ${JAVASCRIPT_TRIM_WHITESPACE}) = '' AS empty_text
-        FROM orchestration_v2_projection_turn_items
-        WHERE turn_item_id IN (SELECT value FROM json_each(${yield* encodeStrings(batch)}))
-      `;
-      for (const row of rows) {
-        loaded.set(row.turn_item_id, {
-          payload: row.payload_json,
-          entryId: row.entry_id,
-          runId: row.run_id,
-          type: row.item_type,
-          emptyText: row.empty_text === 1,
-        });
-      }
-      if (rows.length !== batch.length) return yield* new ProjectionStoreReadError({ threadId });
+      yield* loadBatch(threadId, ids.slice(start, start + 512), loaded);
     }
     return loaded;
   });

@@ -118,6 +118,7 @@ const project = (id: string, workspaceRoot: string) => ({
   deletedAt: null,
 });
 const launched = {
+  environmentId: "env-b",
   threadId: "thread-1",
   projectId: "p-app",
   modelSelection: { provider: "codex", instanceId: "codex", model: "gpt-5" },
@@ -169,6 +170,7 @@ const readPage = (overrides: {
   readonly items?: ReadonlyArray<ReturnType<typeof assistant>>;
   readonly nextPosition?: number | null;
 }) => ({
+  environmentId: "env-b",
   thread: threadDetail,
   recentRuns: overrides.recentRuns ?? [],
   items: overrides.items ?? [],

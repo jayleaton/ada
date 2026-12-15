@@ -49,7 +49,7 @@ export const legacyForkLedger = [
  */
 const legacyAliases = new Set(["ProjectionThreadListState", "ProjectionThreadTitleState"]);
 
-const isLegacyName = (id: number, name: string) =>
+export const isLegacyName = (id: number, name: string) =>
   legacyForkLedger[id - FIRST_LEGACY_FORK_ID] === name ||
   (id === FIRST_LEGACY_FORK_ID && legacyAliases.has(name));
 

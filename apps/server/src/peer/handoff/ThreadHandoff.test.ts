@@ -1,6 +1,7 @@
 import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import {
   CommandId,
   EnvironmentId,
@@ -185,6 +186,7 @@ const layerOrchestration = (
   workspace: string,
   captured: Ref.Ref<ReadonlyArray<CapturedTurn>>,
   holdTurn?: Effect.Effect<void>,
+  withoutWakes = false,
 ) => {
   const layerDatabase = SqlitePersistence.layerMemory;
   const layerStores = Layer.mergeAll(
@@ -208,7 +210,15 @@ const layerOrchestration = (
         ...(holdTurn === undefined ? {} : { holdTurn }),
       }),
     ),
-    { databaseLayer: layerDatabase },
+    {
+      databaseLayer: layerDatabase,
+      ...(withoutWakes && {
+        continuationRequests: Layer.succeed(
+          ProviderContinuationRequests.ProviderContinuationRequests,
+          { offer: () => Effect.void, take: Effect.never },
+        ),
+      }),
+    },
   );
   return ThreadManagement.layer.pipe(
     Layer.provideMerge(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
@@ -302,10 +312,17 @@ const makeLaptop = (
   taskFolder?: TaskFolder,
   // Runs after each settle reads a thread's turns, before it acts on them.
   afterSettleReadsTurns?: Effect.Effect<void>,
+  withoutWakes?: boolean,
 ) =>
   Effect.gen(function* () {
     const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
-    const core = yield* layerOrchestration("laptop", laptopRepo, captured, holdTurn).pipe(
+    const core = yield* layerOrchestration(
+      "laptop",
+      laptopRepo,
+      captured,
+      holdTurn,
+      withoutWakes,
+    ).pipe(
       Layer.provideMerge(
         ServerSecretStore.layer.pipe(
           Layer.provideMerge(
@@ -657,7 +674,18 @@ it.live("a thread whose subagents were stopped moves with their task and their w
       const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const b = yield* serveBox(boxRepo, path.join(root, "box-state"), turns);
       const releases = yield* Queue.unbounded<void>();
-      const a = yield* makeLaptop(laptopRepo, turns, Queue.take(releases));
+      // The stop note would wake the thread; this one keeps it undelivered until it is disposed.
+      const a = yield* makeLaptop(
+        laptopRepo,
+        turns,
+        Queue.take(releases),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      );
       yield* linkTo(a.links, b, "full-access");
       const seeding = yield* seedThread(a, laptopRepo).pipe(Effect.forkScoped);
       const asked = (yield* until(a.orchestrator, threadId, (projection) =>

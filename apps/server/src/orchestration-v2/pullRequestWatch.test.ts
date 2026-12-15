@@ -565,10 +565,10 @@ describe("evaluatePullRequestWatch", () => {
       noRemarks,
     );
     assert.isFalse(blocked.next.passed);
-    assert.deepEqual(
-      evaluatePullRequestWatch(blocked.next, detail({ checks: [bot] }), noRemarks).changes,
-      [{ kind: "checks-passed", count: 1, required: false }],
-    );
+    // The pass was already told on this head, so passing again is not news.
+    const unblocked = evaluatePullRequestWatch(blocked.next, detail({ checks: [bot] }), noRemarks);
+    assert.isTrue(unblocked.next.passed);
+    assert.deepEqual(unblocked.changes, []);
   });
 
   it("reports each failure at once, even while another check never finishes", () => {

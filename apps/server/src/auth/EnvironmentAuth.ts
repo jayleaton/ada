@@ -351,9 +351,15 @@ export const serverAuthDpopFailureReason = (
 ): DpopFailureReasonType | undefined =>
   error._tag === "ServerAuthInvalidCredentialError" ? error.dpopFailureReason : undefined;
 
-const isRevokedSessionError = Schema.is(
-  Schema.Union([SessionStore.SessionTokenRevokedError, SessionStore.WebSocketSessionRevokedError]),
-);
+// Built on first use: SessionStore can still be initializing here when the module graph is circular.
+let revokedSessionErrorGuard: ((input: unknown) => boolean) | undefined;
+const isRevokedSessionError = (input: unknown) =>
+  (revokedSessionErrorGuard ??= Schema.is(
+    Schema.Union([
+      SessionStore.SessionTokenRevokedError,
+      SessionStore.WebSocketSessionRevokedError,
+    ]),
+  ))(input);
 
 export const serverAuthSessionFailureReason = (
   error: ServerAuthCredentialError,
@@ -1743,5 +1749,6 @@ const layerStorage = Layer.mergeAll(ServerSecretStore.layer, SqlitePersistence.l
 export const layerRuntime = layer.pipe(
   Layer.provideMerge(ManagedPolicy.layer),
   Layer.provideMerge(layerStorage),
-  Layer.provideMerge(ServerEnvironment.layerIdentity),
+  // Deferred: ServerEnvironment reaches this module through service/selfUpdate and cli/update.
+  Layer.provideMerge(Layer.suspend(() => ServerEnvironment.layerIdentity)),
 );

@@ -45,6 +45,7 @@ import { mcpAppEnvironment } from "~/state/mcpApps";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { observeResize } from "~/lib/observeResize";
 import { APP_NAME } from "@t3tools/shared/branding";
+import { configuredHostedAppUrl } from "~/hostedPairing";
 import { attachMcpAppDocumentLink } from "./mcpAppDocumentLink";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
@@ -332,7 +333,11 @@ export function McpAppFrame(props: {
           throw new McpAppHostRefusal({ message: "Links open only from a click in the app." });
         }
         const { environmentId } = readLive().props;
-        const link = parseThreadLinkHref(url);
+        const hostedAppUrl = configuredHostedAppUrl();
+        const link = parseThreadLinkHref(url, [
+          window.location.origin,
+          ...(hostedAppUrl === null ? [] : [hostedAppUrl]),
+        ]);
         if (link !== null && (link.environmentId ?? environmentId) === environmentId) {
           const candidates = threadLinkCandidates(link, environmentId);
           const ref = candidates.find((ref) => readThreadShell(ref) !== null) ?? candidates[0]!;

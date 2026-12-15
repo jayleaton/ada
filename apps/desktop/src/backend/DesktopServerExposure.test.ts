@@ -343,6 +343,9 @@ describe("DesktopServerExposure", () => {
         yield* settings.load;
         yield* serverExposure.configureFromSettings({ port: 4173 });
 
+        // Serve defaults on in Ada, so turning it off is a change and only a repeat is a no-op.
+        const turnedOff = yield* serverExposure.setTailscaleServeEnabled({ enabled: false });
+        assert.equal(turnedOff.requiresRelaunch, true);
         const alreadyOff = yield* serverExposure.setTailscaleServeEnabled({
           enabled: false,
         });

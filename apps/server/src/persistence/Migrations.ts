@@ -18,7 +18,7 @@ import {
 } from "./reconcileV2PreviewMigration.ts";
 import {
   FORK_MIGRATIONS_TABLE,
-  legacyForkLedger,
+  isLegacyName,
   splitLegacyForkLedger,
 } from "./splitLegacyForkLedger.ts";
 
@@ -450,7 +450,6 @@ const schedule: ReadonlyArray<readonly [Ledger, number]> = [
 ];
 
 const FIRST_V2_MIGRATION_ID = 55;
-const FIRST_LEGACY_FORK_ID = 52;
 const manifestNames = new Map<number, string>(migrationManifest);
 export const BUILD_MIGRATION_HEAD = Math.max(...migrationManifest.map(([id]) => id));
 const FORK_MIGRATION_HEAD = Math.max(...forkMigrationEntries.map(([id]) => id));
@@ -496,12 +495,7 @@ export function checkMigrationHistory(
 
 // Fork builds before the ledger split recorded fork names in upstream's table; the split moves them.
 const isLegacyForkLayout = (recorded: ReadonlyArray<MigrationRow>) =>
-  recorded.some(
-    ({ id, name }) =>
-      id >= FIRST_LEGACY_FORK_ID &&
-      legacyForkLedger[id - FIRST_LEGACY_FORK_ID] === name &&
-      manifestNames.get(id) !== name,
-  );
+  recorded.some(({ id, name }) => isLegacyName(id, name) && manifestNames.get(id) !== name);
 
 const readLedger = Effect.fn("readMigrationLedger")(function* (table: string) {
   const sql = yield* SqlClient.SqlClient;

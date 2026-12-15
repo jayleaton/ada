@@ -3328,7 +3328,10 @@ describe("ClaudeAdapter attachments, native fork & background compaction", () =>
                       parentUuid: null,
                       logicalParentUuid: uuid(99),
                       compactMetadata: {
-                        preservedMessages: { uuids: [JSON.parse(copied[0]!).uuid] },
+                        // Newer SDKs open the copy with a uuid-less metadata line.
+                        preservedMessages: {
+                          uuids: [rows.find((row) => typeof row.uuid === "string").uuid],
+                        },
                       },
                       sessionId: copyId,
                     },

@@ -2206,6 +2206,10 @@ it.layer(
           yield* Ref.set(forceRefreshCalls, 0);
           yield* Ref.set(first.invalidations, 0);
           yield* Ref.set(second.invalidations, 0);
+          yield* Ref.set(installerRefreshes, 0);
+          yield* ProviderLatestVersions.ProviderLatestVersions.use((latestVersions) =>
+            latestVersions.invalidate("shared-installer"),
+          );
           yield* readCachedVersion("codex_first-package", "1.0.0");
           yield* readCachedVersion("codex_second-package", "1.0.0");
           yield* first.takeUsageReads;

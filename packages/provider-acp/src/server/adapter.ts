@@ -3760,13 +3760,23 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           ) {
             return providerThread;
           }
+          // This roster owns unawaited commands; awaited ones leave on their own schedule.
+          const kept = (providerThread.pendingBackgroundTasks ?? []).filter(
+            (task) => task.awaited === true || task.kind !== "command",
+          );
+          const keptIds = new Set(kept.map((task) => task.taskId));
           return {
             ...providerThread,
-            pendingBackgroundTasks: [...(commands ?? [])].map(([taskId, command]) => ({
-              taskId,
-              kind: "command" as const,
-              ...(command.length === 0 ? {} : { command, description: command }),
-            })),
+            pendingBackgroundTasks: [
+              ...kept,
+              ...[...(commands ?? [])]
+                .filter(([taskId]) => !keptIds.has(taskId))
+                .map(([taskId, command]) => ({
+                  taskId,
+                  kind: "command" as const,
+                  ...(command.length === 0 ? {} : { command, description: command }),
+                })),
+            ],
           };
         };
         const listOutlivingCommands = (context: ActiveAcpTurn): boolean => {

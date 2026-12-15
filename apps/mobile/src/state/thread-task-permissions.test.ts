@@ -352,6 +352,7 @@ describe("mobile task permissions", () => {
     state.serverConfig = {
       ...state.serverConfig,
       environment: { capabilities: { freshContext: true } },
+      settings: { ...DEFAULT_SERVER_SETTINGS, promptSuggestionsEnabled: false },
     } as ServerConfig;
     state.thread.latestRun = { runId: "run" };
     state.draft = { ...state.draft, text: "/clear" };
@@ -488,7 +489,7 @@ describe("mobile task permissions", () => {
     const claude = ProviderInstanceId.make("claudeAgent");
     state.serverConfig = {
       ...state.serverConfig,
-      settings: DEFAULT_SERVER_SETTINGS,
+      settings: { ...DEFAULT_SERVER_SETTINGS, promptSuggestionsEnabled: false },
       providers: [
         {
           instanceId: ProviderInstanceId.make("codex"),

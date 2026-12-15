@@ -14,6 +14,7 @@ import {
   type OrchestrationV2ThreadShell,
   type ServerSettings as ContractServerSettings,
 } from "@t3tools/contracts";
+import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -21,6 +22,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
 
@@ -520,6 +522,29 @@ const makeHarness = Effect.fn(function* (input: {
   const activation = yield* Deferred.make<void>();
   const settings = yield* Ref.make(input.settings ?? DEFAULT_SERVER_SETTINGS);
   const settingsChanges = yield* Queue.unbounded<ContractServerSettings>();
+  const database = yield* Layer.build(SqlitePersistence.layerMemory);
+  const sql = Context.get(database, SqlClient.SqlClient);
+  // Like the projection, a settlement in a worktree queues its script once per settledAt.
+  const projectedSettlements = new Set<string>();
+  const queueSettleScript = (event: OrchestrationV2DomainEvent) => {
+    if (
+      event.type !== "thread.settled" ||
+      event.payload.settledOverride !== "settled" ||
+      event.payload.worktreePath === null ||
+      event.payload.settledAt === null
+    ) {
+      return Effect.void;
+    }
+    const settledAt = DateTime.formatIso(event.payload.settledAt);
+    const key = `${event.threadId}:${settledAt}`;
+    if (projectedSettlements.has(key)) return Effect.void;
+    projectedSettlements.add(key);
+    return sql`
+      INSERT INTO pending_settle_scripts (thread_id, settled_at)
+      VALUES (${event.threadId}, ${settledAt})
+      ON CONFLICT (thread_id) DO UPDATE SET settled_at = excluded.settled_at
+    `.pipe(Effect.orDie, Effect.asVoid);
+  };
   const layerDependencies = Layer.mergeAll(
     Layer.mock(ProjectionStore.ProjectionStoreV2)({
       getSettlementCandidates: (id) =>
@@ -548,9 +573,26 @@ const makeHarness = Effect.fn(function* (input: {
             return { ...thread, lastVisitedAt: thread.lastVisitedAt ?? null };
           }),
         ),
+      getShellSnapshot: (options) =>
+        Ref.get(candidates).pipe(
+          Effect.map((all) => {
+            const inWorktree = all.filter(
+              (thread) =>
+                thread.deletedAt === null &&
+                (options?.worktreePath === undefined ||
+                  thread.worktreePath === options.worktreePath),
+            );
+            return {
+              schemaVersion: 1,
+              snapshotSequence: 1,
+              threads: inWorktree.filter((thread) => thread.archivedAt === null),
+              archivedThreads: inWorktree.filter((thread) => thread.archivedAt !== null),
+            };
+          }),
+        ),
     }),
     Layer.mock(Orchestrator.OrchestratorV2)({
-      streamDomainEvents: Stream.fromQueue(events),
+      streamDomainEvents: Stream.fromQueue(events).pipe(Stream.tap(queueSettleScript)),
       dispatch: (command) =>
         Ref.update(commands, (all) => [...all, command]).pipe(
           Effect.as({ sequence: 1, storedEvents: [] }),
@@ -595,7 +637,7 @@ const makeHarness = Effect.fn(function* (input: {
     layer: ThreadSettlementService.layer.pipe(
       Layer.provide(layerDependencies),
       Layer.provideMerge(
-        PendingSettleScripts.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
+        PendingSettleScripts.layer.pipe(Layer.provide(Layer.succeedContext(database))),
       ),
     ),
     start: (service: ThreadSettlementService.ThreadSettlementServiceV2["Service"]) =>

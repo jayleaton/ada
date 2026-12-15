@@ -117,6 +117,7 @@ function projectWorkspaceMatchesSnapshot(
 }
 
 const BACKFILL_ATTEMPTS = 5;
+const BACKFILL_THREADS = 64;
 const REPOSITORY_LOOKUP_CONCURRENCY = 4;
 
 interface RefreshRequest {
@@ -154,8 +155,13 @@ export const make = Effect.gen(function* () {
   const readThreadSnapshot = ({ threadId, backfill }: RefreshRequest) =>
     threadId === null
       ? orchestrator
-          .getPullRequestSyncThreads({
-            unsettledOnly: !(backfill || pendingBackfill.size > 0),
+          .getPullRequestSnapshot({
+            excludeSubagents: true,
+            settled: backfill
+              ? { recent: BACKFILL_THREADS }
+              : pendingBackfill.size > 0
+                ? { threadIds: [...pendingBackfill.keys()] }
+                : "none",
           })
           .pipe(NodeSqliteClient.readOnlyBackground)
       : orchestrator.getPullRequestSnapshot({ threadId });

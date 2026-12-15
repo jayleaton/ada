@@ -839,12 +839,13 @@ describe("sidebar settled pagination", () => {
       ).length;
     const more = () =>
       screen.container.querySelector<HTMLButtonElement>('[data-sidebar-row="settled:more"]')!;
+    const firstPage = DEFAULT_CLIENT_SETTINGS.sidebarThreadPreviewCount;
     await expect.poll(() => more()).not.toBeNull();
-    expect(settledRows()).toBe(10);
+    expect(settledRows()).toBe(firstPage);
 
     await act(() => more().click());
 
-    await expect.poll(settledRows).toBe(35);
+    await expect.poll(settledRows).toBe(firstPage + 25);
   });
 });
 

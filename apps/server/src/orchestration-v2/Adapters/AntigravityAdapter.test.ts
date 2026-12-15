@@ -3267,7 +3267,12 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
       yield* TestClock.adjust("11 seconds");
       assert.equal((yield* turn1.awaitTerminal()).status, "completed");
       const settledUpdates = new Set(agy.harness.eventsOf("provider_thread.updated"));
-      assert.lengthOf([...settledUpdates].at(-1)?.providerThread.pendingBackgroundTasks ?? [], 1);
+      assert.deepEqual(
+        ([...settledUpdates].at(-1)?.providerThread.pendingBackgroundTasks ?? []).map(
+          (task) => task.awaited,
+        ),
+        [true],
+      );
 
       yield* TestClock.adjust("3 hours");
       yield* Effect.yieldNow;
@@ -3276,9 +3281,14 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
         .find(
           (event) =>
             !settledUpdates.has(event) &&
-            (event.providerThread.pendingBackgroundTasks ?? []).length === 0,
+            !(event.providerThread.pendingBackgroundTasks ?? []).some((task) => task.awaited),
         );
       assert.isDefined(released, "the thread still awaits a command silent for 3 hours");
+      // The command still runs, so it stays listed without holding the thread.
+      assert.deepEqual(
+        (released.providerThread.pendingBackgroundTasks ?? []).map((task) => task.taskId),
+        [agy.command.toolCallId],
+      );
     }).pipe(Effect.provide(layerSession)),
   );
 

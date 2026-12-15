@@ -18,6 +18,7 @@ import {
   DEFAULT_RESOLVED_KEYBINDINGS,
 } from "@t3tools/shared/keybindings";
 import { isEditableFocused } from "~/lib/editableFocus";
+import { isMacPlatform } from "~/lib/utils";
 import { isElementOfAnyWindow, OwnerWindowContext } from "~/lib/ownerWindow";
 import { isPreviewFocused } from "~/lib/previewFocus";
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
@@ -45,6 +46,20 @@ const focusOnMount = (element: HTMLElement | null) => element?.focus();
 const ctrl = (key: string, command: KeybindingCommand, shiftKey = false) => ({
   command,
   shortcut: { key, metaKey: false, ctrlKey: true, shiftKey, altKey: false, modKey: false },
+});
+
+// Find stepping follows the platform's Mod key, which is Meta on a Mac host.
+const MOD = isMacPlatform(navigator.platform) ? "Meta" : "Control";
+const mod = (key: string, command: KeybindingCommand, shiftKey = false) => ({
+  command,
+  shortcut: {
+    key,
+    metaKey: MOD === "Meta",
+    ctrlKey: MOD === "Control",
+    shiftKey,
+    altKey: false,
+    modKey: false,
+  },
 });
 
 // Stands in for the right panel's launcher, which needs the whole app around it. Like the
@@ -589,8 +604,8 @@ it("steps find matches with Mod+G and Mod+Shift+G from the find input", async ()
   );
   await userEvent.click(screen.getByRole("searchbox", { name: "Find in thread" }));
 
-  await userEvent.keyboard("{Control>}g{/Control}");
-  await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
+  await userEvent.keyboard(`{${MOD}>}g{/${MOD}}`);
+  await userEvent.keyboard(`{${MOD}>}{Shift>}G{/Shift}{/${MOD}}`);
 
   expect(steps).toEqual([1, -1]);
 });
@@ -599,7 +614,7 @@ function ChatWithFindBar(props: { branchOpens: string[]; steps: number[] }) {
   useChatShortcuts({
     embeddedSurfaceRef: null,
     enabled: true,
-    keybindings: [ctrl("g", "composer.branch", true)],
+    keybindings: [mod("g", "composer.branch", true)],
     scriptKeybindings: [],
     getShortcutContext: () => shortcutContext,
     threadFindActive: true,
@@ -644,17 +659,17 @@ it("lets the find input take Mod+Shift+G before the branch picker binding", asyn
     options,
   );
   await userEvent.click(screen.getByRole("searchbox", { name: "Find in thread" }));
-  await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
+  await userEvent.keyboard(`{${MOD}>}{Shift>}G{/Shift}{/${MOD}}`);
   expect(steps).toEqual([-1]);
   expect(branchOpens).toEqual([]);
 
   await userEvent.click(screen.getByRole("button", { name: "Previous match" }));
   steps.length = 0;
-  await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
+  await userEvent.keyboard(`{${MOD}>}{Shift>}G{/Shift}{/${MOD}}`);
   expect(branchOpens).toEqual(["open"]);
 
   await userEvent.click(screen.getByRole("textbox", { name: "Composer" }));
-  await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
+  await userEvent.keyboard(`{${MOD}>}{Shift>}G{/Shift}{/${MOD}}`);
   expect(steps).toEqual([]);
   expect(branchOpens).toEqual(["open", "open"]);
 });

@@ -13,12 +13,12 @@ import * as TestConsole from "effect/testing/TestConsole";
 import { Command } from "effect/cli";
 import { vi } from "vite-plus/test";
 
-import * as McpBridge from "../mcp/AcpMcpStdioBridge.ts";
 import {
   makePersistedServerRuntimeState,
   persistServerRuntimeState,
 } from "../serverRuntimeState.ts";
 import { taskCommand } from "./task.ts";
+import { ThreadToolSessionConnector } from "./thread.ts";
 
 vi.mock("../auth/EnvironmentAuth.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../auth/EnvironmentAuth.ts")>();
@@ -75,24 +75,26 @@ const runTask = Effect.fn(function* (args: ReadonlyArray<string>) {
     }),
   });
   const calls: Array<{ tool: string; args: Record<string, unknown> }> = [];
-  using _session = vi.spyOn(McpBridge, "mcpToolSession").mockReturnValue(
-    Effect.succeed({
-      call: (tool, input) => {
-        calls.push({ tool, args: input });
-        return Effect.succeed({
-          structuredContent: {
-            schemaVersion: "3",
-            data: { tasks: [view], cursor: 9, timedOut: false },
-          },
-        });
-      },
-    }),
-  );
   const exit = yield* Command.runWith(taskCommand, { version: "0.0.0" })([
     ...args,
     "--base-dir",
     baseDir,
-  ]).pipe(Effect.exit);
+  ]).pipe(
+    Effect.provideService(ThreadToolSessionConnector, () =>
+      Effect.succeed({
+        call: (tool, input) => {
+          calls.push({ tool, args: input });
+          return Effect.succeed({
+            structuredContent: {
+              schemaVersion: "3",
+              data: { tasks: [view], cursor: 9, timedOut: false },
+            },
+          });
+        },
+      }),
+    ),
+    Effect.exit,
+  );
   return { calls, exit, lines: yield* TestConsole.logLines };
 });
 
