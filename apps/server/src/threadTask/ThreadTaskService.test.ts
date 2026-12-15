@@ -20,7 +20,7 @@ import * as Layer from "effect/Layer";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 
 import * as Sqlite from "../persistence/Sqlite.ts";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapter.ts";
 import { EventSinkV2 } from "../orchestration-v2/EventSink.ts";
 import { OrchestratorV2 } from "../orchestration-v2/Orchestrator.ts";
 import {
@@ -30,7 +30,7 @@ import {
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
-import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as ThreadTaskService from "./ThreadTaskService.ts";
 import * as ThreadTaskStore from "./ThreadTaskStore.ts";
 
@@ -38,10 +38,10 @@ const instanceId = ProviderInstanceId.make("codex");
 const adapter = {
   instanceId,
   driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("No provider process needed for thread tasks"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as ProviderAdapter.ProviderAdapter["Service"];
 const database = Sqlite.layerMemory;
 const runtime = Layer.mergeAll(
   database,

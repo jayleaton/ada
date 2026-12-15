@@ -8,6 +8,7 @@ export const ptBR: Messages = {
     socialImageAlt: `${APP_NAME}: o painel de controle open source para agentes de programação, com Claude Code, Codex, Cursor, OpenCode, Grok Build e Antigravity.`,
     homeLabel: `Página inicial do ${APP_NAME}`,
     docs: "Docs",
+    webApp: "App web",
     download: "Baixar",
     starsLabel: `Dê uma estrela ao ${APP_NAME} no GitHub, {stars} estrelas`,
     githubStars: "{stars} estrelas no GitHub",
@@ -19,7 +20,7 @@ export const ptBR: Messages = {
     description: `${APP_NAME}. O painel de controle open source para agentes de programação.`,
     heroTitle: [APP_SLOGAN],
     heroSub:
-      "Orquestre Claude Code, Codex, Antigravity, OpenCode, Grok Build em um só lugar. Use a sua própria assinatura. Faça um fork do projeto inteiro.",
+      "Orquestre Claude Code, Codex, Antigravity, OpenCode, Grok Build e Muse Code em um só lugar. Use a sua própria assinatura. Faça um fork do projeto inteiro.",
     downloadForMac: "Baixar para macOS",
     downloadForWindows: "Baixar para Windows",
     downloadForLinux: "Baixar para Linux",
@@ -76,7 +77,10 @@ export const ptBR: Messages = {
     nightly: "Nightly",
     intelNote: "Tem um Mac com Intel? {link}.",
     intelLink: "Baixe a versão x64",
-    armNote: "Usa ARM? Baixe o {deb} ou o {appimage} para arm64.",
+    linuxNote:
+      "Para atualizar pelo aplicativo, instale o pacote .deb ou execute o AppImage diretamente. Cópias extraídas não podem se atualizar sozinhas.",
+    mobile: "Mobile",
+    iphoneIpad: "iPhone e iPad",
     terminal: "Terminal",
     allBuilds: "Todas as versões estão na {link}",
     releasesPage: "página de releases do GitHub",

@@ -1,4 +1,4 @@
-// @effect-diagnostics globalFetch:off globalFetchInEffect:off - real HTTP route boundary test.
+// oxlint-disable effecttsgo/global-fetch-in-effect -- real HTTP route boundary test.
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { it } from "@effect/vitest";
 import {

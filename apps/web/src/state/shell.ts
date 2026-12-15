@@ -76,10 +76,15 @@ export function createAllEnvironmentShellsBootstrappedAtom(input: {
   readonly hasSnapshotAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
   readonly connectionAtom: (environmentId: EnvironmentId) => Atom.Atom<SupervisorConnectionState>;
   readonly networkMemberIdsAtom: Atom.Atom<ReadonlySet<EnvironmentId>>;
+  /** Read on each evaluation: the desktop bridge can change whether a primary is expected. */
+  readonly requiresPrimaryEnvironment?: () => boolean;
 }) {
   return Atom.make((get) => {
     const catalog = get(input.catalogAtom);
-    if (Option.isNone(catalog)) {
+    if (
+      Option.isNone(catalog) ||
+      !catalogHasExpectedPrimary(catalog.value, input.requiresPrimaryEnvironment?.() ?? false)
+    ) {
       return false;
     }
     const networkMembers = get(input.networkMemberIdsAtom);
@@ -88,7 +93,11 @@ export function createAllEnvironmentShellsBootstrappedAtom(input: {
         continue;
       }
       const connection = get(input.connectionAtom(environmentId));
-      if (connectionProjectionPhase(connection) !== "disconnected") {
+      // An enabled environment only reads as available until its supervisor publishes.
+      if (
+        connection.phase === "available" ||
+        connectionProjectionPhase(connection) !== "disconnected"
+      ) {
         return false;
       }
       if (connection.phase === "backoff" && connection.desired && connection.attempt <= 2) {
@@ -105,6 +114,13 @@ function catalogIsComplete(
   requiresPrimaryEnvironment: boolean,
 ): boolean {
   if (!catalog.isReady || catalog.entries.size === 0) return false;
+  return catalogHasExpectedPrimary(catalog, requiresPrimaryEnvironment);
+}
+
+function catalogHasExpectedPrimary(
+  catalog: EnvironmentCatalogState,
+  requiresPrimaryEnvironment: boolean,
+): boolean {
   return (
     !requiresPrimaryEnvironment ||
     Array.from(catalog.entries.values()).some(

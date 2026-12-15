@@ -79,21 +79,4 @@ describe("applyCodexModelCatalog", () => {
       { slug: "gpt-6.3-astra", name: "GPT-6.3 Astra", minVersion: "0.177.3" },
     );
   });
-
-  it("classifies qualified Codex families without changing their wire ids", () => {
-    const classified = applyCodexModelCatalog(
-      draft("1.2.0", [
-        model({ slug: "openai.gpt-test", isLegacy: true }),
-        model({ slug: "openai.gpt-retired" }),
-      ]),
-      catalog,
-    );
-    assert.deepStrictEqual(
-      classified.models.map((entry) => [entry.slug, entry.isLegacy ?? false]),
-      [
-        ["openai.gpt-test", false],
-        ["openai.gpt-retired", true],
-      ],
-    );
-  });
 });

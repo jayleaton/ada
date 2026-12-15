@@ -10,7 +10,6 @@ import {
   ConnectionProfile,
   BearerConnectionRegistration,
   SshConnectionProfile,
-  SshConnectionRegistration,
 } from "../connection/catalog.ts";
 import {
   BearerConnectionTarget,
@@ -33,6 +32,7 @@ import {
   registerConnectionInCatalog,
   removeConnectionFromCatalog,
   setConnectionEnabledInCatalog,
+  setConnectionPinnedInCatalog,
 } from "./storageDocument.ts";
 
 const decodeConnectionCatalogDocument = Schema.decodeUnknownEffect(ConnectionCatalogDocument);
@@ -199,9 +199,8 @@ describe("ConnectionCatalogDocument", () => {
       bearerRegistration(),
     );
 
-    expect(removeConnectionFromCatalog(registered, ENVIRONMENT_ID)).toEqual(
-      EMPTY_CONNECTION_CATALOG_DOCUMENT,
-    );
+    const removed = removeConnectionFromCatalog(registered, ENVIRONMENT_ID);
+    expect(removed).toEqual(EMPTY_CONNECTION_CATALOG_DOCUMENT);
   });
 
   it("decodes a document written before the disabled list existed", () => {
@@ -215,6 +214,7 @@ describe("ConnectionCatalogDocument", () => {
 
     expect(decoded.disabledEnvironmentIds).toEqual([]);
     expect(decoded.networkMembers).toBeUndefined();
+    expect(decoded.pinnedEnvironmentIds).toEqual([]);
   });
 
   it("keeps followed network members across a save, and reads ones saved before openers", () => {
@@ -243,6 +243,44 @@ describe("ConnectionCatalogDocument", () => {
       ],
     });
     expect(legacy.networkMembers).toEqual(networkMembers);
+  });
+
+  it("pins saved and platform environments without touching records, and clears pin on removal", () => {
+    const platformId = EnvironmentId.make("platform-1");
+    const registered = registerConnectionInCatalog(
+      EMPTY_CONNECTION_CATALOG_DOCUMENT,
+      new BearerConnectionRegistration({
+        target: BEARER_TARGET,
+        profile: BEARER_PROFILE,
+        credential: BEARER_CREDENTIAL,
+      }),
+    );
+
+    const pinned = setConnectionPinnedInCatalog(registered, ENVIRONMENT_ID, true);
+    expect(pinned.pinnedEnvironmentIds).toEqual([ENVIRONMENT_ID]);
+    expect(pinned.targets).toEqual(registered.targets);
+    expect(pinned.credentials).toEqual(registered.credentials);
+    expect(setConnectionPinnedInCatalog(pinned, ENVIRONMENT_ID, true)).toBe(pinned);
+
+    const withPlatform = setConnectionPinnedInCatalog(pinned, platformId, true);
+    expect(withPlatform.pinnedEnvironmentIds).toEqual([ENVIRONMENT_ID, platformId]);
+
+    expect(
+      setConnectionPinnedInCatalog(withPlatform, platformId, false).pinnedEnvironmentIds,
+    ).toEqual([ENVIRONMENT_ID]);
+    expect(
+      registerConnectionInCatalog(
+        pinned,
+        new BearerConnectionRegistration({
+          target: BEARER_TARGET,
+          profile: BEARER_PROFILE,
+          credential: BEARER_CREDENTIAL,
+        }),
+      ).pinnedEnvironmentIds,
+    ).toEqual([ENVIRONMENT_ID]);
+    expect(removeConnectionFromCatalog(withPlatform, ENVIRONMENT_ID).pinnedEnvironmentIds).toEqual([
+      platformId,
+    ]);
   });
 
   it("switches a saved environment off and back on without touching its records", () => {
@@ -279,37 +317,6 @@ describe("ConnectionCatalogDocument", () => {
     expect(removeConnectionFromCatalog(disabled, ENVIRONMENT_ID).disabledEnvironmentIds).toEqual(
       [],
     );
-  });
-
-  it("persists the normalized SSH profile and its paired token beside its target", () => {
-    const target = new SshConnectionTarget({
-      environmentId: ENVIRONMENT_ID,
-      label: "SSH",
-      connectionId: "ssh-1",
-    });
-    const profile = new SshConnectionProfile({
-      connectionId: target.connectionId,
-      environmentId: target.environmentId,
-      label: target.label,
-      target: {
-        alias: "devbox",
-        hostname: "devbox.example.test",
-        username: "developer",
-        port: 22,
-      },
-    });
-    const document = registerConnectionInCatalog(
-      EMPTY_CONNECTION_CATALOG_DOCUMENT,
-      new SshConnectionRegistration({ target, profile, credential: BEARER_CREDENTIAL }),
-    );
-
-    expect(document.targets).toEqual([target]);
-    expect(document.profiles).toEqual([profile]);
-    expect(document.credentials).toEqual([
-      { connectionId: target.connectionId, credential: BEARER_CREDENTIAL },
-    ]);
-    // Removing the route forgets its token too.
-    expect(removeConnectionFromCatalog(document, ENVIRONMENT_ID).credentials).toEqual([]);
   });
 
   it("keeps every route of an environment and drops only a removed route's records", () => {

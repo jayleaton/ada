@@ -15,7 +15,7 @@ import {
   type EnvironmentThreadShell,
 } from "./state/models.ts";
 import { threadSearchSubject, type ThreadSearchShell } from "./state/threadSearch.ts";
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 const COMPOSER_THREAD_RESULT_LIMIT = 5;
@@ -53,7 +53,8 @@ export function matchComposerProjectItems(input: {
 }
 
 export type ComposerThreadCandidate = ThreadSearchShell &
-  Pick<EnvironmentThreadShell, "archivedAt" | "lineage" | "parentThreadId" | "parentRelationship">;
+  Pick<EnvironmentThreadShell, "archivedAt" | "lineage" | "parentThreadId" | "parentRelationship"> &
+  Partial<Pick<EnvironmentThreadShell, "delegatedFrom" | "handoff">>;
 
 export interface ComposerThreadItem {
   readonly id: string;
@@ -80,7 +81,7 @@ export function matchComposerThreadItems(
     /** Recency is measured against this time. */
     now: number;
   },
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): ComposerThreadItem[] {
   const query = foldSearchQuery(input.query);
   if (query.length === 0) return [];
@@ -95,6 +96,8 @@ export function matchComposerThreadItems(
       (shell.environmentId === input.environmentId ||
         input.linkedEnvironments.has(shell.environmentId)) &&
       !(shell.environmentId === input.environmentId && shell.id === input.excludeThreadId) &&
+      shell.handoff?.state !== "departed" &&
+      shell.delegatedFrom == null &&
       (isOpenListedThread(shell) || (shell.archivedAt === null && isOwnSideChat(shell))),
   );
   return rankSearchItems(candidates, (shell, options) =>
@@ -151,9 +154,9 @@ export function matchComposerEnvironmentItems(
     environmentId: EnvironmentId;
     query: string;
   },
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): ComposerEnvironmentItem[] {
-  const query = input.query.trim().toLowerCase().normalize("NFC");
+  const query = foldSearchQuery(input.query);
   if (query.length === 0) return [];
   const paired = new Set(input.environments.map((environment) => environment.environmentId));
   const linkedOnly = Array.from(input.linkedEnvironments, ([environmentId, label]) => ({
@@ -165,7 +168,7 @@ export function matchComposerEnvironmentItems(
     .filter(
       (environment) =>
         environment.environmentId !== input.environmentId &&
-        environment.label.toLowerCase().normalize("NFC").includes(query),
+        foldSearchQuery(environment.label).includes(query),
     )
     .map((environment) => ({
       id: `environment:${environment.environmentId}`,

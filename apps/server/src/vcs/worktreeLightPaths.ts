@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - fs.cp is the only portable FICLONE folder copy.
+// oxlint-disable effecttsgo/node-builtin-import -- fs.cp is the only portable FICLONE folder copy.
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 

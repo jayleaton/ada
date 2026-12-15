@@ -5,6 +5,9 @@ import { Atom } from "effect/reactivity";
 import { CLI_COMMAND, LEGACY_CLI_COMMAND } from "@t3tools/shared/branding";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { msg } from "gt-react";
+
+import { markedTextEnglish, type MarkedText } from "@t3tools/client-runtime/errors";
 
 type DesktopCliCommandBridge = DesktopBridge["cliCommand"];
 
@@ -13,7 +16,11 @@ class DesktopCliCommandUnavailableError extends Schema.TaggedError<DesktopCliCom
   {},
 ) {
   override get message(): string {
-    return `The ${CLI_COMMAND} command is unavailable.`;
+    return markedTextEnglish(this.i18nMessage);
+  }
+
+  get i18nMessage(): MarkedText {
+    return [msg`The ${{ command: CLI_COMMAND }} command is unavailable.`];
   }
 }
 
@@ -22,7 +29,11 @@ class DesktopCliCommandLoadError extends Schema.TaggedError<DesktopCliCommandLoa
   { cause: Schema.Defect() },
 ) {
   override get message(): string {
-    return `Failed to load the ${CLI_COMMAND} command state.`;
+    return markedTextEnglish(this.i18nMessage);
+  }
+
+  get i18nMessage(): MarkedText {
+    return [msg`Failed to load the ${{ command: CLI_COMMAND }} command state.`];
   }
 }
 

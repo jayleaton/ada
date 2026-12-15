@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - a small sync check with no Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- a small sync check with no Effect runtime.
 // Fails when an upstream sync brings back T3 Connect, upstream analytics or crash reporting, or a
 // default that points the shipped product at a host upstream controls.
 import * as NodeChildProcess from "node:child_process";

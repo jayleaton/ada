@@ -1,4 +1,6 @@
 import {
+  GitCommandFailureReason,
+  GitManagerFailureReason,
   McpCapabilityUnavailableError,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
@@ -68,17 +70,13 @@ export const PullRequestTargetInput = Schema.Struct({
       description: "Thread. Default: this thread.",
     }),
   ),
-  url: Schema.optional(TrimmedNonEmptyString),
-  repository: Schema.optional(
+  url: Schema.optional(
     TrimmedNonEmptyString.annotate({
-      description: "With `number`, when no `url`.",
+      description: "Custom HTTP(S) URLs also need repository and number.",
     }),
   ),
-  number: Schema.optional(
-    PositiveInt.annotate({
-      description: "With `repository`, when no `url`.",
-    }),
-  ),
+  repository: Schema.optional(TrimmedNonEmptyString),
+  number: Schema.optional(PositiveInt),
   host: Schema.optional(
     TrimmedNonEmptyString.annotate({
       description: "Default: this project's host.",
@@ -141,11 +139,29 @@ export class PullRequestGuideFailedError extends Schema.TaggedError<PullRequestG
   }
 }
 
+/** Why a call failed on this machine, not at the host: from this toolkit, GitManager, or Git. */
+export const PullRequestLocalFailure = Schema.Union([
+  Schema.Literals([
+    "project-unreadable",
+    "several-repositories",
+    "unknown-host",
+    "push-hooks-declined",
+    "push-hooks-unconfirmed",
+    "push-hooks-changing",
+    "push-hooks-unapproved",
+    "git-failed",
+  ]),
+  GitManagerFailureReason,
+  GitCommandFailureReason,
+]);
+export type PullRequestLocalFailure = typeof PullRequestLocalFailure.Type;
+
 export class PullRequestForgeError extends Schema.TaggedError<PullRequestForgeError>()(
   "PullRequestForgeError",
   {
     detail: Schema.optional(Schema.String),
     reason: Schema.optional(SourceControlFailureReason),
+    local: Schema.optional(PullRequestLocalFailure),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
@@ -280,12 +296,20 @@ export const WatchPullRequestResult = Schema.Struct({
     }),
   ),
   checksState: Schema.optional(PullRequestChecksState),
+  snoozedUntil: Schema.optional(
+    Schema.String.annotate({
+      description: "The thread stays snoozed until this time, so it is not back in the inbox yet.",
+    }),
+  ),
   next: Schema.optional(Schema.String),
 });
 export type WatchPullRequestResult = typeof WatchPullRequestResult.Type;
 
 export const alreadyEndedWatchNext = (state: "merged" | "closed") =>
   `This PR is already ${state}, so there is nothing to watch. Report that and end your turn.`;
+
+export const snoozedUnwatchNext = (snoozedUntil: string) =>
+  `This thread stays snoozed until ${snoozedUntil}, so it is not back in the user's inbox. If you hand the work back, say the thread is snoozed rather than in their inbox.`;
 
 export const CHECKS_ALREADY_PASSED_WATCH_NEXT =
   "Checks already pass on this head, so no wake will come for them. Act on that now; the watch still wakes you on later changes.";
@@ -535,6 +559,7 @@ const ReadComment = Schema.Struct({
   author: Schema.NullOr(Schema.String),
   body: Schema.String,
   createdAt: Schema.String,
+  editedAt: Schema.optional(Schema.String),
 });
 
 export const ReadPullRequestResult = Schema.Struct({

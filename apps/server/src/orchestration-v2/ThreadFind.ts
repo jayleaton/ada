@@ -7,14 +7,21 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { searchableMessageSegments, searchablePlanSegments } from "@t3tools/shared/threadFindText";
-import { countThreadSearchOccurrences } from "@t3tools/shared/threadSearch";
+import {
+  countThreadSearchOccurrences,
+  findThreadSearchOccurrences,
+} from "@t3tools/shared/threadSearch";
 import { htmlRenderFromToolItem, mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { JAVASCRIPT_TRIM_WHITESPACE } from "./deferredCommandMessage.ts";
+import { opensWindowsDrivePaths } from "../workspace/hostDrivePath.ts";
 import {
   ProjectionStoreReadError,
   ProjectionStoreThreadNotFoundError,
@@ -104,8 +111,11 @@ function parseItem(
   cwd: string | undefined,
   skills: NonNullable<OrchestrationV2SearchThreadInput["skills"]>,
   theme: OrchestrationV2SearchThreadInput["theme"],
+  windowsDrivePaths: boolean,
+  homeDirectory: string,
 ): readonly string[] {
-  if (item.type === "proposed_plan") return searchablePlanSegments(item.markdown, cwd, theme);
+  if (item.type === "proposed_plan")
+    return searchablePlanSegments(item.markdown, cwd, theme, windowsDrivePaths, homeDirectory);
   if (item.type !== "user_message" && item.type !== "assistant_message") return [];
   return (
     searchableMessageSegments(
@@ -121,6 +131,8 @@ function parseItem(
       cwd,
       skills,
       theme,
+      windowsDrivePaths,
+      homeDirectory,
     ) ?? []
   );
 }
@@ -149,6 +161,55 @@ function sameIndexItem(
 
 function countSegments(segments: readonly string[], query: string) {
   return segments.reduce((sum, text) => sum + countThreadSearchOccurrences(text, query), 0);
+}
+
+const WORD_CHARACTER = /[\p{L}\p{N}]/u;
+
+/** How many letters and digits `a` and `b` share walking from `aAt` and `bAt`, skipping the rest. */
+function sharedRun(a: string, aAt: number, b: string, bAt: number, step: 1 | -1): number {
+  let shared = 0;
+  for (;;) {
+    while (a[aAt] !== undefined && !WORD_CHARACTER.test(a[aAt]!)) aAt += step;
+    while (b[bAt] !== undefined && !WORD_CHARACTER.test(b[bAt]!)) bAt += step;
+    if (a[aAt] === undefined || a[aAt] !== b[bAt]) return shared;
+    shared++;
+    aAt += step;
+    bAt += step;
+  }
+}
+
+/**
+ * Where find starts in the start's entry. A search snippet is cut from the
+ * message's source, which the rendered text differs from (markdown marks,
+ * collapsed whitespace, paths shown as labels), so its hit is the rendered one
+ * sharing the most letters and digits on both sides.
+ */
+function startOccurrence(
+  segments: readonly string[],
+  query: string,
+  start: NonNullable<OrchestrationV2SearchThreadInput["start"]>,
+): number {
+  const { near } = start;
+  if (!near) return start.occurrence;
+  // Hits are numbered per segment, but a snippet reads on past a paragraph or heading.
+  const whole = segments.join("\n");
+  let best = { occurrence: 0, shared: 0 };
+  let occurrence = 0;
+  let base = 0;
+  for (const text of segments) {
+    const lengths: number[] = [];
+    const offsets = findThreadSearchOccurrences(text, query, lengths);
+    for (const [index, offset] of offsets.entries()) {
+      const at = base + offset;
+      const shared =
+        sharedRun(near.before, near.before.length - 1, whole, at - 1, -1) +
+        sharedRun(near.after, 0, whole, at + lengths[index]!, 1);
+      if (shared > best.shared) best = { occurrence, shared };
+      occurrence++;
+    }
+    base += text.length + 1;
+  }
+  return best.occurrence;
 }
 
 function selectMatch(
@@ -218,6 +279,20 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
   corpusCharBudget = CORPUS_CHAR_BUDGET,
 ) {
   const sql = yield* SqlClient.SqlClient;
+  // Chat shows inline `C:\x` as code where this host cannot open drive paths; find matches that.
+  // Without a spawner the capability is unknown, and chat links drive paths when it is unknown.
+  const spawner = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
+  const windowsDrivePaths = yield* Effect.cached(
+    Option.match(spawner, {
+      onNone: () => Effect.succeed(true),
+      onSome: (service) =>
+        opensWindowsDrivePaths().pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, service),
+        ),
+    }),
+  );
+  // Chat expands `~/` against this home, so find's chip labels do too.
+  const homeDirectory = yield* HostProcess.HomeDirectory;
   const encodeCorpusKey = Schema.encodeEffect(
     Schema.fromJsonString(
       Schema.Struct({
@@ -310,36 +385,43 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
       });
     return { itemIds, moved };
   });
-  const load = Effect.fn("ThreadFind.load")(function* (threadId: ThreadId, ids: readonly string[]) {
+  const loadBatch = Effect.fn("ThreadFind.load")(function* (
+    threadId: ThreadId,
+    batch: readonly string[],
+    loaded: Map<string, LoadedItem>,
+  ) {
+    yield* Effect.annotateCurrentSpan("thread_find.rows", batch.length);
+    const rows = yield* sql<{
+      turn_item_id: string;
+      payload_json: string;
+      entry_id: string;
+      run_id: OrchestrationV2TurnItem["runId"];
+      item_type: OrchestrationV2TurnItem["type"];
+      empty_text: number | null;
+    }>`
+      SELECT turn_item_id, payload_json,
+        COALESCE(json_extract(payload_json, '$.messageId'), turn_item_id) AS entry_id,
+        json_extract(payload_json, '$.runId') AS run_id,
+        json_extract(payload_json, '$.type') AS item_type,
+        trim(json_extract(payload_json, '$.text'), ${JAVASCRIPT_TRIM_WHITESPACE}) = '' AS empty_text
+      FROM orchestration_v2_projection_turn_items
+      WHERE turn_item_id IN (SELECT value FROM json_each(${yield* encodeStrings(batch)}))
+    `;
+    for (const row of rows) {
+      loaded.set(row.turn_item_id, {
+        payload: row.payload_json,
+        entryId: row.entry_id,
+        runId: row.run_id,
+        type: row.item_type,
+        emptyText: row.empty_text === 1,
+      });
+    }
+    if (rows.length !== batch.length) return yield* new ProjectionStoreReadError({ threadId });
+  });
+  const load = Effect.fn(function* (threadId: ThreadId, ids: readonly string[]) {
     const loaded = new Map<string, LoadedItem>();
     for (let start = 0; start < ids.length; start += 512) {
-      const batch = ids.slice(start, start + 512);
-      const rows = yield* sql<{
-        turn_item_id: string;
-        payload_json: string;
-        entry_id: string;
-        run_id: OrchestrationV2TurnItem["runId"];
-        item_type: OrchestrationV2TurnItem["type"];
-        empty_text: number | null;
-      }>`
-        SELECT turn_item_id, payload_json,
-          COALESCE(json_extract(payload_json, '$.messageId'), turn_item_id) AS entry_id,
-          json_extract(payload_json, '$.runId') AS run_id,
-          json_extract(payload_json, '$.type') AS item_type,
-          trim(json_extract(payload_json, '$.text'), ${JAVASCRIPT_TRIM_WHITESPACE}) = '' AS empty_text
-        FROM orchestration_v2_projection_turn_items
-        WHERE turn_item_id IN (SELECT value FROM json_each(${yield* encodeStrings(batch)}))
-      `;
-      for (const row of rows) {
-        loaded.set(row.turn_item_id, {
-          payload: row.payload_json,
-          entryId: row.entry_id,
-          runId: row.run_id,
-          type: row.item_type,
-          emptyText: row.empty_text === 1,
-        });
-      }
-      if (rows.length !== batch.length) return yield* new ProjectionStoreReadError({ threadId });
+      yield* loadBatch(threadId, ids.slice(start, start + 512), loaded);
     }
     return loaded;
   });
@@ -362,7 +444,8 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
         ...(theme === undefined ? {} : { theme }),
       });
       const scanKey = `${corpusKey}\u0000${input.query}`;
-      const scan = scans.get(scanKey);
+      // Completed scans keep counts only; a snippet's hit is found in the rendered text.
+      const scan = input.start?.near ? undefined : scans.get(scanKey);
       if (scan && scan.sequence === (yield* readRevision(scan.sourceThreadIds))) {
         scans.delete(scanKey);
         scans.set(scanKey, scan);
@@ -479,7 +562,14 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
               (cause) => new ProjectionStoreReadError({ threadId: input.threadId, cause }),
             ),
           );
-          const segments = parseItem(item, cwd, skills, input.theme);
+          const segments = parseItem(
+            item,
+            cwd,
+            skills,
+            input.theme,
+            yield* windowsDrivePaths,
+            homeDirectory,
+          );
           const next: ItemFacts = {
             type: row.type,
             entryId: row.entryId,
@@ -563,7 +653,25 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
             const oldest = scans.keys().next().value;
             if (oldest !== undefined) scans.delete(oldest);
           }
-          return resultForSelection(selectMatch(ordered, input), ordered, sequence);
+          const { start } = input;
+          const startRow = start?.near
+            ? rows.find((row) => info(row.sourceItemId).entryId === start.entryId)
+            : undefined;
+          const from =
+            start && startRow
+              ? {
+                  ...input,
+                  start: {
+                    entryId: start.entryId,
+                    occurrence: startOccurrence(
+                      (yield* factsFor(startRow.sourceItemId)).segments,
+                      input.query,
+                      start,
+                    ),
+                  },
+                }
+              : input;
+          return resultForSelection(selectMatch(ordered, from), ordered, sequence);
         });
         if (input.index !== undefined || (input.offset ?? 0) !== 0)
           return Stream.fromEffect(finish);
@@ -578,7 +686,14 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
           const document = yield* count(row);
           const occurrence =
             step === 0 && document.entryId === input.start?.entryId
-              ? Math.min(input.start.occurrence, document.count)
+              ? Math.min(
+                  startOccurrence(
+                    (yield* factsFor(row.sourceItemId)).segments,
+                    input.query,
+                    input.start,
+                  ),
+                  document.count,
+                )
               : 0;
           if (occurrence >= document.count) continue;
           const first: OrchestrationV2SearchThreadResult = {

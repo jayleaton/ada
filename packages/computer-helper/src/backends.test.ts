@@ -2,6 +2,7 @@
 // LocalRouter ported it from Sidebud (github.com/jayleaton/sidebud @70da540); both notices ship in LICENSE.localrouter.
 import { describe, expect, it } from "vite-plus/test";
 import { ChromeTabs, chooseInstance, SCRIPTS as CHROME_SCRIPTS } from "./chromeTabs.ts";
+// oxlint-disable effecttsgo/node-builtin-import -- The helper is plain Node outside any Effect runtime; fixtures write real temp files.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

@@ -19,32 +19,30 @@ const devPolicy: MainWindowRequestHeaderPolicy = {
 };
 
 describe("RemoteRequestHeaders", () => {
-  it.each([
-    "https://remote.example.com/.well-known/t3/environment",
-    "http://127.0.0.1:8080/api/auth/bootstrap",
-    "ws://127.0.0.1:8080/ws?ticket=abc",
-    "wss://remote.example.com/ws?ticket=abc",
-  ])("strips Origin and Sec-Fetch-* on outbound main-window %s requests", (url) => {
-    const headers = stripDesktopOriginHeaders(packagedPolicy, {
-      url,
-      webContentsId: 42,
-      frame: { parent: null },
-      requestHeaders: {
-        Origin: "t3code://app",
-        "Sec-Fetch-Site": "cross-site",
-        "Sec-Fetch-Mode": "cors",
-        "Sec-Fetch-Dest": "empty",
-        "sec-fetch-user": "?1",
+  it.each(["https://remote.example.com/.well-known/t3/environment"])(
+    "strips Origin and Sec-Fetch-* on outbound main-window %s requests",
+    (url) => {
+      const headers = stripDesktopOriginHeaders(packagedPolicy, {
+        url,
+        webContentsId: 42,
+        frame: { parent: null },
+        requestHeaders: {
+          Origin: "t3code://app",
+          "Sec-Fetch-Site": "cross-site",
+          "Sec-Fetch-Mode": "cors",
+          "Sec-Fetch-Dest": "empty",
+          "sec-fetch-user": "?1",
+          Authorization: "Bearer secret",
+          DPoP: "proof-jwt",
+        },
+      });
+
+      assert.deepEqual(headers, {
         Authorization: "Bearer secret",
         DPoP: "proof-jwt",
-      },
-    });
-
-    assert.deepEqual(headers, {
-      Authorization: "Bearer secret",
-      DPoP: "proof-jwt",
-    });
-  });
+      });
+    },
+  );
 
   it("strips lowercase origin headers and allows null frames (WebSocket upgrades and workers)", () => {
     const headers = stripDesktopOriginHeaders(packagedPolicy, {

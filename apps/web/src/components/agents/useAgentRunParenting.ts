@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { useThreadShells } from "../../state/entities";
+import { useVisibleThreadShells } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -39,7 +39,7 @@ const keyOf = (thread: { environmentId: string; id: string }) =>
 
 /** Thread shells with pending parent changes applied (see applyAgentParentOverrides). */
 export function useAgentThreadShells(): readonly EnvironmentThreadShell[] {
-  const shells = useThreadShells();
+  const shells = useVisibleThreadShells();
   const overrides = useSyncExternalStore(subscribe, () => pending);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- acknowledges shared optimistic links only after streamed server shells confirm the persisted parent
   useEffect(() => {

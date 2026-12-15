@@ -1,7 +1,9 @@
 import { usesSharedEncryptionIdentity } from "./SharedSafeStorage.ts";
 import * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -18,6 +20,7 @@ import * as DesktopAppActivation from "./DesktopAppActivation.ts";
 import * as DesktopRealtimeLimit from "./DesktopRealtimeLimit.ts";
 import * as DesktopAppIdentity from "./DesktopAppIdentity.ts";
 import * as DesktopLaunchLinks from "./DesktopLaunchLinks.ts";
+import * as DesktopCustomFrontend from "./DesktopCustomFrontend.ts";
 import * as DesktopCliShim from "./DesktopCliShim.ts";
 import * as DesktopCliCommand from "./DesktopCliCommand.ts";
 import * as DesktopApplicationMenu from "../window/DesktopApplicationMenu.ts";
@@ -209,7 +212,9 @@ const startLocalBackend = Effect.gen(function* () {
 
   const settings = yield* desktopSettings.get;
   const electronProtocol = yield* ElectronProtocol.ElectronProtocol;
+  const frontend = yield* DesktopCustomFrontend.DesktopCustomFrontend;
   yield* electronProtocol.registerDesktopProtocol({
+    custom: frontend.current,
     scheme: ElectronProtocol.getDesktopScheme(environment.isDevelopment),
     ...(environment.isDevelopment
       ? { targetOrigin: Option.getOrThrow(environment.devServerUrl) }
@@ -238,7 +243,7 @@ const startLocalBackend = Effect.gen(function* () {
   // A backend started while another server holds this home's lock can only exit with code 78.
   if (
     !(settings.wslOnly && settings.wslBackendEnabled) &&
-    !(yield* DesktopHomeOwner.awaitHomeOwnershipRelease())
+    !(yield* DesktopHomeOwner.awaitHomeAvailable())
   ) {
     const owner = yield* DesktopHomeOwner.readLiveHomeOwner();
     const platform = yield* HostProcess.Platform;
@@ -318,15 +323,19 @@ const bootstrap = Effect.fn("desktop.bootstrap")(function* (backendStarted: bool
   const snapShot = yield* DesktopSnapShot.DesktopSnapShot;
   const appActivation = yield* DesktopAppActivation.DesktopAppActivation;
   const settings = yield* desktopSettings.get;
-  const startAppActivation = appActivation.start.pipe(
-    Effect.tap(() => logBootstrapInfo("desktop app control socket ready")),
-    Effect.catch((error) => logStartupError("desktop app control socket unavailable", { error })),
-  );
   if (settings.localEnvironmentEnabled && (!backendStarted || (yield* Ref.get(state.quitting)))) {
     return;
   }
 
-  yield* snapShot.initialize;
+  // Register capture shortcuts concurrently so window creation does not wait on OS shortcut APIs.
+  const snapShotInitFiber = yield* Effect.forkScoped(snapShot.initialize, {
+    startImmediately: true,
+  });
+  const startAppActivation = Fiber.join(snapShotInitFiber).pipe(
+    Effect.andThen(appActivation.start),
+    Effect.tap(() => logBootstrapInfo("desktop app control socket ready")),
+    Effect.catch((error) => logStartupError("desktop app control socket unavailable", { error })),
+  );
   // Only the user's own login shell PATH shows every t3 a new terminal runs; a fresh install has
   // no cached one. Without it, the command is left to Settings.
   const installCli = (yield* DesktopCliCommand.DesktopCliCommand).installOnFirstLaunch;
@@ -423,7 +432,16 @@ const startup = Effect.gen(function* () {
   // Display branding is applied immediately after ready below.
   if (!usesSharedEncryptionIdentity()) yield* appIdentity.configure;
   yield* lifecycle.register;
-  yield* launchLinks.configure;
+  const languageReady = yield* Deferred.make<void>();
+  const lifecycleContext =
+    yield* Effect.context<DesktopLifecycle.DesktopLifecycleRuntimeServices>();
+  yield* launchLinks.configure({
+    relaunch: (reason, execPath, reportFailure) =>
+      lifecycle
+        .relaunch(reason, { execPath, reportFailure })
+        .pipe(Effect.provideContext(lifecycleContext)),
+    awaitLanguageReady: Deferred.await(languageReady),
+  });
 
   yield* electronApp.whenReady.pipe(
     Effect.withSpan("desktop.electron.whenReady"),
@@ -441,11 +459,19 @@ const startup = Effect.gen(function* () {
   yield* updates.configure;
   yield* DesktopRemoteUpdates.listen;
   yield* DesktopStartupRecovery.listen;
+  // Resolve the saved frontend alongside the backend so the first window usually loads it.
+  const frontendStarted = yield* Effect.forkScoped(
+    (yield* DesktopCustomFrontend.DesktopCustomFrontend).start,
+    { startImmediately: true },
+  );
   const backendStarted = yield* startLocalBackend.pipe(
     Effect.catchCause((cause) => fatalStartupCause("bootstrap", cause)),
   );
   yield* previewPasskeys.configure;
-  yield* applicationMenu.configure;
+  yield* Fiber.join(frontendStarted);
+  yield* applicationMenu.configure.pipe(
+    Effect.ensuring(Deferred.succeed(languageReady, undefined)),
+  );
   // Portal identity is prepared pre-ready; MIME helpers must not gate the backend or window.
   yield* linuxUrlHandler.register.pipe(Effect.forkScoped);
   yield* bootstrap(backendStarted).pipe(

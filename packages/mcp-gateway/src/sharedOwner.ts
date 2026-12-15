@@ -1,8 +1,8 @@
-// @effect-diagnostics nodeBuiltinImport:off - the gateway is a plain Node process outside the Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- the gateway is a plain Node process outside the Effect runtime.
 import * as NodeCrypto from "node:crypto";
-// @effect-diagnostics-next-line nodeBuiltinImport:off - The owner creates its state directory only after acquiring the bridge port.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The owner creates its state directory only after acquiring the bridge port.
 import * as NodeFS from "node:fs";
-// @effect-diagnostics-next-line nodeBuiltinImport:off - Normalize the durable store identity across MCP launchers.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Normalize the durable store identity across MCP launchers.
 import * as NodePath from "node:path";
 import type WebSocket from "ws";
 

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Hashes fixture release assets.
+// oxlint-disable effecttsgo/node-builtin-import -- Hashes fixture release assets.
 import * as NodeCrypto from "node:crypto";
 
 import { expect, it } from "@effect/vitest";

@@ -13,6 +13,7 @@ import {
   updateFeedFileName,
   type CliReleaseChannel,
 } from "@t3tools/shared/cliRelease";
+import { fromYaml } from "@t3tools/shared/schemaYaml";
 import * as Console from "effect/Console";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -37,7 +38,7 @@ import * as ServerConfig from "../config.ts";
 import * as BootService from "../service/bootService.ts";
 import {
   ensurePinnedRuntimeInstalled,
-  findPosixLauncher,
+  findPosixLaunchers,
   generatedWindowsShimTarget,
   launcherOwnsVersionsDir,
   isUnpublishedRelease,
@@ -56,7 +57,6 @@ import {
   compareExactServiceVersions,
   decodeServiceUnit,
   isExactServiceVersion,
-  SERVICE_LAUNCHER_PROTOCOL,
   SERVICE_UNIT_ENV,
 } from "../service/serviceProtocol.ts";
 import { runStagedServicePreflight } from "../service/servicePreflight.ts";
@@ -129,8 +129,12 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
   const httpClient = yield* HttpClient.HttpClient;
   const environment = yield* HostProcess.Environment;
   const githubToken = resolveGithubToken(explicitGithubToken, environment);
-  for (let page = 1; page <= RELEASE_INDEX_MAX_PAGES; page += 1) {
-    const request = HttpClientRequest.get(cliReleaseIndexPageUrl(page)).pipe(
+  // GitHub includes every asset and release note. Try a short first page for frequent
+  // background checks, then restart at page one at full size to avoid skipping releases.
+  const recentCount = channel === "nightly" ? 5 : 20;
+  for (let page = channel === "preview" ? 1 : 0; page <= RELEASE_INDEX_MAX_PAGES; page += 1) {
+    const url = page === 0 ? cliReleaseIndexPageUrl(1, recentCount) : cliReleaseIndexPageUrl(page);
+    const request = HttpClientRequest.get(url).pipe(
       HttpClientRequest.setHeader("Accept", "application/vnd.github+json"),
     );
     const authenticatedRequest =
@@ -161,8 +165,11 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
     );
     const releases = yield* decodeReleaseIndex(body).pipe(
       Effect.mapError(
-        () =>
-          new CliUpdateError({ reason: `The ${APP_NAME} release index had an unexpected shape.` }),
+        (cause) =>
+          new CliUpdateError({
+            reason: `The ${APP_NAME} release index had an unexpected shape.`,
+            cause,
+          }),
       ),
     );
     const version = newestCliReleaseVersion(releases, channel, {
@@ -213,12 +220,10 @@ export const resolveMirrorVersion = Effect.fn("cli.update.resolve_mirror")(funct
       orElse: () => Effect.fail(unreadable),
     }),
   );
-  const version = /^version:\s*["']?([^"'\s]+)/m.exec(body)?.[1];
-  if (
-    version === undefined ||
-    !isExactServiceVersion(version) ||
-    cliReleaseChannelOf(version) !== channel
-  ) {
+  const { version } = yield* Schema.decodeEffect(
+    fromYaml(Schema.Struct({ version: Schema.String })),
+  )(body).pipe(Effect.mapError(() => unreadable));
+  if (!isExactServiceVersion(version) || cliReleaseChannelOf(version) !== channel) {
     return yield* unreadable;
   }
   return version;
@@ -234,45 +239,6 @@ const posixLauncherTarget = Effect.fn("cli.update.posix_launcher_target")(functi
   return Option.isSome(link)
     ? path.resolve(path.dirname(launcher), link.value)
     : yield* readPosixLauncherTarget(launcher).pipe(Effect.orElseSucceed(() => undefined));
-});
-
-/**
- * The launcher this process ran through and its `ada`/`t3` sibling, each kept only when it already
- * points into this home's `runtime/versions` tree. A plain copy of the executable, or a launcher
- * for some other install, is another program's.
- */
-const ownedLaunchers = Effect.fn("cli.update.owned_launchers")(function* (input: {
-  readonly launchedAs: string | undefined;
-  readonly baseDir: string;
-}) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const platform = yield* HostProcess.Platform;
-  if (input.launchedAs === undefined) return [];
-  const versionsDir = pinnedRuntimeVersionsDir(path, input.baseDir);
-  const ownsTarget = (candidate: string) => launcherOwnsVersionsDir(path, versionsDir, candidate);
-  const owned = (launcher: string) =>
-    platform === "win32"
-      ? fs.readFileString(launcher).pipe(
-          Effect.map((contents) => {
-            const target = windowsShimTarget(contents);
-            return target !== undefined && ownsTarget(target);
-          }),
-          Effect.orElseSucceed(() => false),
-        )
-      : posixLauncherTarget(launcher).pipe(
-          Effect.map((target) => target !== undefined && ownsTarget(target)),
-        );
-  const launcher =
-    platform === "win32"
-      ? yield* findWindowsShim(input.launchedAs, versionsDir)
-      : yield* findPosixLauncher({ launchedAs: input.launchedAs, versionsDir });
-  if (launcher === undefined || !(yield* owned(launcher))) return [];
-  const result = [launcher];
-  for (const sibling of launcherSiblings(path, launcher)) {
-    if (yield* owned(sibling)) result.push(sibling);
-  }
-  return result;
 });
 
 /**
@@ -345,8 +311,9 @@ export const ownedCommandOnPath = Effect.fn("cli.update.owned_command_on_path")(
 const inShell = (command: string) => (powerShellOnly(command) ? " in PowerShell" : "");
 
 /**
- * Repoints the launchers {@link ownedLaunchers} finds. Each is recorded before it moves, so
- * prune never meets a repointed launcher it does not know about.
+ * Only a launcher that already points into this home's `runtime/versions` tree is touched; a
+ * plain copy of the executable, or a launcher for some other install, is left alone. It is
+ * recorded before it moves, so prune never meets a repointed launcher it does not know about.
  */
 export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function* (input: {
   readonly launchedAs: string | undefined;
@@ -355,50 +322,128 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
 }) {
   const fs = yield* FileSystem.FileSystem;
   const platform = yield* HostProcess.Platform;
-  const [launcher, ...siblings] = yield* ownedLaunchers(input);
-  if (launcher === undefined) return Option.none<string>();
-  const remember = (file: string) =>
-    recordPinnedRuntimeLauncher({ baseDir: input.baseDir, launcher: file }).pipe(
+  const path = yield* Path.Path;
+  if (input.launchedAs === undefined) return Option.none<string>();
+  const versionsDir = pinnedRuntimeVersionsDir(path, input.baseDir);
+  const remember = (launcher: string) =>
+    recordPinnedRuntimeLauncher({ baseDir: input.baseDir, launcher }).pipe(
       Effect.mapError(
-        () =>
+        (cause) =>
           new CliUpdateError({
-            reason: `Could not record the ${CLI_COMMAND} launcher at ${file}.`,
+            reason: `Could not record the ${CLI_COMMAND} launcher at ${launcher}.`,
+            cause,
           }),
       ),
     );
-  const repoint = (file: string) =>
-    remember(file).pipe(
-      Effect.andThen(
-        platform === "win32"
-          ? fs
-              .writeFileString(file, `@echo off\r\n"${input.targetEntryPath}" %*`)
-              .pipe(
-                Effect.mapError(
-                  () =>
-                    new CliUpdateError({ reason: `Could not rewrite the launcher at ${file}.` }),
-                ),
-              )
-          : writePosixLauncher({
-              launcher: file,
-              executable: input.targetEntryPath,
-              exclusive: false,
-            }).pipe(
-              Effect.mapError(
-                (cause) =>
-                  new CliUpdateError({
-                    reason: `Could not repoint the launcher at ${file}.`,
-                    cause,
-                  }),
-              ),
+
+  // A launcher written through the physical home still belongs to a home named through a link.
+  const realVersionsDir = yield* fs
+    .realPath(versionsDir)
+    .pipe(Effect.orElseSucceed(() => versionsDir));
+
+  if (platform === "win32") {
+    // So does a shim written through a junction to this home.
+    const ownsTarget = (candidate: string) =>
+      launcherOwnsVersionsDir(path, versionsDir, candidate) ||
+      launcherOwnsVersionsDir(path, realVersionsDir, candidate)
+        ? Effect.succeed(true)
+        : fs.realPath(candidate).pipe(
+            Effect.map((real) => launcherOwnsVersionsDir(path, realVersionsDir, real)),
+            Effect.orElseSucceed(() => false),
+          );
+    const owned = (shimPath: string) =>
+      fs.readFileString(shimPath).pipe(
+        Effect.option,
+        // Only a shim exactly as written; an edited one is the user's own wrapper.
+        Effect.map((current) =>
+          Option.isSome(current) ? generatedWindowsShimTarget(current.value) : undefined,
+        ),
+        Effect.flatMap((quoted) =>
+          quoted === undefined ? Effect.succeed(false) : ownsTarget(quoted),
+        ),
+      );
+    const repoint = (shimPath: string) =>
+      remember(shimPath).pipe(
+        Effect.andThen(
+          fs.writeFileString(shimPath, `@echo off\r\n"${input.targetEntryPath}" %*`).pipe(
+            Effect.mapError(
+              (cause) =>
+                new CliUpdateError({
+                  reason: `Could not rewrite the ${CLI_COMMAND} launcher at ${shimPath}.`,
+                  cause,
+                }),
             ),
+          ),
+        ),
+      );
+    const repointed: Array<string> = [];
+    for (const shimPath of yield* findWindowsShims(input.launchedAs, versionsDir)) {
+      if (!(yield* owned(shimPath))) continue;
+      yield* repoint(shimPath);
+      repointed.push(shimPath);
+    }
+    yield* repointSiblings(repointed, owned, repoint);
+    return Option.fromNullishOr(repointed[0]);
+  }
+
+  const repoint = (launcher: string) =>
+    remember(launcher).pipe(
+      Effect.andThen(
+        writePosixLauncher({
+          launcher,
+          executable: input.targetEntryPath,
+          exclusive: false,
+        }).pipe(
+          Effect.mapError(
+            (cause) =>
+              new CliUpdateError({
+                reason: `Could not repoint the ${CLI_COMMAND} launcher at ${launcher}.`,
+                cause,
+              }),
+          ),
+        ),
       ),
     );
-  yield* repoint(launcher);
-  for (const sibling of siblings) yield* repoint(sibling).pipe(Effect.ignore);
-  return Option.some(launcher);
+  // argv0 names the runtime, not the script that ran it, so repoint every one that runs it.
+  const launchers = yield* findPosixLaunchers({ launchedAs: input.launchedAs, versionsDir });
+  for (const launcher of launchers) yield* repoint(launcher);
+  yield* repointSiblings(
+    launchers,
+    (launcher) =>
+      posixLauncherTarget(launcher).pipe(
+        Effect.flatMap((target) =>
+          target === undefined
+            ? Effect.succeed(false)
+            : launcherOwnsVersionsDir(path, versionsDir, target)
+              ? Effect.succeed(true)
+              : fs.realPath(target).pipe(
+                  Effect.map((real) => launcherOwnsVersionsDir(path, realVersionsDir, real)),
+                  Effect.orElseSucceed(() => false),
+                ),
+        ),
+      ),
+    repoint,
+  );
+  return Option.fromNullishOr(launchers[0]);
 });
 
 /** `ada` and `t3` run the same install, so an update moves both and neither keeps an older version. */
+const repointSiblings = Effect.fn("cli.update.repoint_siblings")(function* <E, R>(
+  repointed: ReadonlyArray<string>,
+  owned: (launcher: string) => Effect.Effect<boolean, never, R>,
+  repoint: (launcher: string) => Effect.Effect<void, E, R>,
+) {
+  const path = yield* Path.Path;
+  const seen = new Set(repointed.map((launcher) => path.resolve(launcher)));
+  for (const launcher of repointed) {
+    for (const sibling of launcherSiblings(path, launcher)) {
+      if (seen.has(path.resolve(sibling))) continue;
+      seen.add(path.resolve(sibling));
+      if (yield* owned(sibling)) yield* repoint(sibling).pipe(Effect.ignore);
+    }
+  }
+});
+
 const launcherSiblings = (path: Path.Path, launcher: string) => {
   const extension = path.extname(launcher);
   const name = path.basename(launcher, extension);
@@ -409,8 +454,8 @@ const launcherSiblings = (path: Path.Path, launcher: string) => {
     .map((other) => path.join(path.dirname(launcher), `${other}${extension}`));
 };
 
-/** Windows executables see their own path, so locate the installer shim by matching its target. */
-export const findWindowsShim = Effect.fn("cli.update.find_windows_shim")(function* (
+/** Windows executables see their own path, so locate the installer shims by matching their target. */
+const findWindowsShims = Effect.fn("cli.update.find_windows_shims")(function* (
   executablePath: string,
   versionsDir?: string,
 ) {
@@ -439,7 +484,11 @@ export const findWindowsShim = Effect.fn("cli.update.find_windows_shim")(functio
       }
     }
   }
+  const shims: Array<string> = [];
+  const seen = new Set<string>();
   for (const { shimPath, parseTarget } of candidates) {
+    const key = path.resolve(shimPath).toLowerCase();
+    if (seen.has(key)) continue;
     const contents = yield* fs.readFileString(shimPath).pipe(Effect.option);
     if (Option.isNone(contents)) continue;
     const target = parseTarget(contents.value);
@@ -447,11 +496,16 @@ export const findWindowsShim = Effect.fn("cli.update.find_windows_shim")(functio
       target !== undefined &&
       path.resolve(target).toLowerCase() === path.resolve(executablePath).toLowerCase()
     ) {
-      return shimPath;
+      seen.add(key);
+      shims.push(shimPath);
     }
   }
-  return undefined;
+  return shims;
 });
+
+/** The first of {@link findWindowsShims}: the shim a user most likely ran. */
+export const findWindowsShim = (executablePath: string, versionsDir?: string) =>
+  findWindowsShims(executablePath, versionsDir).pipe(Effect.map((shims) => shims[0]));
 
 const updateFlags = {
   ...projectLocationFlags,
@@ -521,12 +575,7 @@ export const updateCommand = Command.make("update", {
         githubToken: Option.getOrUndefined(flags.githubToken),
       }).pipe(
         Effect.provide(
-          Layer.mergeAll(
-            CliService.layer(config),
-            ProcessRunner.layer,
-            FetchHttpClient.layer,
-            ManagedPolicy.layer,
-          ),
+          Layer.mergeAll(CliService.layer(config), ProcessRunner.layer, ManagedPolicy.layer),
         ),
       );
     }),
@@ -806,12 +855,6 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
         runtime,
         targetVersion,
         databasePath: input.databasePath,
-        // The target then runs under its own launcher, so only its database check matters. Older
-        // builds may predate protocol 4; every stable release since 0.0.43 accepts 3.
-        launcherProtocol:
-          compareExactServiceVersions(targetVersion, currentVersion) < 0
-            ? 3
-            : SERVICE_LAUNCHER_PROTOCOL,
       }).pipe(
         Effect.catchTags({
           PinnedRuntimeInstallError: (error) =>

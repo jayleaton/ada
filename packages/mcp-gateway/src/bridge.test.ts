@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - exercises durable SQLite replay across a real bridge reconnect.
+// oxlint-disable effecttsgo/node-builtin-import -- exercises durable SQLite replay across a real bridge reconnect.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeNet from "node:net";

@@ -107,7 +107,7 @@ const resolveProjectForPullRequestDiscovery = Effect.fn(
   };
 });
 
-export function projectWorkspaceMatchesSnapshot(
+function projectWorkspaceMatchesSnapshot(
   currentProject: Option.Option<Pick<OrchestrationProjectShell, "workspaceRoot">>,
   expectedWorkspaceRoot: string,
 ): boolean {
@@ -151,11 +151,17 @@ export const make = Effect.gen(function* () {
     }
   };
 
+  // Subagents refresh after their own runs, so sweeps can skip their payloads.
   const readThreadSnapshot = ({ threadId, backfill }: RefreshRequest) =>
     threadId === null
       ? orchestrator
-          .getPullRequestSyncThreads({
-            unsettledOnly: !(backfill || pendingBackfill.size > 0),
+          .getPullRequestSnapshot({
+            excludeSubagents: true,
+            settled: backfill
+              ? { recent: BACKFILL_THREADS }
+              : pendingBackfill.size > 0
+                ? { threadIds: [...pendingBackfill.keys()] }
+                : "none",
           })
           .pipe(NodeSqliteClient.readOnlyBackground)
       : orchestrator.getPullRequestSnapshot({ threadId });
@@ -175,7 +181,9 @@ export const make = Effect.gen(function* () {
   ) {
     const tracked = project.trackedFolders ?? [];
     if (tracked.length === 0 || thread.archivedAt !== null) return;
-    const { checkpointScopes } = yield* orchestrator.getCheckpointContext(thread.id);
+    const { checkpointScopes } = yield* orchestrator.getThreadRecords(thread.id, [
+      "checkpointScopes",
+    ]);
     const cwds = new Set(
       checkpointScopes.flatMap((scope) =>
         typeof scope.repositoryPath === "string" &&
@@ -235,31 +243,25 @@ export const make = Effect.gen(function* () {
   const synchronize = Effect.fn("ThreadPullRequestServiceV2.synchronize")(function* (
     request: RefreshRequest,
   ) {
-    const [threadSnapshot, projectShells] = yield* Effect.all([
-      readThreadSnapshot(request),
-      projectStore.listShells(),
-    ]);
-    const snapshotThreads = threadSnapshot.threads;
+    const { threads: snapshotThreads, snapshotSequence } = yield* readThreadSnapshot(request);
+    const requested =
+      request.threadId === null
+        ? undefined
+        : snapshotThreads.find((thread) => thread.id === request.threadId);
+    // A thread without a branch can still link pull requests from its tracked folders.
+    const projectShells =
+      request.threadId === null
+        ? yield* projectStore.listShells()
+        : requested?.archivedAt === null
+          ? yield* projectStore.listShells({ projectIds: [requested.projectId] })
+          : [];
     const projects = new Map(projectShells.map((project) => [project.id, project]));
     const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
     if (request.backfill) {
-      // Nothing records a lookup that found no pull request, so every start repeats this.
-      // Only the most recently updated threads are read; older ones wait for their own events.
-      const candidates = snapshotThreads.filter(
-        (thread) =>
-          thread.archivedAt === null &&
-          thread.branch !== null &&
-          (thread.settledOverride === "settled" || thread.settledAt !== null) &&
-          thread.branchPullRequest == null,
-      );
-      const recent = candidates
-        .toSorted(
-          (left, right) =>
-            DateTime.toEpochMillis(right.updatedAt) - DateTime.toEpochMillis(left.updatedAt),
-        )
-        .slice(0, BACKFILL_THREADS);
-      for (const thread of recent) {
-        pendingBackfill.set(thread.id, BACKFILL_ATTEMPTS);
+      for (const thread of snapshotThreads) {
+        if (thread.settledOverride === "settled" || thread.settledAt !== null) {
+          pendingBackfill.set(thread.id, BACKFILL_ATTEMPTS);
+        }
       }
     }
     const visibleThreadIds = new Set(
@@ -468,7 +470,7 @@ export const make = Effect.gen(function* () {
                   commandId: CommandId.make(`server:thread-pull-request:${thread.id}:${uuid}`),
                   threadId: thread.id,
                   projectId: project.id,
-                  snapshotSequence: threadSnapshot.snapshotSequence,
+                  snapshotSequence,
                   expected: {
                     workspaceRoot: project.workspaceRoot,
                     branch: thread.branch,
@@ -506,10 +508,6 @@ export const make = Effect.gen(function* () {
       { concurrency: 32, discard: true },
     );
 
-    const requested =
-      request.threadId === null
-        ? undefined
-        : snapshotThreads.find((thread) => thread.id === request.threadId);
     const requestedProject =
       requested === undefined ? undefined : projects.get(requested.projectId);
     if (requested !== undefined && requestedProject !== undefined) {

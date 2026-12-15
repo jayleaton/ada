@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
 /**
  * T3's computer tools over a case's world. McpHttpServer's computer toolkit runs T3's handlers on a
  * scripted ComputerService, so every sentence the agent reads is T3's own.

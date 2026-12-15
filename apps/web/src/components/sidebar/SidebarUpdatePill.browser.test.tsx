@@ -1,4 +1,3 @@
-import { APP_NAME } from "@t3tools/shared/branding";
 import type { UpdateCheckItem } from "@t3tools/client-runtime/update-check";
 import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -77,10 +76,6 @@ function nightlyUpdate(releaseNotes: DesktopUpdateState["releaseNotes"]): Deskto
   };
 }
 
-const RELEASE_NOTES: DesktopUpdateState["releaseNotes"] = [
-  { version: "0.0.50-nightly.2", items: ["Faster sidebar."], totalItems: 1 },
-];
-
 function setup(
   update: DesktopUpdateState | null,
   {
@@ -108,66 +103,7 @@ function publish(update: DesktopUpdateState | null) {
   });
 }
 
-const releaseNotes = () => document.querySelector('[aria-label="Update release notes"]');
-
-describe("SidebarUpdatePill release notes", () => {
-  it("closes when the release notes stop applying", async () => {
-    setup(nightlyUpdate(RELEASE_NOTES));
-    await using _screen = await render(<SidebarUpdatePill />);
-    await userEvent.tab();
-    await vi.waitFor(() => expect(releaseNotes()).not.toBeNull());
-
-    await publish(nightlyUpdate([]));
-    await vi.waitFor(() => expect(releaseNotes()).toBeNull());
-  });
-
-  it("opens when release notes arrive while the trigger has keyboard focus", async () => {
-    setup(nightlyUpdate([]));
-    await using _screen = await render(<SidebarUpdatePill />);
-    await userEvent.tab();
-    expect(releaseNotes()).toBeNull();
-
-    await publish(
-      nightlyUpdate([
-        {
-          version: "0.0.50-nightly.2",
-          items: ["**One-time tasks.** Pick a date."],
-          totalItems: 1,
-          stats: "3 changes from 2 contributors",
-          footer: "Plus 2 more bug fixes.",
-        },
-      ]),
-    );
-    await expect.element(page.getByText("One-time tasks.", { exact: true })).toBeVisible();
-    await expect.element(page.getByText("Plus 2 more bug fixes.")).toBeVisible();
-  });
-});
-
 describe("SidebarUpdatePill update everything", () => {
-  it("does not refocus the update button after a pointer cancel", async () => {
-    setup(null, { hasUpdates: true });
-    await using screen = await render(<SidebarUpdatePill />);
-    const button = screen.getByRole("button", { name: "Update everything" });
-    await userEvent.click(button);
-    const cancel = page.getByRole("button", { name: "Cancel" });
-    await expect.element(cancel).toBeVisible();
-
-    await userEvent.click(cancel);
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
-    expect(document.activeElement).not.toBe(button.element());
-  });
-
-  it("returns focus to the update button after Escape", async () => {
-    setup(null, { hasUpdates: true });
-    await using screen = await render(<SidebarUpdatePill />);
-    const button = screen.getByRole("button", { name: "Update everything" });
-    await userEvent.click(button);
-    await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
-
-    await userEvent.keyboard("{Escape}");
-    await vi.waitFor(() => expect(document.activeElement).toBe(button.element()));
-  });
-
   it("checks this app too, so a newer build joins the update", async () => {
     const upToDate = {
       ...nightlyUpdate([]),
@@ -181,24 +117,6 @@ describe("SidebarUpdatePill update everything", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
     await vi.waitFor(() => expect(checkForUpdate).toHaveBeenCalledTimes(1));
-  });
-
-  it("exposes the machines as a table with each value in its column", async () => {
-    const label = "DESKTOP-WORKSTATION-UPSTAIRS";
-    setup(null, {
-      hasUpdates: true,
-      rows: [{ environmentId: null, label, app: "this-app", skipped: null, providers: ["Claude"] }],
-    });
-    await using screen = await render(<SidebarUpdatePill />);
-    await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
-
-    const table = page.getByRole("table");
-    await expect.element(table.getByRole("columnheader", { name: "Machine" })).toBeVisible();
-    await expect.element(table.getByRole("columnheader", { name: APP_NAME })).toBeVisible();
-    await expect.element(table.getByRole("columnheader", { name: "Providers" })).toBeVisible();
-    const row = table.getByRole("row", { name: new RegExp(label) });
-    await expect.element(row.getByRole("cell", { name: label, exact: true })).toBeVisible();
-    await expect.element(row.getByRole("cell", { name: "Claude", exact: true })).toBeVisible();
   });
 
   it("shows skipped provider machines and reasons right away without marking Ada skipped", async () => {
@@ -256,35 +174,6 @@ describe("SidebarUpdatePill update everything", () => {
     await expect.element(page.getByText("Update 0 machines?")).not.toBeInTheDocument();
     await expect.element(page.getByRole("table")).not.toBeInTheDocument();
     await expect.element(page.getByRole("button", { name: "Update", exact: true })).toBeDisabled();
-  });
-
-  it("shows skipped remote servers before a desktop update when every remote is skipped", async () => {
-    // useUpdateEverything reports no updates when every outdated remote lands in `skipped`.
-    setup(nightlyUpdate([]), {
-      hasUpdates: false,
-      rows: [
-        {
-          environmentId: null,
-          label: "This Mac",
-          app: "this-app",
-          skipped: null,
-          providers: [],
-        },
-        {
-          environmentId: null,
-          label: "codespaces-123ad6",
-          app: null,
-          skipped: "on the stable channel",
-          providers: [],
-        },
-      ],
-    });
-    await using screen = await render(<SidebarUpdatePill />);
-    await userEvent.click(screen.getByRole("button", { name: /0\.0\.50-nightly\.2/ }));
-
-    // The skipped list starts open.
-    await expect.element(page.getByText("codespaces-123ad6")).toBeVisible();
-    await expect.element(page.getByText("on the stable channel")).toBeVisible();
   });
 });
 

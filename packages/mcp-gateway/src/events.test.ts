@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - exercises SQLite schema migration with a real file.
+// oxlint-disable effecttsgo/node-builtin-import -- exercises SQLite schema migration with a real file.
 import { describe, expect, it } from "@effect/vitest";
 
 import * as NodeFS from "node:fs";

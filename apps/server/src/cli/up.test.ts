@@ -8,12 +8,12 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Terminal from "effect/Terminal";
 import * as TestConsole from "effect/testing/TestConsole";
 import { Command } from "effect/cli";
-import { afterEach, vi } from "vite-plus/test";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../service/bootService.ts";
@@ -63,9 +63,9 @@ const answering = (text: string) =>
     display: () => Effect.void,
   });
 
-it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))("t3 up", (it) => {
-  afterEach(() => vi.restoreAllMocks());
-
+it.layer(
+  Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer, FetchHttpClient.layer),
+)("t3 up", (it) => {
   it.effect.each<{
     readonly label: string;
     readonly installed: boolean;
@@ -115,24 +115,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
       envAfter: "T3CODE_LAN=true\n",
     },
     {
-      label: "a route turns off with no service to run",
-      prints: ["Run `t3 --base-dir <baseDir>` to use Ada here."],
+      label: "preserves multiline values under keys with punctuation",
       installed: false,
-      env: "T3CODE_LAN=true\n",
-      args: ["--no-lan"],
-      installs: 0,
+      env: 'build.profile="local\nT3CODE_LAN=false\n"\napp:mode="dev\nT3CODE_LAN=false\n"\n',
+      args: ["--lan"],
+      installs: 1,
       restarts: 0,
-      envAfter: "T3CODE_LAN=false\n",
-    },
-    {
-      label: "a stopped newer service starts as it is",
-      installed: true,
-      status: { current: false, installedVersion: "999.0.0", problems: ["service-stopped"] },
-      env: "T3CODE_LAN=false\n",
-      args: ["--yes"],
-      installs: 0,
-      restarts: 1,
-      envAfter: "T3CODE_LAN=false\n",
+      envAfter:
+        'build.profile="local\nT3CODE_LAN=false\n"\napp:mode="dev\nT3CODE_LAN=false\n"\nT3CODE_LAN=true\n',
     },
     {
       label: "a failed update keeps service.env matching the old service",
@@ -169,59 +159,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
       envAfter: "T3CODE_LAN=false\n",
     },
     {
-      label: "a service for another home is refused without a restart",
-      installed: true,
-      status: { current: false, otherBaseDir: "/srv/t3 home" },
-      fails: true,
-      answer: "y",
-      env: "T3CODE_LAN=false\n",
-      args: ["--lan"],
-      installs: 0,
-      restarts: 0,
-      envAfter: "T3CODE_LAN=false\n",
-    },
-    {
-      label: "another home's service supplies no local network default",
-      installed: true,
-      status: { current: false, otherBaseDir: "/srv/t3 home" },
-      reportStatus: true,
-      json: {
-        service: { otherBaseDir: "/srv/t3 home" },
-        lan: { enabled: false, inheritedDefault: false },
-      },
-      env: "",
-      args: ["--json"],
-      installs: 0,
-      restarts: 0,
-      envAfter: "",
-    },
-    {
-      label: "status hints keep the caller's --base-dir",
-      installed: true,
-      reportStatus: true,
-      prints: [
-        "Turn it off: `t3 up --base-dir <baseDir> --no-lan`.",
-        "Change access: `t3 up --base-dir <baseDir>`.",
-      ],
-      env: "",
-      args: [],
-      installs: 0,
-      restarts: 0,
-      envAfter: "",
-    },
-    {
-      label: "a host override gets no --no-lan hint it would ignore",
-      installed: true,
-      reportStatus: true,
-      prints: ["overridden · T3CODE_HOST=0.0.0.0"],
-      omits: "--no-lan",
-      env: "T3CODE_HOST=0.0.0.0\n",
-      args: [],
-      installs: 0,
-      restarts: 0,
-      envAfter: "T3CODE_HOST=0.0.0.0\n",
-    },
-    {
       label: "no service manager still records the choice",
       installed: false,
       status: { supported: false },
@@ -253,58 +190,55 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
         current: input.installed,
         ...input.status,
       };
-      vi.spyOn(BootService, "layer").mockReturnValue(
-        Layer.succeed(
-          BootService.BootService,
-          BootService.BootService.of({
-            status: Effect.succeed(status),
-            withStopped: (operation) => operation,
-            restart: Effect.sync(() => restarts++).pipe(
-              Effect.andThen(
-                input.restartFails === true
-                  ? Effect.fail(new BootService.BootServiceCommandError({ step: "restart" }))
-                  : Effect.succeed("restarted" as const),
-              ),
-            ),
-            install: () =>
-              status.otherBaseDir !== undefined
-                ? Effect.fail(
-                    new BootService.BootServiceOtherBaseDirError({
-                      installedBaseDir: status.otherBaseDir,
-                      baseDir,
-                    }),
-                  )
-                : input.installFails === true
-                  ? Effect.fail(
-                      new BootService.BootServicePrerequisiteError({ problem: "linger-disabled" }),
-                    )
-                  : Effect.sync(() => {
-                      installs++;
-                      return {
-                        program: ["t3"],
-                        baseDir,
-                        unitPath: status.unitPath,
-                        logPath: status.logPath,
-                      };
-                    }),
-            uninstall: Effect.succeed(false),
-          }),
+      const bootService = BootService.BootService.of({
+        status: Effect.succeed(status),
+        withStopped: (operation) => operation,
+        restart: Effect.sync(() => restarts++).pipe(
+          Effect.andThen(
+            input.restartFails === true
+              ? Effect.fail(new BootService.BootServiceCommandError({ step: "restart" }))
+              : Effect.succeed("restarted" as const),
+          ),
         ),
-      );
+        install: () =>
+          status.otherBaseDir !== undefined
+            ? Effect.fail(
+                new BootService.BootServiceOtherBaseDirError({
+                  installedBaseDir: status.otherBaseDir,
+                  baseDir,
+                }),
+              )
+            : input.installFails === true
+              ? Effect.fail(
+                  new BootService.BootServicePrerequisiteError({ problem: "linger-disabled" }),
+                )
+              : Effect.sync(() => {
+                  installs++;
+                  return {
+                    program: ["t3"],
+                    baseDir,
+                    unitPath: status.unitPath,
+                    logPath: status.logPath,
+                  };
+                }),
+        uninstall: Effect.succeed(false),
+      });
 
       if (input.answer !== undefined) yield* asTerminal;
       const run = input.reportStatus
         ? Command.runWith(statusCommand, { version: packageJson.version })
         : Command.runWith(upCommand, { version: packageJson.version });
       const { exit, lines } = yield* run(["--base-dir", baseDir, ...input.args]).pipe(
+        Effect.provideService(BootService.BootService, bootService),
         Effect.provideService(HostProcess.Environment, {}),
         input.answer === undefined
           ? (effect) => effect
           : Effect.provideService(Terminal.Terminal, answering(input.answer)),
         Effect.exit,
-        Effect.flatMap((exit) =>
-          Effect.map(TestConsole.logLines, (lines) => ({ exit, lines: lines.map(String) })),
-        ),
+        Effect.zipWith(TestConsole.logLines, (exit, lines) => ({
+          exit,
+          lines: lines.map(String),
+        })),
         Effect.provide(
           Layer.mergeAll(
             ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),

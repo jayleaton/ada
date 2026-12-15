@@ -4,6 +4,7 @@
  * returns the value with its type when the shape is right and throws a ShapeError naming the field
  * when it is not, so a script's output or a frame from the server is never used half-checked.
  */
+// oxlint-disable-next-line effecttsgo/extends-native-error -- thrown and caught inside the plain-Node helper, which has no Effect failure channel.
 export class ShapeError extends Error {}
 
 export type Fields = Record<string, unknown>;

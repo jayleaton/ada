@@ -565,10 +565,10 @@ describe("evaluatePullRequestWatch", () => {
       noRemarks,
     );
     assert.isFalse(blocked.next.passed);
-    assert.deepEqual(
-      evaluatePullRequestWatch(blocked.next, detail({ checks: [bot] }), noRemarks).changes,
-      [{ kind: "checks-passed", count: 1, required: false }],
-    );
+    // The pass was already told on this head, so passing again is not news.
+    const unblocked = evaluatePullRequestWatch(blocked.next, detail({ checks: [bot] }), noRemarks);
+    assert.isTrue(unblocked.next.passed);
+    assert.deepEqual(unblocked.changes, []);
   });
 
   it("reports each failure at once, even while another check never finishes", () => {
@@ -1567,6 +1567,24 @@ Review triggered.
     assert.isFalse(unanswered(null));
     assert.isTrue(unanswered(STARTED));
   });
+
+  it.each([false, true])(
+    "checks passing again after a pending read is not news (required: %s)",
+    (required) => {
+      const at = (status: PullRequestCheck["status"]) =>
+        detail({ checks: [{ ...check("test", status), required }] });
+      // A required check is one the base branch's rule lists.
+      const gate = required ? ["test"] : [];
+      const passed = evaluatePullRequestWatch(watch(), at("success"), noRemarks, gate);
+      assert.deepEqual(passed.changes, [{ kind: "checks-passed", count: 1, required }]);
+      const rerun = evaluatePullRequestWatch(passed.next, at("pending"), noRemarks, gate);
+      assert.deepEqual(rerun.changes, []);
+      assert.deepEqual(
+        evaluatePullRequestWatch(rerun.next, at("success"), noRemarks, gate).changes,
+        [],
+      );
+    },
+  );
 });
 
 describe("pullRequestWatchEndMessage", () => {

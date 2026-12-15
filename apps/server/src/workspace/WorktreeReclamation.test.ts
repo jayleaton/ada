@@ -1,5 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-// @effect-diagnostics nodeBuiltinImport:off - fixtures build real repositories and measure disk with du, independent of the service under test.
+// oxlint-disable effecttsgo/node-builtin-import -- fixtures build real repositories and measure disk with du, independent of the service under test.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -26,7 +26,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../config.ts";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapter.ts";
 import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -366,6 +366,7 @@ describe("WorktreeReclamation", () => {
           otherWorkingThreads: () => Effect.succeed([]),
           detach: () => Effect.void,
           forgetLoadedProviderThread: () => Effect.void,
+          holdForTurnStart: (_input, effect) => effect,
           subscribePromptSuggestion: () => Stream.empty,
         });
         const { fixture, service, updateThread } = yield* setup({
@@ -393,7 +394,7 @@ describe("WorktreeReclamation", () => {
               status,
               cwd: fixture.worktree,
               model: null,
-              capabilities: CodexProviderCapabilitiesV2,
+              capabilities: CodexProviderCapabilities,
               createdAt: at,
               updatedAt: at,
               lastError: null,

@@ -24,6 +24,8 @@ export class OpenCodeServerOwner extends Context.Service<
     readonly withServer: <A, E, R>(
       use: (server: OpenCodeRuntime.OpenCodeServerProcess) => Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E | OpenCodeRuntime.OpenCodeRuntimeError, R>;
+    /** Stops a server no one is borrowing now instead of waiting out its idle TTL. */
+    readonly closeIdle: Effect.Effect<void>;
   }
 >()("@t3tools/provider-opencode/server/OpenCodeServerOwner") {}
 
@@ -31,7 +33,7 @@ export const make = Effect.fn("OpenCodeServerOwner.make")(function* (input: {
   readonly binaryPath: string;
   readonly directory: string;
   readonly serverPassword?: string;
-  readonly environment?: NodeJS.ProcessEnv;
+  readonly environment?: NodeJS.ProcessEnv | Effect.Effect<NodeJS.ProcessEnv>;
   readonly privacy?: ProviderPrivacySource | undefined;
   readonly verify?: (url: string) => Effect.Effect<string, OpenCodeRuntime.OpenCodeRuntimeError>;
 }) {
@@ -95,6 +97,9 @@ export const make = Effect.fn("OpenCodeServerOwner.make")(function* (input: {
         yield* closeServer(state.server);
       }
 
+      const environment = Effect.isEffect(input.environment)
+        ? yield* input.environment
+        : input.environment;
       return yield* Effect.uninterruptibleMask((restore) =>
         Effect.gen(function* () {
           const serverScope = yield* Scope.make();
@@ -107,7 +112,7 @@ export const make = Effect.fn("OpenCodeServerOwner.make")(function* (input: {
                   ...(input.serverPassword !== undefined
                     ? { serverPassword: input.serverPassword }
                     : {}),
-                  ...(input.environment ? { environment: input.environment } : {}),
+                  ...(environment ? { environment } : {}),
                   ...(input.privacy ? { privacy: input.privacy } : {}),
                   ...(input.verify ? { verify: input.verify } : {}),
                 })
@@ -168,7 +173,18 @@ export const make = Effect.fn("OpenCodeServerOwner.make")(function* (input: {
     ),
   );
 
+  const closeIdle = mutex.withPermit(
+    Effect.gen(function* () {
+      if (state.borrowers > 0) {
+        return;
+      }
+      yield* cancelIdleClose();
+      yield* closeServer();
+    }),
+  );
+
   return OpenCodeServerOwner.of({
+    closeIdle,
     withServer: Effect.fn("OpenCodeServerOwner.withServer")(function (use) {
       return Effect.uninterruptibleMask((restore) =>
         restore(acquireServer).pipe(

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - fixtures are plain temp directories.
+// oxlint-disable effecttsgo/node-builtin-import -- fixtures are plain temp directories.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

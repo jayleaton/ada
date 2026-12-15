@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentAuthInvalidError, EnvironmentId } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import type { RemoteEnvironmentAuthError } from "../authorization/remote.ts";
 import { translatableDetail } from "../errors/translatable.ts";
@@ -45,23 +45,59 @@ export function environmentMismatchError(input: {
   });
 }
 
+function mapEnvironmentAuthInvalidError(
+  error: EnvironmentAuthInvalidError,
+): ConnectionBlockedError {
+  if (error.sessionFailureReason === "revoked") {
+    return new ConnectionBlockedError({
+      reason: "authentication",
+      detail: "The environment revoked this device's pairing.",
+      traceId: error.traceId,
+      hop: "server",
+      failureCause: "pairing_revoked",
+    });
+  }
+  if (error.reason === "missing_credential") {
+    return new ConnectionBlockedError({
+      reason: "authentication",
+      ...translatableDetail(msg("The environment did not receive credentials for this request.")),
+      traceId: error.traceId,
+      hop: "server",
+      failureCause: "missing_credential",
+    });
+  }
+  if (error.credentialFailureReason === "session_expired") {
+    return new ConnectionBlockedError({
+      reason: "authentication",
+      ...translatableDetail(msg("The environment session has expired.")),
+      traceId: error.traceId,
+      hop: "server",
+      failureCause: "session_expired",
+    });
+  }
+  if (error.credentialFailureReason === "session_revoked") {
+    return new ConnectionBlockedError({
+      reason: "authentication",
+      ...translatableDetail(msg("The environment session was revoked.")),
+      traceId: error.traceId,
+      hop: "server",
+      failureCause: "session_revoked",
+    });
+  }
+  return new ConnectionBlockedError({
+    reason: "authentication",
+    detail: "The environment credential is invalid.",
+    traceId: error.traceId,
+    hop: "server",
+  });
+}
+
 export function mapRemoteEnvironmentError(
   error: RemoteEnvironmentAuthError,
 ): ConnectionAttemptError {
   switch (error._tag) {
     case "EnvironmentAuthInvalidError":
-      return new ConnectionBlockedError({
-        reason: "authentication",
-        detail:
-          error.sessionFailureReason === "revoked"
-            ? "The environment revoked this device's pairing."
-            : "The environment credential is invalid.",
-        traceId: error.traceId,
-        hop: "server",
-        ...(error.sessionFailureReason === "revoked"
-          ? { failureCause: "pairing_revoked" as const }
-          : {}),
-      });
+      return mapEnvironmentAuthInvalidError(error);
     case "EnvironmentScopeRequiredError":
     case "EnvironmentOperationForbiddenError":
       return new ConnectionBlockedError({
@@ -87,13 +123,13 @@ export function mapRemoteEnvironmentError(
     case "RemoteEnvironmentAuthTimeoutError":
       return new ConnectionTransientError({
         reason: "timeout",
-        detail: `${error.message}`,
+        detail: error.message,
         hop: "server",
       });
     case "RemoteEnvironmentAuthFetchError":
       return new ConnectionTransientError({
         reason: "network",
-        detail: `${error.message}`,
+        detail: error.message,
         hop: "server",
       });
     case "EnvironmentInternalError":

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Scans the checked-in tree with git.
+// oxlint-disable effecttsgo/node-builtin-import -- Scans the checked-in tree with git.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -89,6 +89,16 @@ const BRAND_ALLOWLIST: ReadonlyArray<BrandAllowance> = [
     file: /^(?:apps\/desktop\/resources\/linux\/com\.t3tools\.t3code\.metainfo\.xml|scripts\/build-desktop-artifact\.ts)$/,
     text: "T3 Tools",
     why: "Upstream's company, the copyright holder in LICENSE.",
+  },
+  {
+    file: /^packages\/audio-cpp\/src\/runtime\.ts$/,
+    text: "github.com/pingdotgg/audio.cpp",
+    why: "Release host of the prebuilt speech libraries the app downloads.",
+  },
+  {
+    file: /^apps\/server\/src\/speech\/LocalSpeechSynthesis\.ts$/,
+    text: "pingdotgg/audio.cpp",
+    why: "Release host and model id of the prebuilt voice clips the app downloads.",
   },
   // Identities other systems already know: providers, git history, peers, installed helpers.
   {

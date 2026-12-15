@@ -40,6 +40,7 @@ export default defineConfig({
     sidebar: sidebarFromReadme(),
     actions: [{ href: "https://github.com/jayleaton/ada/releases", label: "Download" }],
   },
+  ai: { openInChat: false },
   feedback: false,
   // apps/marketing serves the site-wide robots.txt.
   seo: { robots: false },

@@ -70,7 +70,12 @@ export const ConnectionHop = Schema.Literals(["device", "server"]);
 export type ConnectionHop = typeof ConnectionHop.Type;
 
 /** Causes the client can name from the errors it sees. */
-export const ConnectionFailureCause = Schema.Literals(["pairing_revoked"]);
+export const ConnectionFailureCause = Schema.Literals([
+  "pairing_revoked",
+  "session_expired",
+  "session_revoked",
+  "missing_credential",
+]);
 export type ConnectionFailureCause = typeof ConnectionFailureCause.Type;
 
 /** Where and why a failure happened, when the code that saw it knows. See `presentConnectionDiagnosis`. */
@@ -156,6 +161,11 @@ export interface SupervisorConnectionState {
   readonly lastConnectedAt?: number;
   /** While connected: saved routes whose host refused this device's credential on the way. */
   readonly refusedRouteIds: ReadonlyArray<string>;
+  /**
+   * Counts returns of the app from the background after which the live socket answered its
+   * probe, so it had delivered every earlier update. Missing until the first.
+   */
+  readonly confirmedResumes?: number;
 }
 
 export const NO_REFUSED_ROUTES: ReadonlyArray<string> = Object.freeze([]);

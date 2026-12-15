@@ -2,6 +2,8 @@ import * as RemoteThreads from "../../agents/remoteThreads.ts";
 import {
   type EnvironmentId,
   type OrchestrationV2ChildAttention,
+  type OrchestratorMcpThreadReadResult,
+  type OrchestratorMcpLocalThreadReadResult,
   OrchestratorMcpFailure,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -22,6 +24,16 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
+
+// A linked machine with Thread groups on answers with groups; this machine's setting still decides.
+const groupsHidden = Effect.map(
+  McpInvocationContext.McpInvocationContext,
+  (scope) => scope.threadGroups !== true,
+);
+const isLocalRead = (
+  read: OrchestratorMcpThreadReadResult,
+): read is OrchestratorMcpLocalThreadReadResult => "itemCount" in read.thread;
+const withoutGroup = <T extends { readonly group?: unknown }>({ group: _, ...thread }: T) => thread;
 
 /**
  * Revoking cuts a machine off everywhere, so it comes from the user or a chat on this machine:
@@ -137,6 +149,7 @@ export const layer = McpToolAccess.toLayer(
               threadId: caller.thread.threadId,
               taskIds: input.taskIds,
               awaited: input.waiting ?? true,
+              needsUserAction: input.needsUserAction === true,
             })
             .pipe(
               Effect.mapError(
@@ -145,7 +158,8 @@ export const layer = McpToolAccess.toLayer(
                     code:
                       cause.reason === "unmatched"
                         ? "task_not_found"
-                        : cause.reason === "unsupported"
+                        : cause.reason === "unsupported" ||
+                            cause.reason === "user_action_unsupported"
                           ? "invalid_request"
                           : "orchestration_error",
                     message: cause.message,
@@ -182,6 +196,7 @@ export const layer = McpToolAccess.toLayer(
             enabled,
             bindToCurrentThread,
             profileId,
+            sendMode,
             freshSession,
           }) =>
             Effect.gen(function* () {
@@ -196,6 +211,7 @@ export const layer = McpToolAccess.toLayer(
                 enabled,
                 bindToCurrentThread,
                 profileId,
+                sendMode,
                 freshSession,
               });
             }),
@@ -229,12 +245,18 @@ export const layer = McpToolAccess.toLayer(
           return yield* service.createThreads(scope, input);
         }),
       ),
-      t3_thread_list: McpToolAccess.readsHistory((input) =>
-        Effect.gen(function* () {
-          const scope = yield* McpInvocationContext.McpInvocationContext;
-          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-          return yield* service.listThreads(scope, input);
-        }),
+      t3_thread_list: McpToolAccess.afterForwarding(
+        McpToolAccess.readsHistory((input) =>
+          Effect.gen(function* () {
+            const scope = yield* McpInvocationContext.McpInvocationContext;
+            const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+            return yield* service.listThreads(scope, input);
+          }),
+        ),
+        (_input, _environmentId, listed) =>
+          Effect.map(groupsHidden, (hidden) =>
+            hidden ? { ...listed, threads: listed.threads.map(withoutGroup) } : listed,
+          ),
       ),
       t3_thread_read: McpToolAccess.afterForwarding(
         McpToolAccess.readsHistory((input) =>
@@ -260,7 +282,12 @@ export const layer = McpToolAccess.toLayer(
           acknowledgeRemoteChild(
             input.threadId,
             "childAttention" in read.thread ? read.thread.childAttention : undefined,
-          ).pipe(Effect.as(read)),
+          ).pipe(
+            Effect.andThen(groupsHidden),
+            Effect.map((hidden) =>
+              hidden && isLocalRead(read) ? { ...read, thread: withoutGroup(read.thread) } : read,
+            ),
+          ),
       ),
       t3_thread_update: McpToolAccess.writesThreads(
         (input) => [input.threadId],
@@ -409,6 +436,15 @@ export const layer = McpToolAccess.toLayer(
             const scope = yield* McpInvocationContext.McpInvocationContext;
             const service = yield* OrchestratorMcpService.OrchestratorMcpService;
             return yield* service.interruptThread(scope, input);
+          }),
+      ),
+      t3_thread_force_stop: McpToolAccess.writesThreads(
+        (input) => [input.threadId],
+        (input) =>
+          Effect.gen(function* () {
+            const scope = yield* McpInvocationContext.McpInvocationContext;
+            const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+            return yield* service.forceStopThread(scope, input);
           }),
       ),
     } satisfies McpToolAccess.Handlers<typeof OrchestratorToolkit.tools>;

@@ -1,6 +1,6 @@
-// @effect-diagnostics nodeBuiltinImport:off - the gateway is a plain Node process outside the Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- the gateway is a plain Node process outside the Effect runtime.
 import * as NodeDnsPromises from "node:dns/promises";
-// @effect-diagnostics-next-line nodeBuiltinImport:off - Native TLS request preserves SNI while pinning the validated DNS address and does not follow redirects.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Native TLS request preserves SNI while pinning the validated DNS address and does not follow redirects.
 import * as NodeHttps from "node:https";
 import * as NodeTimers from "node:timers";
 
@@ -180,7 +180,7 @@ export function startWebhookDeliveryWorker(
     });
     return activeRun;
   };
-  // @effect-diagnostics-next-line globalTimers:off - This worker is a Node sidecar lifecycle loop, not an Effect service.
+  // oxlint-disable-next-line effecttsgo/global-timers -- This worker is a Node sidecar lifecycle loop, not an Effect service.
   const timer = NodeTimers.setInterval(() => void runOnce(), input.intervalMs ?? 1_000);
   timer.unref();
   void runOnce();

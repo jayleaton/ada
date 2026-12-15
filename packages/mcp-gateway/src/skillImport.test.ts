@@ -2,7 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createMcpGateway } from "./server.ts";
 import type { GatewayRuntimePort } from "./port.ts";
-// @effect-diagnostics nodeBuiltinImport:off -- Test standalone import filesystem boundaries.
+// oxlint-disable effecttsgo/node-builtin-import -- Test standalone import filesystem boundaries.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

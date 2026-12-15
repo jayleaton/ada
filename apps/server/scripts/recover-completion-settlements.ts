@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalConsole:off - This one-shot host utility reads SQLite in read-only mode and reports its manifest to the invoking terminal.
 import * as NodeSqlite from "node:sqlite";
 import * as NodeURL from "node:url";
 import * as DateTime from "effect/DateTime";

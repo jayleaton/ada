@@ -12,7 +12,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
@@ -199,7 +199,7 @@ export async function stopComputerTasks(
   registry: AtomRegistry.AtomRegistry,
   atoms: Pick<ComputerEnvironmentAtoms, "stop">,
   input: { readonly environmentId: EnvironmentId; readonly taskId?: string },
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): Promise<string | null> {
   const result = await runAtomCommand(
     registry,
@@ -250,7 +250,7 @@ const quoted = (value: string) => `“${clipped(value, 120)}”`;
  * One line for the step an approval covers. Screen text is data: it is quoted, clipped and never
  * read as an instruction.
  */
-export function computerActionSentence(action: ComputerAction, resolve: M = mFallback): string {
+export function computerActionSentence(action: ComputerAction, resolve: M = mSource): string {
   const where = action.role && action.label ? `${action.role} ${quoted(action.label)}` : null;
   switch (action.kind) {
     case "click":

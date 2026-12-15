@@ -1,11 +1,11 @@
-import { msg, T, useGT, useMessages, plural, part } from "gt-react";
-import { m, type MessageResolver } from "../../i18n/messages";
-
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { SessionPermissions } from "./SessionPermissions";
 import {
   ChevronRightIcon,
   ChevronsLeftRightEllipsisIcon,
   PencilIcon,
+  PinIcon,
+  PinOffIcon,
   RouteIcon,
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
@@ -21,6 +21,8 @@ import {
   localEnvironmentMcpUrl,
   type ConnectionCatalogEntry,
 } from "@t3tools/client-runtime/connection";
+import { mSource, msg, T, useGT, useMessages, plural, part } from "gt-react";
+import type { MessageResolver } from "../../i18n/messages";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { cn } from "../../lib/utils";
@@ -77,6 +79,7 @@ type SavedBackendListRowProps = {
   network?: SavedMachineNetwork | null;
   removingEnvironmentId: EnvironmentId | null;
   onSetEnabled: (environmentId: EnvironmentId, enabled: boolean) => void;
+  onSetPinned: (environmentId: EnvironmentId, pinned: boolean) => void;
   onRemove: (environment: EnvironmentPresentation) => void;
   onAddRoute: (environment: EnvironmentPresentation) => void;
   /** The map's details open on a machine's routes; the list keeps them folded. */
@@ -85,7 +88,7 @@ type SavedBackendListRowProps = {
 
 function savedBackendStatus(
   environment: EnvironmentPresentation,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): {
   readonly text: string;
   readonly tone: "muted" | "error";
@@ -130,6 +133,7 @@ function savedBackendStatus(
 }
 
 function useCopyMcpUrl() {
+  const messages = useMessages();
   const gt = useGT();
   return useCopyToClipboard<{ url: string }>({
     target: {
@@ -149,7 +153,7 @@ function useCopyMcpUrl() {
         stackedThreadToast({
           type: "error",
           title: gt`Could not copy MCP URL`,
-          description: error.message,
+          description: thrownErrorMessage(error, messages),
         }),
       );
     },
@@ -161,6 +165,7 @@ export function SavedBackendListRow({
   network = null,
   removingEnvironmentId,
   onSetEnabled,
+  onSetPinned,
   onRemove,
   onAddRoute,
   initialRoutesOpen = false,
@@ -189,7 +194,7 @@ export function SavedBackendListRow({
         stackedThreadToast({
           type: "error",
           title: gt`Could not copy trace ID`,
-          description: error.message,
+          description: thrownErrorMessage(error, messages),
         }),
       );
     },
@@ -394,6 +399,7 @@ export function SavedBackendListRow({
           })`${{ label: environment.label }} server`}
           fromVersion={environment.serverConfig?.environment.serverVersion}
           targetVersion={APP_VERSION}
+          switchedOn={environment.entry.enabled}
           label={serverUpdateState.status === "failed" ? gt`Retry update` : gt`Update`}
         />
       ) : null}
@@ -412,6 +418,39 @@ export function SavedBackendListRow({
           appearance="icon"
         />
       ) : null}
+      <span className="group/pin inline-flex">
+        <SharedTooltipTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="icon-xs"
+              disabled={isRemoving}
+              aria-pressed={environment.pinned}
+              aria-label={
+                environment.pinned
+                  ? gt`Unpin ${{ label: environment.label }}`
+                  : gt`Pin ${{ label: environment.label }}`
+              }
+              onClick={() => onSetPinned(environmentId, !environment.pinned)}
+            />
+          }
+          label={
+            environment.pinned
+              ? gt({ context: "verb, unpin an environment" })`Unpin`
+              : gt({ context: "verb, pin an environment" })`Pin`
+          }
+        >
+          {environment.pinned ? (
+            <>
+              <PinIcon className="size-3.5 fill-current text-foreground group-hover/pin:hidden" />
+              <PinOffIcon className="hidden size-3.5 group-hover/pin:block" />
+            </>
+          ) : (
+            <PinIcon className="size-3.5 text-muted-foreground/55 group-hover/env-row:text-muted-foreground group-hover/pin:text-foreground" />
+          )}
+        </SharedTooltipTrigger>
+      </span>
       <SharedTooltipTrigger
         render={
           <Switch
@@ -430,6 +469,12 @@ export function SavedBackendListRow({
         serverConfig={environment.serverConfig}
         disabled={isRemoving}
       >
+        <MenuItem onClick={() => onSetPinned(environmentId, !environment.pinned)}>
+          {environment.pinned ? <PinOffIcon /> : <PinIcon />}
+          {environment.pinned
+            ? gt({ context: "verb, unpin an environment" })`Unpin`
+            : gt({ context: "verb, pin an environment" })`Pin`}
+        </MenuItem>
         <MenuItem onClick={() => setRenameOpen(true)}>
           <PencilIcon />
           <T>Rename…</T>
@@ -461,8 +506,11 @@ export function SavedBackendListRow({
       <RenameEnvironmentDialog
         open={renameOpen}
         onOpenChange={setRenameOpen}
-        environmentId={environmentId}
-        label={environment.label}
+        target={{
+          environmentId,
+          label: environment.label,
+          serverConfig: isConnected ? environment.serverConfig : null,
+        }}
       />
       {network?.dialogs}
     </EnvironmentRow>

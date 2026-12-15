@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off - A detached owner must outlive any one stdio client, including on Windows.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- A detached owner must outlive any one stdio client, including on Windows.
 import * as NodeChildProcess from "node:child_process";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";

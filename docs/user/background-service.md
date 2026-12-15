@@ -52,7 +52,7 @@ Until the setting is saved once, the service follows `T3_MCP_HEADLESS_GATEWAY=1`
 ## Platform support
 
 - **Linux**: Requires systemd user services with lingering enabled so Ada starts at boot and survives logout.
-- **macOS**: Starts at login, stops at logout. Keep the Mac logged in and awake for unattended access. If agents can't read Desktop/Documents/Downloads, grant Full Disk Access to the `ada` path in `~/Library/LaunchAgents/com.t3tools.t3code.service.plist`.
+- **macOS**: Starts at login, stops at logout. Keep the Mac logged in and awake for unattended access. If agents can't read Desktop/Documents/Downloads, grant Full Disk Access to the `ada` path in `~/Library/LaunchAgents/com.t3tools.t3code.service.plist`. That path stays the same across updates, so the grant carries over; a service installed by an older version moves to it on its next update and needs the grant once more.
 - **Windows**: Runs windowless via Task Scheduler (`t3code-<domain>-<user>`) while signed in and auto-restarts on exit. Lock the screen instead of signing out for unattended access.
 
 ## Keep the server responsive under memory pressure (Linux)
@@ -66,7 +66,7 @@ ada service protect
 It previews system changes, asks for confirmation and `sudo`, and optionally protects Tailscale and SSH too. Run `ada service restart` for OOM-killer protection to take effect, or `ada service protect --undo` to remove it.
 
 When the host is in trouble, the sidebar (or a pill at the bottom of the thread
-list on mobile) says so: **Memory is slowing agents down** (this can happen before
+list on mobile) says so: **Low on memory** (this can happen before
 memory runs out), **Almost out of disk space** (where Ada keeps its data and
 worktrees), or **Machine overloaded** (work waiting for a CPU or for the disk).
 A machine that is merely busy shows nothing. With several machines in trouble,

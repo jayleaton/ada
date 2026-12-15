@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- the helper is a Node child process boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- the helper is a Node child process boundary.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeSea from "node:sea";
 import * as NodeURL from "node:url";

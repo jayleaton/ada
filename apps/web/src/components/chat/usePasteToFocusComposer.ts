@@ -5,6 +5,7 @@ import { isMacPlatform } from "../../lib/utils";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { getTerminalFocusOwner } from "../../lib/terminalFocus";
 import { isInSideChatPane } from "../../lib/sideChatPane";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import type { ThreadId } from "@t3tools/contracts";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import { isComposerEventForSurface } from "./composerEventScope";
@@ -19,6 +20,7 @@ export function usePasteToFocusComposer(
   embeddedSurfaceRef: { readonly current: Element | null } | null,
 ) {
   const pasteAsTextShortcutUntilRef = useRef(0);
+  const view = useOwnerWindow();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches window keydown and paste capture listeners that route stray pastes into the composer
   useEffect(() => {
     if (!activeThreadId) return;
@@ -37,8 +39,8 @@ export function usePasteToFocusComposer(
         !isComposerEventForSurface(event.target, embeddedSurface)
       )
         return;
-      if (isCommandPaletteOpen() || isInSideChatPane(event.target)) return;
-      if (getTerminalFocusOwner() !== null) return;
+      if (isCommandPaletteOpen(view) || isInSideChatPane(event.target)) return;
+      if (getTerminalFocusOwner(view.document) !== null) return;
       if (composerRef.current?.isModelPickerOpen()) return;
       const text = pasteTextToFocusComposer(event);
       const clipboardData = event.clipboardData;
@@ -50,11 +52,11 @@ export function usePasteToFocusComposer(
         event.stopPropagation();
       }
     };
-    window.addEventListener("keydown", keyHandler, true);
-    window.addEventListener("paste", handler, true);
+    view.addEventListener("keydown", keyHandler, true);
+    view.addEventListener("paste", handler, true);
     return () => {
-      window.removeEventListener("keydown", keyHandler, true);
-      window.removeEventListener("paste", handler, true);
+      view.removeEventListener("keydown", keyHandler, true);
+      view.removeEventListener("paste", handler, true);
     };
-  }, [activeThreadId, composerRef, embeddedSurfaceRef]);
+  }, [activeThreadId, composerRef, embeddedSurfaceRef, view]);
 }

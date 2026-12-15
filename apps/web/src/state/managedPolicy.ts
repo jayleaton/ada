@@ -1,5 +1,3 @@
-import { msg, useMessages } from "gt-react";
-import { m, type MessageResolver } from "../i18n/messages";
 import type {
   EnvironmentId,
   ManagedPolicySummary,
@@ -7,6 +5,9 @@ import type {
   ServerConfig,
 } from "@t3tools/contracts";
 import { APP_NAME } from "@t3tools/shared/branding";
+import { mSource, msg, useMessages } from "gt-react";
+
+import type { MessageResolver } from "../i18n/messages";
 
 import { useServerConfigs } from "./entities";
 import { usePrimaryEnvironmentId } from "./environments";
@@ -44,7 +45,7 @@ export function firstManagedDenial(
  */
 export function usageDataNotice(
   config: Pick<ServerConfig, "telemetryEnabled"> | undefined,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   switch (config?.telemetryEnabled) {
     case false:
@@ -87,7 +88,7 @@ export interface ManagedInstanceLocks {
 export function managedInstanceLocks(
   policy: ManagedPolicySummary | undefined,
   driver: ProviderDriverKind,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ManagedInstanceLocks | undefined {
   const paths = policy?.limits?.providers?.lockedInstanceFields?.[driver];
   if (policy === undefined || paths === undefined || paths.length === 0) return undefined;

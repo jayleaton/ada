@@ -1,4 +1,5 @@
 // Ported from LocalRouter (github.com/jayleaton/localrouter @fe24726, apps/desktop-helper/src/computer/runner.ts), modified for Ada.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The helper is plain Node outside any Effect runtime.
 import * as NodeChildProcess from "node:child_process";
 
 /** `input`: written to the child's stdin; `signal`: kills the child (a stop); `timeoutMs`: kills it after that long. */

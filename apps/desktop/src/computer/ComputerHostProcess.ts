@@ -1,5 +1,5 @@
-// @effect-diagnostics nodeBuiltinImport:off -- This desktop-only host owns a Node child process.
-// @effect-diagnostics globalTimers:off -- Deadlines run at child-process callback boundaries outside Effect fibers.
+// oxlint-disable effecttsgo/node-builtin-import -- This desktop-only host owns a Node child process.
+// oxlint-disable effecttsgo/global-timers -- Deadlines run at child-process callback boundaries outside Effect fibers.
 
 import * as NodeChildProcess from "node:child_process";
 

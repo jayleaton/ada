@@ -1,4 +1,5 @@
 {
+  "9acbe4a4b4f8d92e": "Enter the root URL of a running Ada development server on this device, your LAN or your tailnet.",
   "0d4569fb5cff90e0": "Nach einer neueren Version wird gesucht…",
   "be924a534cb8ecc5": [
     "Version ",
@@ -6,25 +7,11 @@
     " ist verfügbar. Sie enthält möglicherweise eine Korrektur."
   ],
   "72dea87608e4858d": ["Auf ", ["version"], " aktualisieren"],
-  "833835779dbb8ff2": ["Downloading ", ["version"], ". Ada restarts when the download is done."],
-  "df9791e2adfcdd40": [
-    "Downloading ",
-    ["version"],
-    " (",
-    ["percent"],
-    "%). Ada restarts when the download is done."
-  ],
-  "bf2b26aeee1552f1": [
-    "Version ",
-    ["version"],
-    " lief auf diesem Computer korrekt. Lade sie herunter und installiere sie, um zurückzuwechseln."
-  ],
-  "518893f91e445430": [["version"], " herunterladen"],
-  "60372d4553a730fd": "Hol dir eine andere Version von der Release-Seite.",
   "c53bda742e62e95f": "Releases öffnen",
   "2a1bb6d6e945a5e9": "Details kopieren",
   "36376190a4b2e0fa": "Beenden",
   "8ac85f6f6b935f15": "Der Server hat keine Ausgabe geschrieben.",
+  "114e556f560f5647": "This version of Ada does not support the database’s migration history. Use the build that last wrote to the database or install a compatible update.",
   "37f0dfe8cede1a21": [
     "Version ",
     ["version"],
@@ -110,5 +97,54 @@
   "699e785bd8e7ccee": "E-Mail-Adresse kopieren",
   "7b82ecc522028dbb": "Bild kopieren",
   "a99041bf11de0677": "Desktop-Konfiguration",
-  "4188ef53a7b02ef1": "Bilder"
+  "4188ef53a7b02ef1": "Bilder",
+  "a296e790f9a214aa": ["Zu ", ["requestedApp"], " wechseln?"],
+  "0ce4afa127b42905": [
+    "Beim Wechsel wird ",
+    ["runningApp"],
+    " geschlossen. Befehle in lokalen Terminals werden beendet, und laufende Agenten können unterbrochen werden."
+  ],
+  "ca6445ddae9080f7": ["Zu ", ["requestedApp"], " wechseln"],
+  "a1f25b9eb19f653d": ["Wechsel zu ", ["requestedApp"], " nicht möglich"],
+  "e596d72661bcd5cc": "Prüfe, ob die App noch installiert ist und du sie öffnen darfst.",
+  "bc6141a0927f0417": [
+    "Nach dieser Meldung wird ",
+    ["runningApp"],
+    " geschlossen. Öffne ",
+    ["requestedApp"],
+    " selbst, um fortzufahren."
+  ],
+  "be9c862bf6362cf6": "Gib den vollständigen Pfad zu einem Build-Ordner mit index.html ein.",
+  "2fcf62b16083c240": "Die Frontend-Einstellung konnte nicht gespeichert werden",
+  "6c20f0e321c37953": [["version"], " wird heruntergeladen."],
+  "c94fd55a1205c79a": [["version"], " wird heruntergeladen (", ["percent"], " %)."],
+  "542df728e6d87def": "Auf der Releases-Seite findest du Updates.",
+  "4b99117c06a10209": ["Version ", ["version"], ". Logs: ", ["logDir"]],
+  "8d0e24a49eef1cd1": "Prüfe den Entwicklungsserver und versuche es erneut.",
+  "84da4a267b180590": "Baue die Web-App in diesen Ordner. Das Fenster lädt neu, sobald index.html erscheint.",
+  "248cca9d2ff58753": "Eigenes Frontend nicht verfügbar",
+  "54aa046892677e0e": "Erneut versuchen",
+  "986a47a9a75b3176": "Mitgeliefertes Frontend verwenden",
+  "3dc72d36f773ee32": "Verlassen",
+  "21da1557b49dac2b": "Bleiben",
+  "91e43e48467582a4": "Diese Seite verlassen?",
+  "024cc23f99870bbd": "Deine Änderungen werden möglicherweise nicht gespeichert.",
+  "1cf3eda3c00343a1": "Falls du ein AppImage entpackt hast, ändere das Ziel deiner Verknüpfung auf die ursprüngliche AppImage-Datei oder installiere unter Ubuntu oder Debian das .deb-Paket. Bei einer Installation über einen Paketmanager nutze diesen für Updates.",
+  "dd0d11e600a7b1c0": "Eigenes Frontend verwenden…",
+  "2460235e5d97a094": "Gespeichertes Frontend nicht verfügbar",
+  "65b878f79a7dbd5a": "Standard-Frontend wiederherstellen",
+  "0ab7f3c4b5dc0f32": "Mitgeliefertes Frontend wiederherstellen",
+  "cfbdf75fdb0c8102": "Eigenes Frontend",
+  "16802908e2fbc495": "Ada will load this frontend at startup. Switch back anytime from View.",
+  "8186594f19285dea": "Entwicklungsserver-URL oder Build-Ordner",
+  "d0e24bc088b596e9": "Durchsuchen…",
+  "823f1de841139edb": "Verwende nur Code, dem du vertraust.",
+  "bcc8af7701664bbc": "Dieses Frontend und künftige Änderungen können auf deine verbundenen Umgebungen zugreifen und Befehle mit deinen Berechtigungen ausführen.",
+  "9b93b3c15f62a3ed": "Use at your own risk.",
+  "da5fddb339325f89": "Anleitung für eigene Frontends",
+  "cb27bf7770f47446": "Vertrauen und verwenden",
+  "0b5b18ce5695dd0c": "Die Identität des Frontend-Servers hat sich geändert",
+  "15966797423d9820": "Diesem Frontend-Server vertrauen?",
+  "b98a6454af6f04d4": "Über unverschlüsseltes HTTP können andere deinen Code und den Hot-Reload-Datenverkehr mitlesen. Nutze in gemeinsam genutzten Netzwerken HTTPS oder Tailscale.",
+  "4a406815f8830c75": "Vergleiche diesen Fingerabdruck mit der Ausgabe im Serverterminal. Fahre nur fort, wenn beide übereinstimmen und du dem Netzwerk vertraust."
 }

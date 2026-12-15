@@ -29,6 +29,7 @@ export const TAKEN_OVER =
 export type Schedule = (tick: () => void | Promise<void>, ms: number) => () => void;
 
 const every: Schedule = (tick, ms) => {
+  // oxlint-disable-next-line effecttsgo/global-timers -- The helper is plain Node outside any Effect runtime.
   const timer = setInterval(() => void tick(), ms);
   timer.unref();
   return () => clearInterval(timer);

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Reads the fixture preset folder the way a bundler sees it.
+// oxlint-disable effecttsgo/node-builtin-import -- Reads the fixture preset folder the way a bundler sees it.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { toAgentSkillStub, agentSkillDigest, type McpGatewayProfile } from "@t3tools/contracts";

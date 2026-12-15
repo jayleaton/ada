@@ -23,6 +23,7 @@ export function createLogger(
   write: (line: string) => void = (line) => process.stderr.write(`${line}\n`),
 ): Logger {
   const log = (level: string) => (event: string, fields?: Record<string, unknown>) =>
+    // oxlint-disable-next-line effecttsgo/global-date -- The helper is plain Node outside any Effect runtime.
     write(JSON.stringify({ at: new Date().toISOString(), level, event, ...redact(fields) }));
   return { info: log("info"), warn: log("warn"), error: log("error") };
 }

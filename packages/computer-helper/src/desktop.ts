@@ -1,5 +1,6 @@
 // Ported from LocalRouter (github.com/jayleaton/localrouter @fe24726, apps/desktop-helper/src/computer/desktop.ts), modified for Ada.
 // LocalRouter ported it from Sidebud (github.com/jayleaton/sidebud @70da540); both notices ship in LICENSE.localrouter.
+// oxlint-disable effecttsgo/node-builtin-import -- The helper is plain Node outside any Effect runtime.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -1235,6 +1236,7 @@ const SCREEN_RECORDING_OFF = "Screen Recording is off for Ada, so no screenshot 
 /** The menu item each Command shortcut the act script presses stands for. */
 const MENU_ITEMS: Record<string, string> = { A: "Select All", V: "Paste" };
 
+// oxlint-disable-next-line effecttsgo/global-timers -- The helper is plain Node outside any Effect runtime.
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const stopped = (signal: AbortSignal) =>
   new Error(typeof signal.reason === "string" && signal.reason ? signal.reason : "It was stopped.");
@@ -1252,6 +1254,7 @@ export class DesktopBackend implements ScreenBackend {
     this.sleep = options.sleep ?? pause;
     this.tmp =
       options.tmp ??
+      // oxlint-disable-next-line effecttsgo/global-date -- The helper is plain Node outside any Effect runtime.
       (() => NodePath.join(NodeOS.tmpdir(), `ada-screen-${process.pid}-${Date.now()}.png`));
     this.automation = options.automation;
   }

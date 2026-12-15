@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the gateway is a plain Node process outside the Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- the gateway is a plain Node process outside the Effect runtime.
 import * as NodeCrypto from "node:crypto";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { JSONRPCMessageSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -58,7 +58,7 @@ export interface GatewayBuild {
 }
 
 /** A retiring owner is releasing the port; the launcher should start a fresh one. */
-// @effect-diagnostics-next-line extendsNativeError:off - the MCP SDK transport throws these; no Effect runtime here.
+// oxlint-disable-next-line effecttsgo/extends-native-error -- the MCP SDK transport throws these; no Effect runtime here.
 export class GatewayRetiringError extends Error {}
 
 /** Tell a connecting launcher to retry against the next owner, then drop the socket. */
@@ -139,7 +139,7 @@ export async function acceptMcpSession(
   );
 }
 
-// @effect-diagnostics-next-line extendsNativeError:off - the MCP SDK transport throws these; no Effect runtime here.
+// oxlint-disable-next-line effecttsgo/extends-native-error -- the MCP SDK transport throws these; no Effect runtime here.
 export class GatewayUnavailableError extends Error {}
 
 /** An occupied port is usable only if its owner proves the same token and configuration. */

@@ -1,5 +1,6 @@
 // Ported from LocalRouter (github.com/jayleaton/localrouter @fe24726, apps/desktop-helper/src/computer/macControls.ts), modified for Ada.
 // LocalRouter ported it from Sidebud (github.com/jayleaton/sidebud @70da540); both notices ship in LICENSE.localrouter.
+// oxlint-disable effecttsgo/node-builtin-import -- The helper is plain Node outside any Effect runtime.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -38,6 +39,7 @@ export type ComputerControl =
   | { kind: "lock_screen" };
 
 /** A control that could not run, with a code the server can sort on and a message for the user. */
+// oxlint-disable-next-line effecttsgo/extends-native-error -- thrown and caught inside the plain-Node helper, which has no Effect failure channel.
 export class ControlError extends Error {
   readonly code: "unavailable" | "not_found" | "forbidden" | "invalid" | "ambiguous";
 

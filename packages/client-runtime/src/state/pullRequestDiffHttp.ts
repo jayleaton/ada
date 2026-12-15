@@ -1,3 +1,5 @@
+import { msg } from "gt-i18n";
+import { type MarkedText, markedTextEnglish } from "../errors/translatable.ts";
 import {
   EnvironmentAuthInvalidError,
   type PullRequestDiffInput,
@@ -12,7 +14,6 @@ import { HttpClient } from "effect/http";
 import type { PreparedConnection } from "../connection/model.ts";
 import { type RemoteEnvironmentRequestError } from "../rpc/http.ts";
 import { executeAuthenticatedEnvironmentHttpRequest } from "./environmentHttpAuth.ts";
-import { APP_NAME } from "@t3tools/shared/branding";
 
 const DEFAULT_PULL_REQUEST_DIFF_TIMEOUT_MS = 60_000;
 
@@ -26,7 +27,25 @@ export class PullRequestDiffCredentialRejectedError extends Schema.TaggedError<P
   },
 ) {
   override get message(): string {
-    return `This environment session is no longer valid (invalid_credential). Refresh the page or quit and reopen ${APP_NAME}.`;
+    return markedTextEnglish(this.i18nMessage);
+  }
+
+  get i18nMessage(): MarkedText {
+    if (this.cause.credentialFailureReason === "session_expired") {
+      return [
+        msg("This environment session has expired. Refresh the page or pair this device again."),
+      ];
+    }
+    if (this.cause.credentialFailureReason === "session_revoked") {
+      return [
+        msg("This environment session was revoked. Pair this device again to restore access."),
+      ];
+    }
+    return [
+      msg(
+        "This environment session is no longer valid (invalid_credential). Refresh the page or quit and reopen Ada.",
+      ),
+    ];
   }
 }
 

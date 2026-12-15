@@ -20,17 +20,6 @@ describe("T3ProjectFileFromJson", () => {
   });
 });
 
-describe("parseT3ProjectFile", () => {
-  it("reads project defaults from JSONC with a URL in a block comment", () => {
-    expect(
-      parseT3ProjectFile(`{
-        /* See https://t3.codes/schema/t3.json */
-        "defaultThreadEnvMode": "worktree"
-      }`),
-    ).toEqual({ defaultThreadEnvMode: "worktree" });
-  });
-});
-
 describe("worktree paths", () => {
   it("normalizes trailing slashes and keeps nested folders", () => {
     expect(

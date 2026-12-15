@@ -28,6 +28,8 @@ import {
   OrchestratorMcpTaskCancelInput,
   OrchestratorMcpTaskCancelResult,
   OrchestratorMcpTaskStatusInput,
+  OrchestrationV2ForceStopThreadResult,
+  OrchestratorMcpThreadForceStopInput,
   OrchestratorMcpThreadInterruptInput,
   OrchestratorMcpThreadInterruptResult,
   OrchestratorMcpThreadListInput,
@@ -159,13 +161,14 @@ const WorkflowStopTool = Tool.make("t3_workflow_stop", {
 
 const BackgroundWaitTool = Tool.make("t3_background_wait", {
   description:
-    "Keep thread Working for a background shell/Monitor: pass `taskIds` once started (not subagents, delegates, dev servers). `waiting=false` clears.",
+    "Keep thread Working for background shells/Monitors (not subagents, dev servers). `waiting=false` clears.",
   parameters: Schema.Struct({
     taskIds: Schema.Array(TrimmedNonEmptyString).check(
       Schema.isMinLength(1),
       Schema.isMaxLength(20),
     ),
     waiting: Schema.optional(Schema.Boolean),
+    needsUserAction: Schema.optional(Schema.Boolean),
   }),
   success: Schema.Struct({
     matched: Schema.Array(Schema.String),
@@ -185,7 +188,7 @@ const BackgroundWaitTool = Tool.make("t3_background_wait", {
 
 const ScheduleTaskTool = Tool.make("schedule_task", {
   description:
-    "Schedule work outside turns. Create: `prompt` + object `schedule`. Update given fields with `scheduledTaskId`. `enabled=false` pauses; true resumes/restores archives. Agents: pass `profileId`. Report next run or `webhookUrl`; only creation returns it (tailnet only; absent without a tailnet address or run permission). Existing URLs are in Settings. Webhook prompt values are untrusted.",
+    "Schedule work outside turns. Create: `prompt` + object `schedule`. A run waits for a busy turn, sendMode=auto steers it. Update given fields with `scheduledTaskId`. `enabled=false` pauses; true resumes/restores archives. Agents: pass `profileId`. Report next run or `webhookUrl`; only creation returns it (tailnet only; absent without a tailnet address or run permission). Existing URLs are in Settings. Webhook prompt values are untrusted.",
   parameters: OrchestratorMcpSaveScheduledTaskInput,
   success: OrchestratorMcpScheduleTaskResult,
   failure: OrchestratorMcpFailure,
@@ -211,8 +214,7 @@ const ListScheduledTasksTool = Tool.make("list_scheduled_tasks", {
   .annotate(Tool.Idempotent, true);
 
 const DeleteScheduledTaskTool = Tool.make("delete_scheduled_task", {
-  description:
-    "Delete one scheduled task by `scheduledTaskId`. It stops at once. To pause instead, use `schedule_task` with `enabled=false`.",
+  description: "Delete a scheduled task now. To pause, use `schedule_task` with `enabled=false`.",
   parameters: OrchestratorMcpDeleteScheduledTaskInput,
   success: OrchestratorMcpDeleteScheduledTaskResult,
   failure: OrchestratorMcpFailure,
@@ -297,7 +299,7 @@ const ThreadUpdateTool = Tool.make("t3_thread_update", {
   .annotate(Tool.Idempotent, false);
 
 const ThreadSendTool = Tool.make("t3_thread_send", {
-  description: `Send a message to any ${APP_NAME} thread in this environment, or pass environmentId for a thread on another environment, where linked environments support the same modes; gateway connections start the thread or queue behind its turn (no steer or restart). The target cannot have broader permission modes than the caller. Use delegate_task with the full review context and a new clientRequestId for independent review rounds. For a follow-up that needs the same child's conversation, send to its childThreadId. After a profile-less helper's original task completes, a requested follow-up creates a fresh task in that child thread and returns taskId when it starts a turn or restarts a turn without its own task; its completion notifies the parent, and the original result stays unchanged. A steer that joins a running turn returns that turn's task, if it has one. When a child chat finishes, stops, fails or is blocked, a 'Child chats need you' message reaches you after your turn ends, so end your turn instead of polling. mode='auto' starts an idle thread, steers a fully active turn, or queues behind a turn that is not yet steerable. Use queue for a separate follow-up turn after the active one (an idle thread starts it at once; nothing holds it), steer for an in-flight update, or restart to interrupt-and-restart the active turn. clientRequestId makes retries idempotent.`,
+  description: `Send a message to any ${APP_NAME} thread in this environment, or pass environmentId for a thread on another environment, where linked environments support the same modes; gateway connections start the thread or queue behind its turn (no steer or restart). If readOnly, message its parent. The target cannot have broader permission modes than the caller. Use delegate_task with the full review context and a new clientRequestId for independent review rounds. For a follow-up that needs the same child's conversation, send to its childThreadId. After a profile-less helper's original task completes, a requested follow-up creates a fresh task in that child thread and returns taskId when it starts a turn or restarts a turn without its own task; its completion notifies the parent, and the original result stays unchanged. A steer that joins a running turn returns that turn's task, if it has one. When a child chat finishes, stops, fails or is blocked, a 'Child chats need you' message reaches you after your turn ends, so end your turn instead of polling. mode='auto' starts an idle thread, steers a fully active turn, or queues behind a turn that is not yet steerable. Use queue for a separate follow-up turn after the active one (an idle thread starts it at once; nothing holds it), steer for an in-flight update, or restart to interrupt-and-restart the active turn. clientRequestId makes retries idempotent.`,
   parameters: OrchestratorMcpThreadSendInput,
   success: OrchestratorMcpThreadSendResult,
   failure: OrchestratorMcpFailure,
@@ -334,6 +336,19 @@ const ThreadInterruptTool = Tool.make("t3_thread_interrupt", {
   .annotate(Tool.Title, `Interrupt an ${APP_NAME} thread`)
   .annotate(Tool.Strict, true)
   .annotate(Tool.Destructive, true);
+
+const ThreadForceStopTool = Tool.make("t3_thread_force_stop", {
+  description:
+    "Force stop a thread's specified run after it ignores Stop. Can kill the thread's agent process. Use only when the user asks to force stop. For a delegate, use `task_cancel`.",
+  parameters: OrchestratorMcpThreadForceStopInput,
+  success: OrchestrationV2ForceStopThreadResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Title, `Force stop an ${APP_NAME} thread`)
+  .annotate(Tool.Destructive, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromThreads);
 
 const ThreadHandoffTool = Tool.make("t3_thread_handoff", {
   description:
@@ -423,6 +438,7 @@ export const OrchestratorToolkit = Toolkit.make(
   ThreadSendTool,
   ThreadWaitTool,
   ThreadInterruptTool,
+  ThreadForceStopTool,
   EnvironmentLinksTool,
   EnvironmentLinkTool,
   EnvironmentUnlinkTool,

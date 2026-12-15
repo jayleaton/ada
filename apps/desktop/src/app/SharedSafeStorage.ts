@@ -1,5 +1,5 @@
 /* eslint-disable t3code/no-global-process-runtime -- Encryption identity must be selected before asynchronous application startup. */
-// @effect-diagnostics nodeBuiltinImport:off - compatibility uses an isolated Electron child; credentials travel only over its private IPC pipe.
+// oxlint-disable effecttsgo/node-builtin-import -- compatibility uses an isolated Electron child; credentials travel only over its private IPC pipe.
 import * as NodeCrypto from "node:crypto";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";

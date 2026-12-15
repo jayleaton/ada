@@ -8,11 +8,11 @@ import {
   type ServerSettingsPatch,
 } from "@t3tools/contracts";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, mSource, T, useGT, useMessages, Var } from "gt-react";
 import { RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { isElectron } from "../../env";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
@@ -59,7 +59,7 @@ function hostPlatformLabel(host: ComputerHostView): string {
 /** What a host can do, in the order that decides whether it is usable at all. */
 function hostAbility(
   host: ComputerHostView,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): { readonly text: string; readonly ok: boolean } {
   if (host.accessibility !== true) {
     return { text: resolve(msg("Needs Accessibility permission on that Mac")), ok: false };

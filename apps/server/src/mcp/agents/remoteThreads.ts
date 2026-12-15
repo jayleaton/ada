@@ -421,6 +421,7 @@ export const getRemoteThread = (remote: RemoteEnvironment, threadId: ThreadId) =
       decodeRemoteThread(value).pipe(
         Effect.mapError(
           () =>
+            // oxlint-disable-next-line t3code/require-error-cause -- MCP wire error with no cause field; the agent sees only this message
             new OrchestratorMcpFailure({
               code: "orchestration_error",
               message: `Environment ${remote.environmentId} returned thread ${threadId} in a shape this server cannot read.`,
@@ -560,6 +561,7 @@ export const listRemoteThreadSummaries = (remote: RemoteEnvironment) =>
     Effect.map(({ items }) => items),
     Effect.mapError(
       () =>
+        // oxlint-disable-next-line t3code/require-error-cause -- MCP wire error with no cause field; the agent sees only this message
         new OrchestratorMcpFailure({
           code: "orchestration_error",
           message: `Environment ${remote.environmentId} did not list its threads.`,
@@ -758,12 +760,17 @@ export interface RemoteLaunchInput {
   readonly interactionMode?: ProviderInteractionMode | undefined;
   readonly workspaceStrategy?:
     | { readonly type: "root"; readonly branch?: string | undefined }
-    | { readonly type: "existing_worktree"; readonly worktreePath: string }
+    | {
+        readonly type: "existing_worktree";
+        readonly worktreePath: string;
+        readonly branch?: string | undefined;
+      }
     | {
         readonly type: "worktree";
-        readonly baseRef: string;
+        readonly baseRef?: string | undefined;
         readonly branch?: string | undefined;
         readonly startFromOrigin?: boolean | undefined;
+        readonly repositories?: ReadonlyArray<unknown> | undefined;
       }
     | undefined;
   readonly message?: string | undefined;
@@ -795,10 +802,13 @@ const remoteWorkspace = (
         ),
       );
     case "worktree":
-      return strategy.branch !== undefined || strategy.startFromOrigin === true
+      return strategy.baseRef === undefined ||
+        strategy.branch !== undefined ||
+        strategy.startFromOrigin === true ||
+        strategy.repositories !== undefined
         ? Effect.fail(
             invalid(
-              `${elsewhere} a new worktree takes only baseRef; its branch is named there and it starts from local commits. Omit branch and startFromOrigin.`,
+              `${elsewhere} a new worktree takes only baseRef, and needs it; its branch is named there and it starts from local commits. Omit branch, startFromOrigin and repositories.`,
             ),
           )
         : Effect.succeed({ workspaceMode: "worktree", baseBranch: strategy.baseRef });

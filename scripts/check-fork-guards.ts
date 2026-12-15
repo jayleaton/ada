@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off - hashes test bodies with node:crypto.
+// oxlint-disable effecttsgo/node-builtin-import -- hashes test bodies with node:crypto.
 // Syncs have dropped or loosened the fork's tests for its fixes. Each guard pins one test's
 // title and body hash, so changing it fails here with the fix it protects named.
 // --update re-pins hashes after a reviewed change; --base <ref> lists guarded sources changed.

@@ -17,7 +17,6 @@ import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
-import { m as resolveMessage } from "../../i18n/messages";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
@@ -34,13 +33,15 @@ import { ConnectionDiagnosisDetails, useConnectionDiagnosis } from "./Connection
 import { ConnectionFormField } from "./ConnectionFormField";
 import { ConnectionStatusDot } from "./ConnectionStatusDot";
 import { environmentStatusText } from "./environmentStatusText";
+import type { MessageResolver } from "../../i18n/messages";
 
 function connectionStatusLabel(
   environment: ConnectedEnvironmentSummary,
   connection: EnvironmentConnectionPresentation | undefined,
+  resolve: MessageResolver,
 ): string | null {
   if (!environment.isEnabled && environment.connectionState !== "unsupported") {
-    return resolveMessage(msg({ context: "environment is switched off" })`Off`);
+    return resolve(msg({ context: "environment is switched off" })`Off`);
   }
   return environmentStatusText(
     connection ?? {
@@ -48,6 +49,7 @@ function connectionStatusLabel(
       error: environment.connectionError,
       traceId: environment.connectionErrorTraceId,
     },
+    resolve,
   );
 }
 
@@ -59,16 +61,23 @@ export function ConnectionEnvironmentRow(props: {
   readonly onReconnect: (environmentId: EnvironmentId) => void;
   readonly onRemove: (environmentId: EnvironmentId) => void;
   readonly onSetEnabled: (environmentId: EnvironmentId, enabled: boolean) => void;
+  readonly onSetPinned?: (environmentId: EnvironmentId, pinned: boolean) => void;
+  readonly draftUrl?: string | undefined;
+  readonly onDraftUrlChange?: (environmentId: EnvironmentId, url: string | undefined) => void;
   readonly onUpdate: (
     environmentId: EnvironmentId,
-    updates: { readonly label: string; readonly displayUrl: string },
+    updates: { readonly displayUrl: string },
   ) => Promise<AtomCommandResult<unknown, unknown>>;
 }) {
   const gt = useGT();
   const m = useMessages();
   const navigation = useNavigation();
-  const [label, setLabel] = useState(props.environment.environmentLabel);
-  const [url, setUrl] = useState(props.environment.displayUrl);
+  const [localUrl, setLocalUrl] = useState(props.environment.displayUrl);
+  const url = props.draftUrl ?? localUrl;
+  const setUrl = (nextUrl: string) => {
+    setLocalUrl(nextUrl);
+    props.onDraftUrlChange?.(props.environment.environmentId, nextUrl);
+  };
   const serverConfig = useAtomValue(
     serverEnvironment.configValueAtom(props.environment.environmentId),
   );
@@ -97,7 +106,7 @@ export function ConnectionEnvironmentRow(props: {
   const activity = enabled ? networkMemberActivityLabel(member, "phone") : null;
   const diagnosis = activity === null ? connectionDiagnosis : null;
   const statusLabel =
-    activity ?? connectionStatusLabel(props.environment, presentation?.connection);
+    activity ?? connectionStatusLabel(props.environment, presentation?.connection, m);
   const statusTraceId = enabled ? props.environment.connectionErrorTraceId : null;
   const hasConnectionFailure =
     activity === null && enabled && props.environment.connectionError !== null;
@@ -109,11 +118,13 @@ export function ConnectionEnvironmentRow(props: {
     (props.environment.connectionState === "connecting" ||
       props.environment.connectionState === "reconnecting");
   const handleSave = async () => {
+    const trimmedUrl = url.trim();
     const result = await props.onUpdate(props.environment.environmentId, {
-      label: label.trim(),
-      displayUrl: url.trim(),
+      displayUrl: trimmedUrl,
     });
     if (AsyncResult.isSuccess(result)) {
+      setLocalUrl(trimmedUrl);
+      props.onDraftUrlChange?.(props.environment.environmentId, undefined);
       props.onToggle();
       return;
     }
@@ -121,7 +132,7 @@ export function ConnectionEnvironmentRow(props: {
     Dialog.alert(
       gt`Could not update environment`,
       error instanceof Error
-        ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
+        ? (errorDisplayMessage(error, m) ?? error.message)
         : gt`The environment could not be updated.`,
     );
   };
@@ -202,6 +213,32 @@ export function ConnectionEnvironmentRow(props: {
           ) : null}
         </Pressable>
 
+        {props.onSetPinned ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              props.environment.isPinned
+                ? gt`Unpin ${{ environment: props.environment.environmentLabel }}`
+                : gt`Pin ${{ environment: props.environment.environmentLabel }}`
+            }
+            accessibilityState={{ selected: props.environment.isPinned }}
+            onPress={() =>
+              props.onSetPinned?.(props.environment.environmentId, !props.environment.isPinned)
+            }
+            className="min-h-10 min-w-10 items-center justify-center rounded-xl active:opacity-65"
+          >
+            <SymbolView
+              name="pin"
+              size={15}
+              tintColorClassName={
+                props.environment.isPinned ? "accent-foreground" : "accent-icon-muted"
+              }
+              type="monochrome"
+            />
+          </Pressable>
+        ) : null}
+
+        {props.opensDetails ? <View className="h-6 w-px bg-icon-muted opacity-60" /> : null}
         <ThemedSwitch
           accessibilityLabel={gt`Show ${{ environment: props.environment.environmentLabel }} in this app`}
           style={{ alignSelf: "center" }}
@@ -209,26 +246,28 @@ export function ConnectionEnvironmentRow(props: {
           onValueChange={(next) => props.onSetEnabled(props.environment.environmentId, next)}
           value={enabled}
         />
-        <Pressable
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          onPress={props.onToggle}
-          style={{
-            minWidth: 44,
-            minHeight: 44,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <SymbolView
-            name={props.opensDetails ? "chevron.right" : "chevron.down"}
-            size={12}
-            tintColorClassName="accent-icon-subtle"
-            type="monochrome"
-            style={{ transform: [{ rotate: props.expanded ? "180deg" : "0deg" }] }}
-          />
-        </Pressable>
+        {!props.opensDetails ? (
+          <Pressable
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            onPress={props.onToggle}
+            style={{
+              minWidth: 44,
+              minHeight: 44,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <SymbolView
+              name="chevron.down"
+              size={12}
+              tintColorClassName="accent-icon-subtle"
+              type="monochrome"
+              style={{ transform: [{ rotate: props.expanded ? "180deg" : "0deg" }] }}
+            />
+          </Pressable>
+        ) : null}
       </View>
 
       {/* Opens in place without a resize or fade: those animations held the details back for
@@ -246,15 +285,6 @@ export function ConnectionEnvironmentRow(props: {
               }
             />
           ) : null}
-          <ConnectionFormField
-            label={gt({ context: "noun, environment name field" })`Label`}
-            autoCapitalize="words"
-            autoCorrect={false}
-            placeholder={gt`My MacBook`}
-            value={label}
-            onChangeText={setLabel}
-          />
-
           <ConnectionFormField
             label="URL"
             autoCapitalize="none"

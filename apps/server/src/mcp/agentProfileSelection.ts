@@ -24,6 +24,7 @@ export const resolveMcpProfileSelection = Effect.fn("resolveMcpProfileSelection"
   const library = yield* settings.getSettings.pipe(
     Effect.mapError(
       () =>
+        // oxlint-disable-next-line t3code/require-error-cause -- MCP wire error with no cause field; the agent sees only this message
         new OrchestratorMcpFailure({
           code: "orchestration_error",
           message: `Agent profileId '${profileId}' could not be resolved: this environment's agent settings could not be read.`,

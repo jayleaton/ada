@@ -5,9 +5,9 @@ import {
   stopComputerTasks,
 } from "@t3tools/client-runtime/state/computer";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { getMessages } from "gt-react-native";
 
 import { connectionAtomRuntime } from "../connection/runtime";
-import { m } from "../i18n/messages";
 import { appAtomRegistry } from "./atom-registry";
 import { environmentPresentations } from "./presentation";
 
@@ -43,9 +43,9 @@ export function useComputerHosts() {
   return useAtomValue(computerEnvironment.hosts);
 }
 
-export function stopComputerTask(input: {
+export async function stopComputerTask(input: {
   readonly environmentId: EnvironmentId;
   readonly taskId: string;
 }): Promise<string | null> {
-  return stopComputerTasks(appAtomRegistry, computerEnvironment, input, m);
+  return stopComputerTasks(appAtomRegistry, computerEnvironment, input, await getMessages());
 }

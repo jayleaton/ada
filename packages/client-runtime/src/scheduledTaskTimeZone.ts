@@ -1,5 +1,18 @@
 import * as DateTime from "effect/DateTime";
 
+export function nextLocalHour(now: number): Date {
+  const next = DateTime.toDate(DateTime.makeUnsafe(now));
+  const offset = next.getTimezoneOffset();
+  next.setHours(next.getHours() + 1, 0, 0, 0);
+  // A repeated local hour can resolve to its earlier, already past occurrence.
+  if (next.getTime() <= now) {
+    next.setUTCMinutes(next.getUTCMinutes() + offset - next.getTimezoneOffset());
+  }
+  // A partial-hour DST gap can normalize a nonexistent 02:00 to 02:30.
+  if (next.getMinutes() !== 0) next.setMinutes(60, 0, 0);
+  return next;
+}
+
 const MINUTE_MS = 60_000;
 
 /** Offset from UTC in minutes, read from numeric date parts rather than the zone name. */
@@ -33,6 +46,8 @@ function offsetLabel(minutes: number): string {
   return `GMT${minutes < 0 ? "-" : "+"}${hours}${rest === 0 ? "" : `:${String(rest).padStart(2, "0")}`}`;
 }
 
+const zoneNameFormats = new Map<string, Intl.DateTimeFormat>();
+
 /**
  * Short label for the server zone a fixed-time schedule runs in (PST/PDT, GMT+7), at the run
  * time when there is one and now otherwise, so the editor and the list name it the same way.
@@ -47,12 +62,12 @@ export function scheduleTimeZoneLabel(
     const at = runAt
       ? DateTime.toEpochMillis(DateTime.makeUnsafe(runAt))
       : DateTime.toEpochMillis(DateTime.nowUnsafe());
-    const name = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      timeZoneName: "short",
-    })
-      .formatToParts(at)
-      .find((part) => part.type === "timeZoneName")?.value;
+    let format = zoneNameFormats.get(timeZone);
+    if (format === undefined) {
+      format = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" });
+      zoneNameFormats.set(timeZone, format);
+    }
+    const name = format.formatToParts(at).find((part) => part.type === "timeZoneName")?.value;
     // Hermes on iOS can return "GMT+7" as a bare "GMT" name, which would claim the wrong zone.
     return name === "GMT" ? offsetLabel(zoneOffsetMinutes(timeZone, at)) : name;
   } catch {

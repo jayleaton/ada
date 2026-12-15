@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { ProviderInstanceId } from "@t3tools/contracts";
@@ -15,6 +16,7 @@ const layer = TestProviderHost.layer({ runBackgroundWork: false }).pipe(
   Layer.provideMerge(NodeServices.layer),
   Layer.provideMerge(idAllocatorLayer),
   Layer.provideMerge(McpProviderSessions.layer),
+  Layer.provide(NodeCrypto.layerSecureRandom),
 );
 const input = {
   instanceId: ProviderInstanceId.make("commandcode-test"),

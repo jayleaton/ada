@@ -35,7 +35,7 @@ const STAPLE_RETRY = { schedule: Schedule.exponential("10 seconds"), times: 5 };
 
 class NotaryCredentialsMissingError extends Schema.TaggedError<NotaryCredentialsMissingError>()(
   "NotaryCredentialsMissingError",
-  {},
+  { cause: Schema.Defect() },
 ) {
   override get message(): string {
     return "Signed macOS builds must be notarized: set APPLE_API_KEY (path to the .p8), APPLE_API_KEY_ID and APPLE_API_ISSUER.";
@@ -43,10 +43,11 @@ class NotaryCredentialsMissingError extends Schema.TaggedError<NotaryCredentials
 }
 
 const NotaryCredentials = Config.all({
+  // oxlint-disable-next-line t3code/prefer-redacted-config -- A path to the .p8 key file, not the key.
   apiKey: Config.String("APPLE_API_KEY"),
   apiKeyId: Config.String("APPLE_API_KEY_ID"),
   apiIssuer: Config.String("APPLE_API_ISSUER"),
-}).pipe(Effect.mapError(() => new NotaryCredentialsMissingError()));
+}).pipe(Effect.mapError((cause) => new NotaryCredentialsMissingError({ cause })));
 
 const collectText = <E>(stream: Stream.Stream<Uint8Array, E>) =>
   stream.pipe(

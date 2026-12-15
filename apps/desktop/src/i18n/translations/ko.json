@@ -1,4 +1,5 @@
 {
+  "9acbe4a4b4f8d92e": "Enter the root URL of a running Ada development server on this device, your LAN or your tailnet.",
   "0d4569fb5cff90e0": "새 버전을 확인하는 중…",
   "be924a534cb8ecc5": [
     "버전 ",
@@ -6,25 +7,11 @@
     "을(를) 사용할 수 있습니다. 문제가 수정되었을 수 있습니다."
   ],
   "72dea87608e4858d": [["version"], "(으)로 업데이트"],
-  "833835779dbb8ff2": ["Downloading ", ["version"], ". Ada restarts when the download is done."],
-  "df9791e2adfcdd40": [
-    "Downloading ",
-    ["version"],
-    " (",
-    ["percent"],
-    "%). Ada restarts when the download is done."
-  ],
-  "bf2b26aeee1552f1": [
-    "버전 ",
-    ["version"],
-    "은(는) 이 컴퓨터에서 정상적으로 시작되었습니다. 되돌아가려면 다운로드하여 설치하세요."
-  ],
-  "518893f91e445430": [["version"], " 다운로드"],
-  "60372d4553a730fd": "릴리스 페이지에서 다른 버전을 받으세요.",
   "c53bda742e62e95f": "릴리스 열기",
   "2a1bb6d6e945a5e9": "세부 정보 복사",
   "36376190a4b2e0fa": "종료",
   "8ac85f6f6b935f15": "서버가 출력을 남기지 않았습니다.",
+  "114e556f560f5647": "This version of Ada does not support the database’s migration history. Use the build that last wrote to the database or install a compatible update.",
   "37f0dfe8cede1a21": [
     "Version ",
     ["version"],
@@ -110,5 +97,54 @@
   "699e785bd8e7ccee": "이메일 주소 복사",
   "7b82ecc522028dbb": "이미지 복사",
   "a99041bf11de0677": "데스크톱 구성",
-  "4188ef53a7b02ef1": "이미지"
+  "4188ef53a7b02ef1": "이미지",
+  "a296e790f9a214aa": [["requestedApp"], "(으)로 전환하시겠습니까?"],
+  "0ce4afa127b42905": [
+    "전환하면 ",
+    ["runningApp"],
+    "이(가) 종료됩니다. 로컬 터미널의 명령이 중지되고 실행 중인 에이전트가 중단될 수 있습니다."
+  ],
+  "ca6445ddae9080f7": [["requestedApp"], "(으)로 전환"],
+  "a1f25b9eb19f653d": [["requestedApp"], "(으)로 전환할 수 없습니다"],
+  "e596d72661bcd5cc": "앱이 여전히 설치되어 있고 앱을 열 권한이 있는지 확인하세요.",
+  "bc6141a0927f0417": [
+    "이 메시지 후 ",
+    ["runningApp"],
+    "이(가) 종료됩니다. 계속하려면 ",
+    ["requestedApp"],
+    "을(를) 직접 여세요."
+  ],
+  "be9c862bf6362cf6": "index.html이 있는 빌드 폴더의 전체 경로를 입력하세요.",
+  "2fcf62b16083c240": "프런트엔드 설정을 저장하지 못했습니다",
+  "6c20f0e321c37953": [["version"], "을(를) 다운로드하는 중입니다."],
+  "c94fd55a1205c79a": [["version"], "을(를) 다운로드하는 중입니다(", ["percent"], "%)."],
+  "542df728e6d87def": "릴리스 페이지에서 업데이트를 확인하세요.",
+  "4b99117c06a10209": ["버전 ", ["version"], ". 로그: ", ["logDir"]],
+  "8d0e24a49eef1cd1": "개발 서버를 확인한 후 다시 시도하세요.",
+  "84da4a267b180590": "이 폴더에 웹 앱을 빌드하세요. index.html이 생기면 창이 다시 로드됩니다.",
+  "248cca9d2ff58753": "사용자 지정 프런트엔드를 사용할 수 없음",
+  "54aa046892677e0e": "다시 시도",
+  "986a47a9a75b3176": "기본 제공 프런트엔드 사용",
+  "3dc72d36f773ee32": "나가기",
+  "21da1557b49dac2b": "머무르기",
+  "91e43e48467582a4": "이 페이지에서 나가시겠습니까?",
+  "024cc23f99870bbd": "변경사항이 저장되지 않을 수 있습니다.",
+  "1cf3eda3c00343a1": "AppImage의 압축을 풀었다면 바로 가기가 원본 AppImage를 열도록 변경하거나 Ubuntu 또는 Debian에서 .deb 패키지를 설치하세요. 패키지 관리자로 설치했다면 해당 관리자로 업데이트하세요.",
+  "dd0d11e600a7b1c0": "사용자 지정 프런트엔드 사용…",
+  "2460235e5d97a094": "저장된 프런트엔드를 사용할 수 없음",
+  "65b878f79a7dbd5a": "기본 프런트엔드로 복원",
+  "0ab7f3c4b5dc0f32": "앱에 포함된 프런트엔드로 복원",
+  "cfbdf75fdb0c8102": "사용자 지정 프런트엔드",
+  "16802908e2fbc495": "Ada will load this frontend at startup. Switch back anytime from View.",
+  "8186594f19285dea": "개발 서버 URL 또는 빌드 폴더",
+  "d0e24bc088b596e9": "찾아보기…",
+  "823f1de841139edb": "신뢰하는 코드만 사용하세요.",
+  "bcc8af7701664bbc": "이 프런트엔드와 이후 변경 사항은 연결된 환경에 접근하고 사용자의 권한으로 명령을 실행할 수 있습니다.",
+  "9b93b3c15f62a3ed": "Use at your own risk.",
+  "da5fddb339325f89": "사용자 지정 프런트엔드 가이드",
+  "cb27bf7770f47446": "신뢰하고 사용",
+  "0b5b18ce5695dd0c": "프런트엔드 서버의 식별 정보가 변경되었습니다",
+  "15966797423d9820": "이 프런트엔드 서버를 신뢰하시겠습니까?",
+  "b98a6454af6f04d4": "암호화되지 않은 HTTP를 사용하면 코드와 핫 리로드 트래픽이 노출될 수 있습니다. 공유 네트워크에서는 HTTPS 또는 Tailscale을 사용하세요.",
+  "4a406815f8830c75": "이 지문과 서버 터미널에 표시된 지문을 비교하세요. 두 지문이 일치하고 네트워크를 신뢰할 수 있을 때만 계속하세요."
 }

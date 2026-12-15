@@ -49,7 +49,9 @@ export type Mac = {
 
 /** A window as a look reads it: the observation, and a PNG of it when asked or when it lists no controls. */
 const REAL_CLOCK = {
+  // oxlint-disable-next-line effecttsgo/global-date -- The helper is plain Node outside any Effect runtime.
   now: () => Date.now(),
+  // oxlint-disable-next-line effecttsgo/global-timers -- The helper is plain Node outside any Effect runtime.
   sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
 };
 

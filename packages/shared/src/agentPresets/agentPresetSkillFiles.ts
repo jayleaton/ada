@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Runs at server build time and in dev, where the skills pool is on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- Runs at server build time and in dev, where the skills pool is on disk.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 

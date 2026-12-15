@@ -8,6 +8,7 @@ export const ru: Messages = {
     socialImageAlt: `${APP_NAME}: открытый пульт управления ИИ-агентами для программирования. Claude Code, Codex, Cursor, OpenCode, Grok Build и Antigravity.`,
     homeLabel: `Главная страница ${APP_NAME}`,
     docs: "Документация",
+    webApp: "Веб-версия",
     download: "Скачать",
     starsLabel: `Поставить звезду ${APP_NAME} на GitHub, звёзд: {stars}`,
     githubStars: "{stars} звёзд на GitHub",
@@ -19,7 +20,7 @@ export const ru: Messages = {
     description: `${APP_NAME}. Открытый пульт управления ИИ-агентами для программирования.`,
     heroTitle: [APP_SLOGAN],
     heroSub:
-      "Управляйте Claude Code, Codex, Antigravity, OpenCode и Grok Build из одного окна. Пользуйтесь своей подпиской. Форкайте всё целиком.",
+      "Управляйте Claude Code, Codex, Antigravity, OpenCode, Grok Build и Muse Code из одного окна. Пользуйтесь своей подпиской. Форкайте всё целиком.",
     downloadForMac: "Скачать для macOS",
     downloadForWindows: "Скачать для Windows",
     downloadForLinux: "Скачать для Linux",
@@ -73,7 +74,10 @@ export const ru: Messages = {
     nightly: "Nightly",
     intelNote: "Mac на Intel? {link}.",
     intelLink: "Скачайте сборку x64",
-    armNote: "На ARM? Скачайте {deb} или {appimage} для arm64.",
+    linuxNote:
+      "Для обновления из приложения установите пакет .deb или запускайте файл AppImage напрямую. Распакованные копии не могут обновляться самостоятельно.",
+    mobile: "Мобильные приложения",
+    iphoneIpad: "iPhone и iPad",
     terminal: "Терминал",
     allBuilds: "Все сборки на {link}",
     releasesPage: "странице релизов GitHub",

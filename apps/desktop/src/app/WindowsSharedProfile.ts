@@ -1,5 +1,5 @@
 /* eslint-disable t3code/no-global-process-runtime -- Must relaunch before the Effect runtime or application services start. */
-// @effect-diagnostics nodeBuiltinImport:off - Windows must choose its encryption profile before Electron initializes, ahead of asynchronous application services.
+// oxlint-disable effecttsgo/node-builtin-import -- Windows must choose its encryption profile before Electron initializes, ahead of asynchronous application services.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as Electron from "electron";
