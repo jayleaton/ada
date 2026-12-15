@@ -943,7 +943,8 @@ const WsServerProbeRpc = Rpc.make(WS_METHODS.serverProbe, {
   error: EnvironmentAuthorizationError,
 });
 
-const WsServerGetConfigRpc = Rpc.make(WS_METHODS.serverGetConfig, {
+/** Leaves `keybindings` and `issues` empty; `subscribeServerConfig` carries them. */
+export const WsServerGetConfigRpc = Rpc.make(WS_METHODS.serverGetConfig, {
   payload: Schema.Struct({
     /** As on `subscribeServerConfig`. */
     agentSkillBodiesOnDemand: Schema.optional(Schema.Boolean),

@@ -2567,6 +2567,8 @@ export const layerWsRpc = (
             usageLimitsCommand: false,
             workspaceSnapshotsOnDemand: false,
             deferOpenDiscovery: false,
+            // Shipped phones fail this whole reply on one command they do not know, and no client reads the rules here.
+            omitKeybindings: true,
             agentSkillBodiesOnDemand: input.agentSkillBodiesOnDemand === true,
           }),
         [WS_METHODS.serverGetAgentSkills]: (input) =>

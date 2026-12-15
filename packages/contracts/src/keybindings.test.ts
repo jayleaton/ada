@@ -1,4 +1,5 @@
 import { assert, it } from "@effect/vitest";
+import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 
@@ -34,6 +35,24 @@ it.effect("drops resolved rules with commands this build does not know", () =>
       parsed.map((rule) => rule.command),
       ["terminal.toggle", "filePicker.toggle"],
     );
+  }),
+);
+
+it.effect("an RPC reply survives a command this build does not know", () =>
+  Effect.gen(function* () {
+    const reply = Schema.toCodecJson(
+      Schema.Exit(
+        Schema.Struct({ keybindings: ResolvedKeybindingsConfig }),
+        Schema.Never,
+        Schema.Never,
+      ),
+    );
+    const known = { command: "terminal.toggle" as const, shortcut };
+    const exit = yield* decode(reply, {
+      _tag: "Success",
+      value: { keybindings: [{ command: "someFuture.toggle", shortcut }, known] },
+    });
+    assert.deepEqual(exit, Exit.succeed({ keybindings: [known] }));
   }),
 );
 

@@ -37,6 +37,7 @@ import {
   WS_METHODS,
   WsRpcGroup,
   WsServerRefreshProvidersRpc,
+  WsServerGetConfigRpc,
   WsSubscribeServerConfigRpc,
   type AuthAccessStreamEvent,
   type OrchestrationV2AppThread,
@@ -1667,6 +1668,88 @@ it.effect("access changes made while the snapshot loads reach the client after i
         Layer.mock(ServerBrowser.ServerBrowser)({}),
       ),
     ),
+  ),
+);
+
+it.effect("server.getConfig leaves out keybindings, which older clients cannot all decode", () =>
+  Effect.gen(function* () {
+    const keybindings = yield* Keybindings.Keybindings;
+    assert.isNotEmpty((yield* keybindings.getSnapshot).keybindings);
+    const client = yield* RpcTest.makeClient(RpcGroup.make(WsServerGetConfigRpc)).pipe(
+      Effect.provide(
+        layerWsRpc(
+          {
+            sessionId: AuthSessionId.make("config-test"),
+            subject: "config-test",
+            method: "browser-session-cookie",
+            scopes: [],
+          },
+          yield* ServerBrowser.ServerBrowser,
+          yield* McpGatewayBroker.McpGatewayBroker,
+          yield* ClientFocusBroker.ClientFocusBroker,
+          () => Effect.void,
+          { secretReferences: true },
+        ).pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              layerUnusedConfigRpcServices,
+              Layer.mock(ExternalLauncher.ExternalLauncher)({
+                resolveAvailableEditors: () => Effect.succeed([]),
+                resolveFileManagerRevealKind: () => Effect.undefined,
+              }),
+              Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+              Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({
+                resolveTargets: () => Effect.succeed([]),
+              }),
+              Layer.mock(DirectEndpoints.DirectEndpoints)({ resolve: () => Effect.succeed([]) }),
+              Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+                scratchRoot: Effect.succeedNone,
+                namedProjectsRoot: process.cwd(),
+              }),
+              Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
+              Layer.mock(UsageLimitSources.UsageLimitSources)({}),
+              Layer.mock(ServerEnvironment.ServerEnvironment)({
+                getDescriptor: Effect.succeed({
+                  environmentId: EnvironmentId.make("config-test"),
+                  label: "Config test",
+                  platform: { os: "linux", arch: "x64" },
+                  serverVersion: "0.0.0",
+                  capabilities: { repositoryIdentity: false },
+                }),
+              }),
+              Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+                getDescriptor: () =>
+                  Effect.succeed({
+                    policy: "loopback-browser",
+                    bootstrapMethods: [],
+                    sessionMethods: ["browser-session-cookie"],
+                    sessionCookieName: "config-test-session",
+                  }),
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    const config = yield* client[WS_METHODS.serverGetConfig]({});
+
+    assert.deepEqual(config.keybindings, []);
+    assert.equal(config.environment.label, "Config test");
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        Layer.fresh(layerConfigSources),
+        Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
+        Layer.mock(ServerBrowser.ServerBrowser)({}),
+        Layer.mock(McpGatewayBroker.McpGatewayBroker)({
+          view: () => ({ grants: {}, refusals: {} }),
+          available: () => false,
+        }),
+        Layer.mock(ClientFocusBroker.ClientFocusBroker)({}),
+      ),
+    ),
+    Effect.scoped,
   ),
 );
 
