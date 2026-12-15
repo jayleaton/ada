@@ -696,7 +696,7 @@ const sessionUpdated = (
     status,
     cwd,
     model: null,
-    capabilities: CodexProviderCapabilitiesV2,
+    capabilities: CodexProviderCapabilities,
     createdAt: at(0),
     updatedAt: at(0),
     lastError: null,

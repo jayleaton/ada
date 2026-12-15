@@ -23,7 +23,8 @@ import {
 } from "../../onboarding/firstRun.logic";
 import { environmentProjects } from "../../state/projects";
 import { primaryServerConfigAtom, primaryServerWelcomeAtom } from "../../state/server";
-import { allEnvironmentShellsBootstrappedAtom, environmentShell } from "../../state/shell";
+import { allEnvironmentShellsBootstrappedAtom } from "../../state/entities";
+import { environmentShell } from "../../state/shell";
 import { environmentThreadShells } from "../../state/threads";
 import { Button } from "../ui/button";
 import { APP_NAME } from "@t3tools/shared/branding";

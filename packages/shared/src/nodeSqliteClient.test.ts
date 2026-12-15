@@ -944,15 +944,13 @@ it.effect("keeps checkpointing in the worker after a transient lock", () =>
           checkpointer.unref();
         });
       });
-      // Each write passes the checkpoint threshold; the first three checks hit the lock.
-      const writes = Effect.forEach(
-        Array.from({ length: 6 }),
-        () =>
-          sql`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
-          INSERT INTO pages SELECT randomblob(4000) FROM n`,
-      );
-      yield* Effect.all([checkpointed, writes], { concurrency: 2 });
-      assert.deepEqual(yield* sql`SELECT COUNT(*) FROM pages`.values, [[6000]]);
+      // Each write passes the checkpoint threshold, and writes in one notify window share a
+      // check, so keep writing until a check gets past the three locked ones.
+      const write = sql`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
+          INSERT INTO pages SELECT randomblob(4000) FROM n`;
+      yield* Effect.race(checkpointed, Effect.forever(sql.withTransaction(write)));
+      const count = Number((yield* sql`SELECT COUNT(*) FROM pages`.values)[0]?.[0]);
+      assert.isTrue(count >= 1000 && count % 1000 === 0);
     }).pipe(Effect.provide(SqliteClient.layer({ filename, writerWorker: true })));
   }).pipe(
     Effect.ensuring(Effect.sync(() => (lockedCheckpointStatements.count = 0))),

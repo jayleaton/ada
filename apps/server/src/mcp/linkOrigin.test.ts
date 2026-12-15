@@ -112,6 +112,7 @@ const makeTestLayer = () => {
     Layer.provide(FetchHttpClient.layer),
   );
   const layerSupport = McpToolkitSupport.layerMcpToolkitSupport.pipe(
+    Layer.provide(Layer.mock(TailnetDevices.TailnetDevices)({})),
     Layer.provideMerge(layerPeers),
     Layer.provideMerge(layerOrchestration),
     Layer.provideMerge(layerSecrets),

@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off - Promise-based checks for React handlers, outside an Effect runtime.
+// oxlint-disable effecttsgo/global-timers -- Promise-based checks for React handlers, outside an Effect runtime.
 import {
   type EnvironmentId,
   PROVIDER_DISPLAY_NAMES,

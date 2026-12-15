@@ -322,11 +322,8 @@ const layerSecretRequestsProvided = SecretRequests.layer.pipe(
 const layerTodoServiceProvided = TodoService.layer.pipe(Layer.provide(ProjectStore.layer));
 const layerThreadTaskProvided = ThreadTaskService.layer.pipe(
   Layer.provide(
-    Layer.mergeAll(
-      layerOrchestratorProvided,
-      ProjectionStore.layer,
-      layerEventSink,
-      EffectOutbox.layer,
+    Layer.mergeAll(layerOrchestratorProvided, layerEventSink, EffectOutbox.layer).pipe(
+      Layer.provideMerge(ProjectionStore.layer),
     ),
   ),
 );
@@ -445,7 +442,9 @@ export const layerScheduledTask = layerScheduledTaskProvided.pipe(Layer.provide(
 export const layerProduction = Layer.mergeAll(
   WorktreeBranchSync.layer.pipe(Layer.provide(layerThreadManagementProvided)),
   // Remote settlement effects reach other environments through the server's broker.
-  layerCore.pipe(Layer.provide(RemoteSettlementCascade.layer.pipe(Layer.provide(EffectOutbox.layer)))),
+  layerCore.pipe(
+    Layer.provide(RemoteSettlementCascade.layer.pipe(Layer.provide(EffectOutbox.layer))),
+  ),
   layerManagedProjectFoldersProvided,
   layerThreadLaunchProvided,
   layerThreadImportProvided,
@@ -463,7 +462,11 @@ export const layerProduction = Layer.mergeAll(
   EffectOutbox.layerPruneWorker.pipe(Layer.provide(EffectOutbox.layer)),
   ThreadHistoryTrim.layer.pipe(Layer.provide(Layer.merge(layerEventSink, IdAllocator.layer))),
   RemoteParentSettlement.layer.pipe(
-    Layer.provide(Layer.mergeAll(ProjectionStore.layer, layerEventSink, layerOrchestratorProvided)),
+    Layer.provide(
+      Layer.merge(layerEventSink, layerOrchestratorProvided).pipe(
+        Layer.provideMerge(ProjectionStore.layer),
+      ),
+    ),
   ),
 ).pipe(
   Layer.provide(ResourceCleanupService.layer.pipe(Layer.provide(layerScheduledTaskProvided))),

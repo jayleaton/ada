@@ -9,6 +9,7 @@ import * as Predicate from "effect/Predicate";
 import * as ServerSettings from "../serverSettings.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import { APP_NAME } from "@t3tools/shared/branding";
 
 export class McpSignInNotices extends Context.Service<
   McpSignInNotices,
@@ -77,7 +78,7 @@ const make = Effect.gen(function* () {
               type: "system_notice",
               message: requested
                 ? `Sign in to ${server} to finish setting it up.`
-                : `Sign in to ${server} in T3 Code for the agent to use it.`,
+                : `Sign in to ${server} in ${APP_NAME} for the agent to use it.`,
               mcpSignIn: requested ? { server, requested: true } : { server },
             },
           },

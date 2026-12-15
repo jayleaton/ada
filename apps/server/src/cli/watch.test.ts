@@ -1,5 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-// @effect-diagnostics nodeBuiltinImport:off - the cross-process proof needs a real HTTP server and real child processes.
+// oxlint-disable effecttsgo/node-builtin-import -- the cross-process proof needs a real HTTP server and real child processes.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";

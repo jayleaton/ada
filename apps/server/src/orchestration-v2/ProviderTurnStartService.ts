@@ -2964,7 +2964,7 @@ export const layer: Layer.Layer<
             ? yield* syncAgentSkillFiles({
                 cwd:
                   resolvedRuntimePolicy.cwd ??
-                  Option.getOrThrow(yield* projects.getById(projection.thread.projectId))
+                  Option.getOrThrow(yield* projects.getShell(projection.thread.projectId))
                     .workspaceRoot,
                 threadId: projection.thread.id,
                 skills: profileContent.skills,

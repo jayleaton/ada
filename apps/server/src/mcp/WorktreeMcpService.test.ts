@@ -23,6 +23,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
+import * as TailnetDevices from "../peer/TailnetDevices.ts";
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -215,6 +216,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
     Layer.provide(FetchHttpClient.layer),
   );
   const layerSupport = McpToolkitSupport.layerMcpToolkitSupport.pipe(
+    Layer.provide(Layer.mock(TailnetDevices.TailnetDevices)({})),
     Layer.provideMerge(layerPeers),
     Layer.provideMerge(layerBaseThreads),
     Layer.provideMerge(layerSecrets),

@@ -120,6 +120,7 @@ export function pullRequestServiceTestLayer(
     routingIdentity: unused("PullRequestService.routingIdentity"),
     withRoutingCredential: (_input, operation) => operation,
     summary: unused("PullRequestService.summary"),
+    requiredChecks: unused("PullRequestService.requiredChecks"),
     batchesReads: () => Effect.succeed(true),
     stack: () => Effect.succeed(null),
     subscribeMerges: Effect.succeed(Stream.empty),

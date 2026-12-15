@@ -82,9 +82,7 @@ export const updateOutdatedHost = Effect.fn("clientRuntime.connection.updateOutd
     const webSocketConstructor = yield* Socket.WebSocketConstructor;
     const httpClient = yield* HttpClient.HttpClient;
     const { entry, prepared, descriptor } = yield* reachOutdatedHost(environmentId);
-    const clearBlock = Effect.gen(function* () {
-      yield* registry.setCompatibility(environmentId, null);
-    });
+    const clearBlock = Effect.suspend(() => registry.setCompatibility(environmentId, null));
 
     // A host updated by hand is already compatible, and a bare socket would be
     // rejected with 426, so there is nothing to update.

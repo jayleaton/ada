@@ -170,7 +170,7 @@ export const allEnvironmentShellsBootstrappedAtom = createAllEnvironmentShellsBo
     ),
   ),
   networkMemberIdsAtom,
-  requiresPrimaryEnvironment: expectsPrimaryEnvironment(),
+  requiresPrimaryEnvironment: expectsPrimaryEnvironment,
 });
 
 // Only the scheduled task destination picker reads this, so it reseeds from live rows on each open.

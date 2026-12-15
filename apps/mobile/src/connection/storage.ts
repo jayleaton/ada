@@ -2,7 +2,6 @@ import {
   clearConnectOnlyEnvironments,
   type ConnectOnlyEnvironment,
   registerConnectionInCatalog,
-  forgetRemovedConnectionsInCatalog,
   removeConnectionFromCatalog,
   setConnectionEnabledInCatalog,
   setConnectionPinnedInCatalog,
@@ -74,10 +73,6 @@ export const layer = Layer.effectContext(
         Effect.map((document) => document.disabledEnvironmentIds),
         Effect.mapError((error) => targetPersistenceError("list-disabled-targets", error)),
       ),
-      listRemoved: catalog.read.pipe(
-        Effect.map((document) => document.removedEnvironmentIds ?? []),
-        Effect.mapError((error) => targetPersistenceError("list-targets", error)),
-      ),
       listPinned: catalog.read.pipe(
         Effect.map((document) => document.pinnedEnvironmentIds),
         Effect.mapError((error) => targetPersistenceError("list-pinned-targets", error)),
@@ -112,9 +107,6 @@ export const layer = Layer.effectContext(
               Effect.mapError((error) => targetPersistenceError("set-connection-enabled", error)),
             ),
       ),
-      forgetRemoved: catalog
-        .update(forgetRemovedConnectionsInCatalog)
-        .pipe(Effect.mapError((error) => targetPersistenceError("remove-connection", error))),
       setPinned: Effect.fn("Persistence.ConnectionRegistrationStore.setPinned")(
         (environmentId, pinned) =>
           catalog

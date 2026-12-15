@@ -1173,18 +1173,18 @@ describe("RpcSessionFactory", () => {
         yield* TestClock.adjust(0);
         expect(closedFiber.pollUnsafe()).toBeUndefined();
 
-        yield* TestClock.adjust("15 seconds");
+        yield* TestClock.adjust("30 seconds");
         expect(yield* Fiber.join(closedFiber)).toMatchObject({
           _tag: "ConnectionTransientError",
           reason: "transport",
           detail:
-            "Test environment stopped responding for 15s. It may be overloaded, asleep, or off the network.",
+            "Test environment stopped responding for 30s. It may be overloaded, asleep, or off the network.",
         });
       }),
   );
 
   it.effect(
-    "probes after a delayed 10s ping tick and preserves the 15s timeout on the next idle interval",
+    "probes after a delayed 10s ping tick and preserves the 30s timeout on the next idle interval",
     () =>
       Effect.gen(function* () {
         const baseClock = yield* Clock.Clock;
@@ -1241,14 +1241,14 @@ describe("RpcSessionFactory", () => {
         expect(sentPings()).toHaveLength(2);
         expect(closedFiber.pollUnsafe()).toBeUndefined();
 
-        yield* TestClock.adjust("4999 millis");
+        yield* TestClock.adjust("19999 millis");
         expect(closedFiber.pollUnsafe()).toBeUndefined();
         yield* TestClock.adjust("1 millis");
         expect(yield* Fiber.join(closedFiber)).toMatchObject({
           _tag: "ConnectionTransientError",
           reason: "transport",
           detail:
-            "Test environment stopped responding for 15s. It may be overloaded, asleep, or off the network.",
+            "Test environment stopped responding for 30s. It may be overloaded, asleep, or off the network.",
         });
       }),
   );

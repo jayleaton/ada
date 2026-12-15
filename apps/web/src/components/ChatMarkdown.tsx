@@ -460,8 +460,10 @@ function safeUrl(value: string): string {
 const parseChatThreadLinkHref = (href: string, environmentId: EnvironmentId | null) =>
   parseThreadLinkHref(href, [
     window.location.origin,
-    configuredHostedAppUrl(),
-    ...(environmentId ? [readPreparedConnection(environmentId)?.httpBaseUrl ?? ""] : []),
+    ...[
+      configuredHostedAppUrl(),
+      environmentId ? readPreparedConnection(environmentId)?.httpBaseUrl : null,
+    ].filter((origin): origin is string => typeof origin === "string" && origin.length > 0),
   ]);
 
 function markdownUrlTransform(href: string) {

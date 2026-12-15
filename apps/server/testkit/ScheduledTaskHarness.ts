@@ -5,6 +5,7 @@ import {
   ProviderInstanceId,
   ThreadId,
   type OrchestrationV2ThreadProjection,
+  type ProjectId,
 } from "@t3tools/contracts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -14,6 +15,7 @@ import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSour
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlitePersistence from "../src/persistence/Sqlite.ts";
 
@@ -459,6 +461,36 @@ export function makeStubLaunchResult(
   return { threadId, projection, resumed };
 }
 
+// Saving refuses a project this environment does not host; these tests name projects they never create.
+const layerEveryProjectHosted = Layer.effect(
+  ProjectService.ProjectService,
+  Effect.map(ProjectService.ProjectService, (projects) =>
+    ProjectService.ProjectService.of({
+      ...projects,
+      getById: (projectId: ProjectId, options) =>
+        projects.getById(projectId, options).pipe(
+          Effect.map(
+            Option.orElse(() =>
+              Option.some({
+                id: projectId,
+                title: projectId,
+                workspaceRoot: process.cwd(),
+                defaultModelSelection: null,
+                scripts: [],
+                createdAt: "2026-01-01T00:00:00.000Z",
+                updatedAt: "2026-01-01T00:00:00.000Z",
+                deletedAt: null,
+              }),
+            ),
+          ),
+        ),
+    }),
+  ),
+);
+
 export function makeScheduledTaskServiceLayer(options: ScheduledTaskDepsOptions = {}) {
-  return ScheduledTaskService.layer.pipe(Layer.provideMerge(makeScheduledTaskDepsLayer(options)));
+  return ScheduledTaskService.layer.pipe(
+    Layer.provide(layerEveryProjectHosted),
+    Layer.provideMerge(makeScheduledTaskDepsLayer(options)),
+  );
 }

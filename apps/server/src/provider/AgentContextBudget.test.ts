@@ -31,6 +31,7 @@ import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as IssueService from "../issue/IssueService.ts";
 import * as IssueTrackerConnections from "../issue/IssueTrackerConnections.ts";
 import * as IssueTrackerRegistry from "../issue/IssueTrackerRegistry.ts";
+import { McpGatewayBroker } from "../mcp/McpGatewayBroker.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as McpSessionRegistryTestkit from "../mcp/McpSessionRegistry.testkit.ts";
@@ -50,6 +51,7 @@ import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as ThreadViewers from "../orchestration-v2/ThreadViewers.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../peer/PeerLinkRequests.ts";
+import * as Membership from "../peer/Membership.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
@@ -272,15 +274,26 @@ const layerVcsStatusAndTasks = Layer.mergeAll(
   TaskFolders.layer,
 ).pipe(Layer.provideMerge(layerGitWorkflow));
 
-const layerRuntime = RuntimeLayer.layerProduction.pipe(Layer.provideMerge(layerVcsStatusAndTasks));
-
-const layerPeerCore = Layer.mergeAll(PeerLinks.layer, HandoffGit.layer).pipe(
-  Layer.provideMerge(layerRuntime),
+const layerPeerClients = Layer.merge(PeerMcpClient.layer, Membership.layer).pipe(
+  Layer.provideMerge(PeerLinks.layer),
+  Layer.provideMerge(layerVcsStatusAndTasks),
 );
 
-const layerPeerClients = PeerMcpClient.layer.pipe(Layer.provideMerge(layerPeerCore));
+// Remote settlement reaches other environments through the broker, which registration never calls.
+const layerRuntime = RuntimeLayer.layerProduction.pipe(
+  Layer.provideMerge(
+    Layer.mock(McpGatewayBroker)({
+      view: () => ({ grants: {}, refusals: {} }),
+      available: () => false,
+    }),
+  ),
+  Layer.provideMerge(layerPeerClients),
+);
 
-const layerPeerForwarding = PeerForwarding.layer.pipe(Layer.provideMerge(layerPeerClients));
+const layerPeerForwarding = PeerForwarding.layer.pipe(
+  Layer.provideMerge(HandoffGit.layer),
+  Layer.provideMerge(layerRuntime),
+);
 
 const layerPeersAndHandoff = Layer.mergeAll(
   PeerLinkRequests.layer,

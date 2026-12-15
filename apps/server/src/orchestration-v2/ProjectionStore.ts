@@ -85,7 +85,6 @@ import {
   OrchestrationV2RuntimeRequestJson as OrchestrationV2RuntimeRequestJsonSchema,
   OrchestrationV2SubagentJson as OrchestrationV2SubagentJsonSchema,
   OrchestrationV2TurnItemJson as OrchestrationV2TurnItemJsonSchema,
-  isProviderNativeSubagentThread,
   orchestrationV2RunWorkStartedAt,
   RunId,
   MessageId,

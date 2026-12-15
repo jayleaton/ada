@@ -591,6 +591,13 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
           title: "Automation lifecycle",
           workspaceRoot: `/work/automation-lifecycle/${deletion}`,
         });
+        // Scheduling refuses a project this environment does not host.
+        yield* projects.create({
+          commandId: CommandId.make(`automation-create-other-project:${deletion}`),
+          projectId: otherProjectId,
+          title: "Other automation project",
+          workspaceRoot: `/work/automation-lifecycle/${deletion}-other`,
+        });
         for (const id of [threadId, otherThreadId]) {
           yield* orchestrator.dispatch({
             type: "thread.create",
@@ -1913,7 +1920,9 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         effectTypes: ["provider-turn.start"],
         reason: "provider start not under test",
       });
-      const queuedRunStarted = yield* orchestrator.streamDomainEvents.pipe(
+      // From a fixed sequence: the forked reader may first run after the queued run starts.
+      const afterSequence = yield* eventSink.latestSequence();
+      const queuedRunStarted = yield* orchestrator.streamDomainEventsFrom(afterSequence).pipe(
         Stream.filter(
           (event) =>
             event.type === "run.updated" &&

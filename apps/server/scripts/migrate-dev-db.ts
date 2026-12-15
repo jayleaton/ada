@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off - copyFile is the only FICLONE file copy on Linux.
+// oxlint-disable effecttsgo/node-builtin-import -- copyFile is the only FICLONE file copy on Linux.
 
 import * as EffectNodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";

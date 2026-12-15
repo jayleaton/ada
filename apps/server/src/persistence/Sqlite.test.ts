@@ -100,10 +100,7 @@ it.effect("refuses an unknown migration history with an exit code supervisors do
       )`;
       yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES
         (52, 'AgentProfileAndPullRequestCompatibility'), (53, 'SomeExperimentalMigration')`;
-    }).pipe(
-      Effect.provide(NodeSqliteClient.layer({ filename: dbPath })),
-      Effect.andThen(history),
-    );
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })), Effect.andThen(history));
 
     const error = yield* Effect.flip(
       Effect.void.pipe(
@@ -253,7 +250,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("layerCliConfig",
       assert.deepEqual(yield* forkLedger, []);
     }).pipe(Effect.scoped, Effect.provide(layerT3Home)),
   );
-
 
   it.effect("opens a current T3 home while a running server owns it", () =>
     Effect.gen(function* () {

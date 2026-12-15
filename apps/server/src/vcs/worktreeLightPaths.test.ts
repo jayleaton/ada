@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the stand-in cloner copies with node:fs.
+// oxlint-disable effecttsgo/node-builtin-import -- the stand-in cloner copies with node:fs.
 import * as NodeFS from "node:fs";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";

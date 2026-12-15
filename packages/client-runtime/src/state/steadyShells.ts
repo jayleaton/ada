@@ -459,7 +459,6 @@ export function stepSteadyShells(
  */
 function activeConnection(connection: SupervisorConnectionState, alwaysOn: boolean): boolean {
   if (connection === AVAILABLE_CONNECTION_STATE) return alwaysOn;
-  if (connection.lastFailure?.reason === "approval-pending") return false;
   return connection.phase === "connected" || (connection.phase === "connecting" && alwaysOn);
 }
 
@@ -471,29 +470,25 @@ function activeConnection(connection: SupervisorConnectionState, alwaysOn: boole
 function checkingIn(connection: SupervisorConnectionState): boolean {
   return (
     connection.phase === "connected" ||
-    (connection.phase === "connecting" &&
-      connection.attempt <= 1 &&
-      connection.lastFailure?.reason !== "approval-pending")
+    (connection.phase === "connecting" && connection.attempt <= 1)
   );
 }
 
 /**
  * The connection is checking in or retrying, so rows it has not refreshed can be out of date.
- * Offline, blocked and approval-pending hosts keep their own statuses.
+ * Offline and blocked hosts keep their own statuses.
  */
 function refreshing(connection: SupervisorConnectionState): boolean {
   return (
     connection.phase === "connected" ||
-    ((connection.phase === "connecting" || connection.phase === "backoff") &&
-      connection.lastFailure?.reason !== "approval-pending")
+    connection.phase === "connecting" ||
+    connection.phase === "backoff"
   );
 }
 
-/** When a retry that waits out its delay connects again. Not for a host that must approve it. */
+/** When a retry that waits out its delay connects again. */
 function retryingAt(connection: SupervisorConnectionState): number | null {
-  return connection.phase === "backoff" && connection.lastFailure?.reason !== "approval-pending"
-    ? connection.retryAt
-    : null;
+  return connection.phase === "backoff" ? connection.retryAt : null;
 }
 
 /**

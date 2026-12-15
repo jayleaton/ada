@@ -65,6 +65,8 @@ function scheduledTaskLookupLayer(tasks: ReadonlyMap<ScheduledTaskId, ScheduledT
       listWebhookDeliveries: unsupported,
       getWebhookDelivery: unsupported,
       triggerWebhook: unsupported,
+      awaitWebhookDeliveries: Effect.void,
+      cleanupStale: unsupported,
     }),
   );
 }

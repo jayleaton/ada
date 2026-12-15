@@ -207,6 +207,7 @@ export function clampLimit(value: number | undefined, max: number): number {
 }
 
 /** Ends the run from anywhere inside it with an outcome. */
+// oxlint-disable-next-line effecttsgo/extends-native-error -- thrown and caught inside the plain-Node helper, which has no Effect failure channel.
 class Halt extends Error {
   readonly status: ComputerOutcome["status"];
 
@@ -252,6 +253,7 @@ export class ComputerUse {
     this.min = deps.minConfidence ?? 0.55;
     this.settleMs = deps.settleMs ?? 600;
     this.now = deps.now ?? Date.now;
+    // oxlint-disable-next-line effecttsgo/global-timers -- The helper is plain Node outside any Effect runtime.
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.clock = { now: this.now, sleep: this.sleep };
   }

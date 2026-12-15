@@ -942,22 +942,32 @@ const make = Effect.gen(function* () {
     command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
     runId: RunId,
   ) =>
-    tracker.stream(command.threadId).pipe(
-      Stream.filter((snapshot) => !bindingWorkspace(snapshot)),
-      Stream.runHead,
-      Effect.flatMap((settled) => {
-        const snapshot = Option.getOrNull(settled);
-        return snapshot?.phase === "failed" || snapshot?.phase === "cancelled"
+    tracker.awaitWorkspaceRelease(command.threadId).pipe(
+      Effect.andThen(
+        tracker.stream({ threadId: command.threadId }).pipe(
+          Stream.filter((snapshot) => !bindingWorkspace(snapshot)),
+          Stream.runHead,
+        ),
+      ),
+      Effect.zipWith(tracker.workspaceFailure(command.threadId), (settled, heldFailure) => ({
+        snapshot: Option.getOrNull(settled),
+        heldFailure,
+      })),
+      Effect.flatMap(({ snapshot, heldFailure }) => {
+        const failure =
+          snapshot?.phase === "cancelled"
+            ? "Worktree setup cancelled."
+            : snapshot?.phase === "failed"
+              ? (snapshot.error ?? heldFailure ?? "Workspace preparation failed.")
+              : heldFailure;
+        return failure !== null
           ? orchestrator.dispatch({
               type: "prepared-run.fail",
               commandId: CommandId.make(`${command.commandId}:workspace-fail`),
               threadId: command.threadId,
               runId,
               failure: makeProviderFailure({
-                message:
-                  snapshot.phase === "cancelled"
-                    ? "Worktree setup cancelled."
-                    : (snapshot.error ?? "Workspace preparation failed."),
+                message: failure,
                 class: "validation_error",
                 retryable: false,
               }),
@@ -991,7 +1001,12 @@ const make = Effect.gen(function* () {
       command.dispatchMode.type === "start_immediately" || command.deliveryIntent !== undefined;
     if (Option.isNone(setupTracker) || !startsTurn) return yield* orchestrator.dispatch(command);
     const tracker = setupTracker.value;
-    if (!bindingWorkspace(yield* tracker.get(command.threadId))) {
+    const snapshot = yield* tracker.get(command.threadId);
+    // The launch holds the workspace before its preparation registers a setup.
+    const pending =
+      bindingWorkspace(snapshot) ||
+      (snapshot === null && (yield* tracker.workspaceIsHeld(command.threadId)));
+    if (!pending) {
       return yield* orchestrator.dispatch(command);
     }
     const { deliveryIntent: _resolvedByHold, ...held } = command;

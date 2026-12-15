@@ -26,7 +26,11 @@ export function threadJumpTarget(
   let index = threadJumpIndex(command);
   if (index < 0) return null;
   for (const item of items) {
-    if (item.type !== "list-thread" && item.type !== "list-pending" && item.type !== "agent-thread") {
+    if (
+      item.type !== "list-thread" &&
+      item.type !== "list-pending" &&
+      item.type !== "agent-thread"
+    ) {
       continue;
     }
     if (index-- === 0) return item;

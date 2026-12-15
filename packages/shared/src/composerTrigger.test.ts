@@ -104,9 +104,8 @@ describe("detectComposerTrigger", () => {
     "@app/_components/table.tsx:266-271???",
     "Check @terminal-1:12",
     "See @app.ts:42.",
-  ])(
-    "does not trigger for %j",
-    (text) => expect(detectComposerTrigger(text, text.length)).toBeNull(),
+  ])("does not trigger for %j", (text) =>
+    expect(detectComposerTrigger(text, text.length)).toBeNull(),
   );
 
   it.each([["Compare ", "8737", ""]])(

@@ -264,7 +264,7 @@ const makeHarness = Effect.fn("makePullRequestsToolkitHarness")(function* (
           );
           const activity = yield* (
             options.pullRequests?.activity?.(reference, "conversation") ??
-              Effect.die("pullRequests.activity is not mocked")
+            Effect.die("pullRequests.activity is not mocked")
           );
           const diffResult =
             diff === undefined

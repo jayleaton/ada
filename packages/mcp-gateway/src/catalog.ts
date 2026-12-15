@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the gateway is a plain Node process outside the Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- the gateway is a plain Node process outside the Effect runtime.
 import * as NodeCrypto from "node:crypto";
 import { compactJson } from "@t3tools/shared/compactJson";
 import * as DateTime from "effect/DateTime";

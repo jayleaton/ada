@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - exercises durable SQLite replay across a real store reopen.
+// oxlint-disable effecttsgo/node-builtin-import -- exercises durable SQLite replay across a real store reopen.
 import { describe, expect, it, vi } from "@effect/vitest";
 
 import * as NodeCrypto from "node:crypto";

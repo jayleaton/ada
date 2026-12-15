@@ -10,7 +10,10 @@ describe("filterSharedServerPatch", () => {
     expect(splitSharedServerPatch({ providerPrivacy }).sharedPatch).toEqual({ providerPrivacy });
     expect(filterSharedServerPatch({ providerPrivacy }, restartCapabilities)).toEqual({});
     expect(
-      filterSharedServerPatch({ providerPrivacy }, { ...restartCapabilities, providerPrivacy: true }),
+      filterSharedServerPatch(
+        { providerPrivacy },
+        { ...restartCapabilities, providerPrivacy: true },
+      ),
     ).toEqual({ providerPrivacy });
   });
 

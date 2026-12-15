@@ -69,14 +69,15 @@ function makeExecutorLayer(input: {
       return ThreadManagementService.ThreadManagementService.of(input.decorateThreads(threads));
     }),
   ).pipe(Layer.provide(baseRuntime));
+  const settings = ServerSettings.layerTest(
+    input.continueAfterRestart === true ? { continueThreadsAfterServerUpdate: true } : {},
+  );
   const overrides = Layer.mergeAll(
     decoratedThreads,
-    ServerSettings.layerTest(
-      input.continueAfterRestart === true ? { continueThreadsAfterServerUpdate: true } : {},
-    ),
+    settings,
     ProviderTurnControlService.layer.pipe(
       Layer.provide(McpAppModelContext.layer.pipe(Layer.provide(layerDatabase))),
-      Layer.provide(baseRuntime),
+      Layer.provide(Layer.merge(baseRuntime, settings)),
     ),
     Layer.succeed(
       ProviderTurnStartService.ProviderTurnStartServiceV2,

@@ -90,6 +90,7 @@ const layerWatchSource = (
 ) =>
   Layer.succeed(PullRequestWatchReactor.PullRequestWatchSource, {
     detail: () => Effect.die("unused PullRequestWatchSource.detail"),
+    requiredChecks: () => Effect.succeed([]),
     activity: () =>
       Effect.succeed({
         comments: [],

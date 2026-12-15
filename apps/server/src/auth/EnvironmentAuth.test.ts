@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Crypto has no generateKeyPairSync or sign.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect's Crypto has no generateKeyPairSync or sign.
 import * as NodeCrypto from "node:crypto";
 
 import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
@@ -342,7 +342,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
         const admin = yield* serverAuth.issueSession({ label: "Owner" });
         const key = makeDpopKey();
         const other = makeDpopKey();
-        const pairing = yield* serverAuth.issuePairingCredential({}, { proofKeyThumbprint: key.thumbprint });
+        const pairing = yield* serverAuth.issuePairingCredential(
+          {},
+          { proofKeyThumbprint: key.thumbprint },
+        );
         const redeem = (thumbprint?: string) =>
           serverAuth.exchangeBootstrapCredentialForAccessToken(
             pairing.credential,

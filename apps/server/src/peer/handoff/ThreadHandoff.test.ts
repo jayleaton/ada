@@ -268,6 +268,7 @@ const serveBox = (
       Layer.provideMerge(seedProjects(projects)),
       Layer.provide(layerBoxPeerLinks),
       Layer.provide(layerBoxEnv),
+      Layer.provide(Layer.mock(TailnetDevices.TailnetDevices)({})),
       Layer.provide(FetchHttpClient.layer),
     );
     const tools = Layer.mergeAll(

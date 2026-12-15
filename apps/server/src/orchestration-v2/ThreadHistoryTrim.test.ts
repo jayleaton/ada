@@ -49,7 +49,7 @@ const dependencies = (afterDays: number) =>
     stores,
     OrchestrationEventStore.layer.pipe(Layer.provide(database)),
     EventSink.layer.pipe(Layer.provide(stores)),
-    IdAllocator.layer,
+    IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
     ServerSettings.ServerSettingsService.layerTest({ threadHistoryTrimAfterDays: afterDays }),
   );
 const layerTest = (afterDays: number) =>

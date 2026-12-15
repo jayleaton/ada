@@ -359,8 +359,7 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
       return yield* new ProviderSetupError({
         instanceId: input.instanceId,
         operation: "remove-install",
-        detail:
-          `${APP_NAME} did not install this CLI, so it cannot remove it. Use the vendor's uninstall steps.`,
+        detail: `${APP_NAME} did not install this CLI, so it cannot remove it. Use the vendor's uninstall steps.`,
       });
     }
     const entries = yield* readEntries(input.instanceId, "remove-install");

@@ -123,7 +123,10 @@ export const threadNotFound = Effect.fn("OrchestratorMcpService.threadNotFound")
     }
   }
   let suggested: ThreadId | null = null;
-  const link = parseThreadLinkHref(threadId, scope.client?.hostedAppUrl);
+  const link = parseThreadLinkHref(
+    threadId,
+    scope.client?.hostedAppUrl === undefined ? [] : [scope.client.hostedAppUrl],
+  );
   const isLink = link !== null || hasThreadLinks(threadId);
   for (const candidate of candidateThreadIds(threadId, scope.environmentId, isLink, link)) {
     const shell = yield* threads.getThreadShell(candidate).pipe(Effect.orElseSucceed(() => null));

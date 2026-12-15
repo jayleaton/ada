@@ -83,6 +83,7 @@ function makeTestWorkflowService(
   const unimplemented = (method: string) => Effect.die(`unexpected GitWorkflowService.${method}`);
   return GitWorkflowService.GitWorkflowService.of({
     repositoryRoot: () => Effect.succeed("/repo"),
+    applyPatch: () => unimplemented("applyPatch"),
     hasCommit: () => unimplemented("hasCommit"),
     hasRefNamed: () => unimplemented("hasRefNamed"),
     status: () => unimplemented("status"),

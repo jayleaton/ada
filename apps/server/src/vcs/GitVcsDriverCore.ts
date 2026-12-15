@@ -9600,7 +9600,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           worktreePath,
           sharedRoot: path.join(
             worktreeSharedPathsDir,
-            `${repoName}-${Hex.encode(repositoryHash).slice(0, 16)}`,
+            `${path.basename(path.resolve(input.cwd))}-${Hex.encode(repositoryHash).slice(0, 16)}`,
           ),
           excludeFile: path.join(commonDir, "info", "exclude"),
           sharedPaths,

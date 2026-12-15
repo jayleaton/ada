@@ -61,6 +61,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as TailnetDevices from "../peer/TailnetDevices.ts";
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -563,6 +564,7 @@ const layerIsolatedMcpEnvironment = (options: {
     Layer.provide(FetchHttpClient.layer),
   );
   const layerSupport = McpToolkitSupport.layerMcpToolkitSupport.pipe(
+    Layer.provide(Layer.mock(TailnetDevices.TailnetDevices)({})),
     Layer.provideMerge(layerPeerLinks),
     Layer.provideMerge(layerEnv),
     Layer.provideMerge(layerThreadsBase),
@@ -2500,7 +2502,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
     () =>
       Effect.gen(function* () {
         const dispatched = yield* Ref.make<ReadonlyArray<unknown>>([]);
-        const task = {
+        const task: OrchestrationV2Subagent = {
           id: taskId,
           threadId: parentThreadId,
           runId: parentRunId,
@@ -2519,6 +2521,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
           result: null,
           startedAt: null,
           completedAt: null,
+          updatedAt: EPOCH,
         };
         let delegated = false;
         const scheduled: Array<ScheduledTaskUpsertInput> = [];

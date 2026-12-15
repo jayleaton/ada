@@ -19,7 +19,6 @@ import {
   insertRoute,
   entryWithRoutes,
   mergeLearnedRoutes,
-  pendingRouteOrder,
   isDirectUploadConnection,
   routeKeepsItsHost,
   routesAfterRemoving,
@@ -211,9 +210,11 @@ describe("learned routes", () => {
       reported: [tailscale, mesh],
       allowInsecure: true,
     })!;
-    expect(first.map((route) => connectionRouteLabelText(route))).toEqual(
-      ["LAN", "Tailscale", "VPN"],
-    );
+    expect(first.map((route) => connectionRouteLabelText(route))).toEqual([
+      "LAN",
+      "Tailscale",
+      "VPN",
+    ]);
 
     const corrected = mergeLearnedRoutes({
       entry: entryWithRoutes(lanOnly, first),
@@ -222,9 +223,11 @@ describe("learned routes", () => {
       allowInsecure: true,
     })!;
     expect(ids(corrected)).toEqual(ids(first));
-    expect(corrected.map((route) => connectionRouteLabelText(route))).toEqual(
-      ["LAN", "VPN", "VPN"],
-    );
+    expect(corrected.map((route) => connectionRouteLabelText(route))).toEqual([
+      "LAN",
+      "VPN",
+      "VPN",
+    ]);
     expect(
       mergeLearnedRoutes({
         entry: entryWithRoutes(lanOnly, corrected),

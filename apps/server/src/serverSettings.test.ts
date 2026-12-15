@@ -979,7 +979,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
-
   it.effect("loads a file that still carries T3 Code's agentFeedback setting", () =>
     Effect.gen(function* () {
       const serverConfig = yield* ServerConfig.ServerConfig;

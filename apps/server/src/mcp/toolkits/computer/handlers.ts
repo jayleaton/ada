@@ -23,6 +23,7 @@ const COMPUTER_USE_OFF =
   "Agent computer use is turned off for this environment. Ask the user to enable Agent computer use in Settings → Computer use; it applies when the agent session next starts, such as in a new thread.";
 
 const requireComputerUse = McpInvocationContext.requireThreadMcpCapability("computer").pipe(
+  // oxlint-disable-next-line t3code/require-error-cause -- MCP wire error with no cause field; the agent needs only where to turn the setting on
   Effect.mapError(() => new ComputerError({ reason: "refused", detail: COMPUTER_USE_OFF })),
 );
 

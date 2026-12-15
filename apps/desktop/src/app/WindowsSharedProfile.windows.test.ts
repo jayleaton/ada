@@ -1,5 +1,5 @@
 /* eslint-disable t3code/no-global-process-runtime -- Runs the native Electron regression only on the host Windows OS. */
-// @effect-diagnostics nodeBuiltinImport:off - native Electron encryption regression uses only disposable profiles and a synthetic credential.
+// oxlint-disable effecttsgo/node-builtin-import -- native Electron encryption regression uses only disposable profiles and a synthetic credential.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";

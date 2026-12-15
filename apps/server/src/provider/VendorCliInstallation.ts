@@ -26,6 +26,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { APP_NAME } from "@t3tools/shared/branding";
 
 export class VendorCliInstallationError extends Schema.TaggedError<VendorCliInstallationError>()(
   "VendorCliInstallationError",
@@ -188,7 +189,11 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
   ) {
     const name = DISPLAY_NAMES[driver];
     const missing = () =>
-      failure(driver, "verify", `The ${name} installer finished, but T3 Code cannot find the CLI.`);
+      failure(
+        driver,
+        "verify",
+        `The ${name} installer finished, but ${APP_NAME} cannot find the CLI.`,
+      );
     const executablePath = yield* resolveCommandPath(vendorCliBinary(driver), { env }).pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),

@@ -12,11 +12,8 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { environmentCatalog } from "../connection/catalog";
-import {
-  allEnvironmentShellsBootstrappedAtom,
-  createAllEnvironmentProjectSnapshotsReadyAtom,
-  environmentShell,
-} from "./shell";
+import { allEnvironmentShellsBootstrappedAtom } from "./entities";
+import { createAllEnvironmentProjectSnapshotsReadyAtom, environmentShell } from "./shell";
 
 const LOCAL = EnvironmentId.make("local");
 const REMOTE = EnvironmentId.make("remote");

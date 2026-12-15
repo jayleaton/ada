@@ -1,4 +1,5 @@
 import {
+  EventId,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
   ProjectId,
@@ -13,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
+import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 
 const EPOCH = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z");
@@ -109,3 +111,30 @@ export const idleThreadProjection = (
     updatedAt: shell.updatedAt,
   };
 };
+
+/** Scheduled tasks need their project on this environment. */
+export const seedProject = (projectId: ProjectId, workspaceRoot = "/tmp/mcp-test-project") =>
+  Effect.gen(function* () {
+    const projectStore = yield* ProjectStore.ProjectStoreV2;
+    yield* projectStore.apply({
+      sequence: 1,
+      eventId: EventId.make(`seed:project:${projectId}`),
+      aggregateKind: "project",
+      aggregateId: projectId,
+      occurredAt: "2026-01-01T00:00:00.000Z",
+      commandId: null,
+      causationEventId: null,
+      correlationId: null,
+      metadata: {},
+      type: "project.created",
+      payload: {
+        projectId,
+        title: projectId,
+        workspaceRoot,
+        defaultModelSelection: null,
+        scripts: [],
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+  }).pipe(Effect.orDie);

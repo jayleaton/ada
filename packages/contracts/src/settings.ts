@@ -9,7 +9,7 @@ import {
 } from "./agentSkills.ts";
 export { AgentSkill } from "./agentSkills.ts";
 import { EasDeviceHostConfigs, SimlockDeviceHostConfigs, SshDeviceHostConfigs } from "./device.ts";
-import { AgentGatewaySettings } from "./mcpGateway.ts";
+import { AgentGatewaySettings } from "./mcpGatewaySettings.ts";
 import { DEFAULT_PROVIDER_PRIVACY_SETTINGS, ProviderPrivacySettings } from "./providerPrivacy.ts";
 import { ComputerApprovalsMode } from "./computer.ts";
 import {

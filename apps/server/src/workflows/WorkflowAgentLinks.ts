@@ -177,13 +177,18 @@ export const make = Effect.gen(function* () {
     let text = last.text ?? "";
     let textOffset = last.textTruncated ? (last.nextTextOffset ?? null) : null;
     while (textOffset !== null) {
-      const rest = yield* call(environment, "t3_thread_read", OrchestratorMcpLocalThreadReadResult, {
-        threadId: turn.threadId,
-        itemId: last.itemId,
-        textOffset,
-        maxCharsPerItem: 50_000,
-        runLimit: 1,
-      });
+      const rest = yield* call(
+        environment,
+        "t3_thread_read",
+        OrchestratorMcpLocalThreadReadResult,
+        {
+          threadId: turn.threadId,
+          itemId: last.itemId,
+          textOffset,
+          maxCharsPerItem: 50_000,
+          runLimit: 1,
+        },
+      );
       const part = rest.items[0];
       if (part === undefined) break;
       text += part.text ?? "";
@@ -313,12 +318,17 @@ export const make = Effect.gen(function* () {
       // The wait follows restart continuations, so the run it names may be a later one.
       const turnId = waited.runId ?? turn.turnId;
       // The newest activity carries a turn's error, so a failed turn needs no second read.
-      const read = yield* call(environment, "t3_thread_read", OrchestratorMcpLocalThreadReadResult, {
-        threadId: turn.threadId,
-        view: "activity",
-        limit: 10,
-        runLimit: 50,
-      });
+      const read = yield* call(
+        environment,
+        "t3_thread_read",
+        OrchestratorMcpLocalThreadReadResult,
+        {
+          threadId: turn.threadId,
+          view: "activity",
+          limit: 10,
+          runLimit: 50,
+        },
+      );
       // The read lists only the newest runs; an older turn's status is the one the wait gave.
       const status = read.recentRuns.find((run) => run.runId === turnId)?.status ?? waited.status;
       if (status === "completed") {

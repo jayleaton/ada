@@ -1285,21 +1285,19 @@ const withResultShape = Effect.fn("McpHttpServer.withResultShape")(function* <A,
               options
                 .handle(payload)
                 .pipe(
-                  Effect.flatMap((result) =>
-                    Effect.map(
-                      Effect.all([
-                        Effect.serviceOption(McpSchema.McpServerClient),
-                        Effect.serviceOption(McpInvocationContext.McpInvocationContext),
-                      ]),
-                      ([client, invocation]) =>
-                        isCallToolResult(result) &&
-                        wantsLeanResults(Option.getOrUndefined(client)?.clientInfo)
-                          ? leanToolResult(
-                              result,
-                              Option.getOrUndefined(invocation)?.thread?.threadId,
-                            )
-                          : result,
-                    ),
+                  Effect.zipWith(
+                    Effect.all([
+                      Effect.serviceOption(McpSchema.McpServerClient),
+                      Effect.serviceOption(McpInvocationContext.McpInvocationContext),
+                    ]),
+                    (result, [client, invocation]) =>
+                      isCallToolResult(result) &&
+                      wantsLeanResults(Option.getOrUndefined(client)?.clientInfo)
+                        ? leanToolResult(
+                            result,
+                            Option.getOrUndefined(invocation)?.thread?.threadId,
+                          )
+                        : result,
                   ),
                 ),
           }),
@@ -1544,13 +1542,18 @@ const servedToolkitRegistration = <Tools extends Record<string, Tool.Any>, EX, R
   handlers: McpToolAccess.HandlersLayer<Tools, EX, RX> & RequirePresentation<Tools>,
 ) => toolkitRegistration(toolkit, handlers);
 
-const imageToolRegistration = <Tools extends Record<string, Tool.Any>, A, E, R, EX, RX>(
+const imageRegistration = <Tools extends Record<string, Tool.Any>, A, E, R, EX, RX>(
   register: Effect.Effect<A, E, R>,
-  handlers: McpToolAccess.HandlersLayer<Tools, EX, RX> & RequirePresentation<Tools>,
+  handlers: McpToolAccess.HandlersLayer<Tools, EX, RX>,
 ) =>
   Layer.effectDiscard(stagedInCatalog(withToolSpans(withToolResultCapture(register)))).pipe(
     Layer.provide(McpToolAccess.HandlersLayer.layer(handlers)),
   );
+
+const imageToolRegistration = <Tools extends Record<string, Tool.Any>, A, E, R, EX, RX>(
+  register: Effect.Effect<A, E, R>,
+  handlers: McpToolAccess.HandlersLayer<Tools, EX, RX> & RequirePresentation<Tools>,
+) => imageRegistration(register, handlers);
 
 export const layerHtmlToolkit = Layer.mergeAll(
   servedToolkitRegistration(HtmlRenderToolkit, HtmlHandlers.layerRender),
@@ -1640,7 +1643,8 @@ const layerComputerToolkitRegistration = toolkitRegistration(
 
 export const layerComputerToolkit = Layer.mergeAll(
   layerComputerToolkitRegistration,
-  imageToolRegistration(registerComputerLook(), ComputerHandlers.layerLook),
+  // Computer tools have no work-log copy in T3_MCP_TOOLS, like the rest of ComputerToolkit.
+  imageRegistration(registerComputerLook(), ComputerHandlers.layerLook),
 );
 
 /**

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Integration coverage uses real loopback sockets, temporary state, and child processes.
+// oxlint-disable effecttsgo/node-builtin-import -- Integration coverage uses real loopback sockets, temporary state, and child processes.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeNet from "node:net";

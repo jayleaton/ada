@@ -30,7 +30,7 @@ import {
   scheduledTaskThreadMode,
   managedRuntimeModeDenial,
 } from "@t3tools/contracts";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Crypto has no synchronous sha256.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect's Crypto has no synchronous sha256.
 import * as NodeCrypto from "node:crypto";
 
 import * as Cause from "effect/Cause";

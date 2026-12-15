@@ -888,7 +888,7 @@ export const layer = McpToolAccess.toLayer(
                   threadId: launched.threadId,
                   projectId: launched.projectId,
                   runId: launched.runId,
-                  link: launched.link,
+                  link: "link" in launched ? launched.link : undefined,
                 },
                 environmentId,
               );

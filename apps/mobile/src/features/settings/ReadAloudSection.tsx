@@ -42,6 +42,7 @@ import { CatalogPicker } from "./CatalogPicker";
 import { runSpeech } from "../voice-input/voiceDestination";
 import { readAloudController } from "../read-aloud/playback";
 import { useReadAloudSettings } from "../read-aloud/useReadAloudSettings";
+import { MOBILE_APP_NAME } from "../../lib/mobileBranding";
 
 export function ReadAloudSection() {
   const gt = useGT();
@@ -323,7 +324,7 @@ export function ReadAloudSection() {
                   ? readAloudController.stop()
                   : void readAloudController.start(
                       "preview",
-                      gt`This is T3 Code. Your agent’s response is ready to read aloud.`,
+                      gt`This is ${{ product: MOBILE_APP_NAME }}. Your agent’s response is ready to read aloud.`,
                       settings,
                     )
               }

@@ -105,9 +105,7 @@ export function AppBar(props: AppBarProps) {
       ? props.onBack
       : !layout.usesSplitView && props.onBackToList && navigation?.canGoBack() === false
         ? props.onBackToList
-        : props.guardBack && props.onBack
-          ? props.onBack
-          : null;
+        : null;
   const { themeVariables } = useAppearancePreferences();
   const { colors } = useControlTheme();
   const usesNativeMailSearchToolbar = useNativeMailSearchToolbar();
@@ -189,13 +187,7 @@ export function AppBar(props: AppBarProps) {
         options={{
           // The Duo needs its bar to dismiss the keyboard, and iPad may place search there.
           headerShown: !(props.hideBarWithBottomSearch && compactSearch && deviceType === "phone"),
-          headerBackVisible:
-            props.onClose === undefined &&
-            splitBack === null &&
-            !listBeside &&
-            !(props.guardBack && props.onBack),
-          // Header options merge, so a guard that ends must turn swipe-back on again.
-          ...(props.guardBack !== undefined ? { gestureEnabled: !props.guardBack } : undefined),
+          headerBackVisible: props.onClose === undefined && splitBack === null && !listBeside,
           title,
           headerTitleMenu: props.titleMenu?.items.length
             ? titleMenu(props.titleMenu.items, headerId)

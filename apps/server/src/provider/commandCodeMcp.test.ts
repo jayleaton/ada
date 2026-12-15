@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { COMMAND_CODE_MCP_MOD } from "./commandCodeMcp.ts";
 

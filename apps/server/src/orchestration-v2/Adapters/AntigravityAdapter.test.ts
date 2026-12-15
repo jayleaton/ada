@@ -1526,7 +1526,9 @@ describe("AntigravityAdapter html_render pages", () => {
 });
 
 const reportedBackgroundTasks = (
-  updates: ReadonlyArray<Extract<ProviderAdapter.ProviderAdapterEvent, { type: "provider_thread.updated" }>>,
+  updates: ReadonlyArray<
+    Extract<ProviderAdapter.ProviderAdapterEvent, { type: "provider_thread.updated" }>
+  >,
 ) => updates.at(-1)?.providerThread.pendingBackgroundTasks ?? [];
 
 describe("AntigravityAdapter work after the prompt ends", () => {

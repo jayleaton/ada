@@ -32,7 +32,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import { descriptorOf } from "../peer/PeerLinks.testkit.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import type * as McpInvocationContext from "./McpInvocationContext.ts";
-import { idleThreadProjection, liveThreadShell } from "./McpToolAccess.testkit.ts";
+import { idleThreadProjection, liveThreadShell, seedProject } from "./McpToolAccess.testkit.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 
 const environmentId = EnvironmentId.make("environment-mcp-orchestrator-detail");
@@ -1006,6 +1006,7 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
 
       yield* Effect.gen(function* () {
         const schedules = yield* ScheduledTaskService.ScheduledTaskService;
+        yield* seedProject(foreignProjectId);
         const { task: foreignTask } = yield* schedules.upsert({
           title: "Foreign schedule",
           prompt: "Check foreign project",

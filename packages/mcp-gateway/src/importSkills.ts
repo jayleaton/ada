@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off -- Standalone, opt-in migration CLI.
+// oxlint-disable effecttsgo/node-builtin-import -- Standalone, opt-in migration CLI.
 import * as NodeFSP from "node:fs/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";

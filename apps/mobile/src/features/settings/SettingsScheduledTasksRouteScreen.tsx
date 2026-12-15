@@ -1220,14 +1220,14 @@ function TaskForm({
               draft.profileId !== null
                 ? gt`Runs continue in the agent's own thread, with its model and modes. The first run starts the thread.`
                 : draft.threadMode === "new_thread"
-                ? gt`Each run starts a new thread.`
-                : draft.threadMode === "continue"
-                  ? draft.threadId === null
-                    ? gt`Runs continue one conversation. The first run starts the thread. Deleting it also deletes this task.`
-                    : gt`Runs continue one conversation. Deleting it also deletes this task.`
-                  : draft.threadId === null
-                    ? gt`Runs share one thread, each in a fresh session without earlier runs' context. The first run starts the thread. Deleting it also deletes this task.`
-                    : gt`Runs share one thread, each in a fresh session without earlier runs' context. Deleting it also deletes this task.`
+                  ? gt`Each run starts a new thread.`
+                  : draft.threadMode === "continue"
+                    ? draft.threadId === null
+                      ? gt`Runs continue one conversation. The first run starts the thread. Deleting it also deletes this task.`
+                      : gt`Runs continue one conversation. Deleting it also deletes this task.`
+                    : draft.threadId === null
+                      ? gt`Runs share one thread, each in a fresh session without earlier runs' context. The first run starts the thread. Deleting it also deletes this task.`
+                      : gt`Runs share one thread, each in a fresh session without earlier runs' context. Deleting it also deletes this task.`
             }
           >
             {offersThreadModes ? (

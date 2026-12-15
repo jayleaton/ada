@@ -243,10 +243,7 @@ export function runOrchestratorV2ProviderReplayScenario<
   options: ProviderReplayLayerOptions = {},
 ): Effect.Effect<
   OrchestratorV2ScenarioResult,
-  | Orchestrator.OrchestratorV2Error
-  | OrchestratorV2ScenarioStepError
-  | Error
-  | DatabaseLayerError,
+  Orchestrator.OrchestratorV2Error | OrchestratorV2ScenarioStepError | Error | DatabaseLayerError,
   never
 > {
   const replayGate = makeProviderReplayGate(
@@ -441,7 +438,9 @@ export function layerWithRegistry<Error>(
       ),
     ),
     Layer.provide(ProviderTurnStartServiceTestkit.layer),
-    Layer.provide(Layer.mock(ComputerService.ComputerService)({ stopForThread: () => Effect.void })),
+    Layer.provide(
+      Layer.mock(ComputerService.ComputerService)({ stopForThread: () => Effect.void }),
+    ),
     Layer.provide(
       Layer.mergeAll(
         options.providerInstances === undefined

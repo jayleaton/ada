@@ -576,7 +576,6 @@ describe("remote thread lifecycle commands", () => {
       expect(h.registry.get(h.visibleAtom)).toBe(tree);
     }),
   );
-
 });
 
 const waitFor = <A>(

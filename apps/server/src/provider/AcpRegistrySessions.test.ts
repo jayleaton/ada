@@ -255,6 +255,8 @@ it.effect(
             awaitCommandReady: Effect.void,
             markHttpListening: Effect.void,
             enqueueCommand: (effect) => effect,
+            pauseRunsForUpdate: Effect.succeed({ pausedRuns: 0 }),
+            resumeRunsAfterUpdate: Effect.void,
           }),
         ),
         Layer.effect(
@@ -357,7 +359,7 @@ it.effect(
           })
           .pipe(Effect.flip);
         assert.strictEqual(ownershipRefusal._tag, "AcpRegistryOperationError");
-        assert.include(ownershipRefusal.message, "Delete the imported T3 thread");
+        assert.include(ownershipRefusal.message, "Delete the imported Ada thread");
         assert.deepEqual(deleted, []);
 
         const unownedDeletion = yield* acpSessions.deleteSession({

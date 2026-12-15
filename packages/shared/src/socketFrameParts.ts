@@ -45,7 +45,7 @@ const NON_ASCII = /[^\0-\x7f]/;
 const PART_RECEIVED_FRAME = '{"_tag":"Pong"}';
 
 /** Splits on the UTF-8 size the frame has on the wire, never inside a surrogate pair. */
-function splitSocketFrame(
+export function splitSocketFrame(
   frame: string,
   partBytes = SOCKET_FRAME_PART_BYTES,
 ): Arr.NonEmptyReadonlyArray<string> {
@@ -100,7 +100,7 @@ function splitBinarySocketFrame(
 }
 
 /** Server side: sends frames longer than one part as consecutive parts. */
-function splitLargeSocketFrames(socket: Socket.Socket, binary: boolean): Socket.Socket {
+export function splitLargeSocketFrames(socket: Socket.Socket, binary: boolean): Socket.Socket {
   const split = (chunk: string | Uint8Array): Arr.NonEmptyReadonlyArray<string | Uint8Array> =>
     typeof chunk === "string"
       ? splitSocketFrame(chunk)

@@ -73,7 +73,7 @@ import {
   useQuietThreadProjection,
   useQuietThreadShell,
   useThreadRelationshipShells,
-  useThreadShells,
+  useVisibleThreadShells,
   useReopenedRemoteTasks,
   useHiddenThreadKeys,
   useAnyEnvironmentHiding,
@@ -331,7 +331,7 @@ export function ThreadChildChatsPanel(props: {
   readonly threadId: ThreadId;
 }) {
   const navigate = useNavigate();
-  const threadShells = useThreadShells();
+  const threadShells = useVisibleThreadShells();
   const [visibleCount, setVisibleCount] = useState(THREAD_LINEAGE_INITIAL_COUNT);
   const [collapsed, setCollapsed] = useThreadDetailsSectionCollapsed("children");
   // Shells from every environment: a child on another machine nests here too.

@@ -94,17 +94,32 @@ describe("keepBrowserRecord", () => {
   const sampledOutTrace = "00000000000000000000000ffffffff";
 
   it("samples routine spans by trace and always keeps roots, failures, and slow spans", () => {
-    assert.isTrue(BrowserTraceCollector.keepBrowserRecord(record({ traceId: sampledInTrace }), sampling));
-    assert.isFalse(BrowserTraceCollector.keepBrowserRecord(record({ traceId: sampledOutTrace }), sampling));
-    assert.isTrue(BrowserTraceCollector.keepBrowserRecord(record({ traceId: sampledOutTrace }, true), sampling));
     assert.isTrue(
-      BrowserTraceCollector.keepBrowserRecord(record({ traceId: sampledOutTrace, status: { code: "2" } }), sampling),
+      BrowserTraceCollector.keepBrowserRecord(record({ traceId: sampledInTrace }), sampling),
+    );
+    assert.isFalse(
+      BrowserTraceCollector.keepBrowserRecord(record({ traceId: sampledOutTrace }), sampling),
     );
     assert.isTrue(
-      BrowserTraceCollector.keepBrowserRecord(record({ traceId: sampledOutTrace, durationMs: 1_000 }), sampling),
+      BrowserTraceCollector.keepBrowserRecord(record({ traceId: sampledOutTrace }, true), sampling),
     );
     assert.isTrue(
-      BrowserTraceCollector.keepBrowserRecord(record({ traceId: sampledOutTrace }), { ...sampling, rate: 1 }),
+      BrowserTraceCollector.keepBrowserRecord(
+        record({ traceId: sampledOutTrace, status: { code: "2" } }),
+        sampling,
+      ),
+    );
+    assert.isTrue(
+      BrowserTraceCollector.keepBrowserRecord(
+        record({ traceId: sampledOutTrace, durationMs: 1_000 }),
+        sampling,
+      ),
+    );
+    assert.isTrue(
+      BrowserTraceCollector.keepBrowserRecord(record({ traceId: sampledOutTrace }), {
+        ...sampling,
+        rate: 1,
+      }),
     );
   });
 });

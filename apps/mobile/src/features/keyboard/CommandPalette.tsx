@@ -579,35 +579,35 @@ export function CommandPalette(props: {
           ),
       )
       .map((thread) => {
-      const project = projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId));
-      const environment =
-        savedConnectionsById[thread.environmentId]?.environmentLabel ?? thread.environmentId;
-      return {
-        key: scopedThreadKey(thread.environmentId, thread.id),
-        kind: "thread",
-        title: thread.title || gt`Untitled thread`,
-        // First-strong isolates keep right-to-left names from reordering across the dot.
-        detail: [project?.title, environment]
-          .filter(Boolean)
-          .map((label) => `\u2068${label}\u2069`)
-          .join(" · "),
-        searchTerms: [],
-        threadSearch: threadSearchSubject(
-          thread,
-          project?.isScratch ? null : project?.title,
-          environments.length > 1 ? environment : null,
-        ),
-        // Last among threads: picking the thread already open does nothing.
-        ...(thread.environmentId === activeThread?.environmentId && thread.id === activeThread.id
-          ? { secondary: true }
-          : {}),
-        run: () =>
-          selectDetail({
-            name: "Thread",
-            params: { environmentId: String(thread.environmentId), threadId: String(thread.id) },
-          }),
-      };
-    });
+        const project = projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId));
+        const environment =
+          savedConnectionsById[thread.environmentId]?.environmentLabel ?? thread.environmentId;
+        return {
+          key: scopedThreadKey(thread.environmentId, thread.id),
+          kind: "thread",
+          title: thread.title || gt`Untitled thread`,
+          // First-strong isolates keep right-to-left names from reordering across the dot.
+          detail: [project?.title, environment]
+            .filter(Boolean)
+            .map((label) => `\u2068${label}\u2069`)
+            .join(" · "),
+          searchTerms: [],
+          threadSearch: threadSearchSubject(
+            thread,
+            project?.isScratch ? null : project?.title,
+            environments.length > 1 ? environment : null,
+          ),
+          // Last among threads: picking the thread already open does nothing.
+          ...(thread.environmentId === activeThread?.environmentId && thread.id === activeThread.id
+            ? { secondary: true }
+            : {}),
+          run: () =>
+            selectDetail({
+              name: "Thread",
+              params: { environmentId: String(thread.environmentId), threadId: String(thread.id) },
+            }),
+        };
+      });
     // Recent means used recently: written in or opened, whichever is later.
     threadItems.sort(
       (left, right) =>

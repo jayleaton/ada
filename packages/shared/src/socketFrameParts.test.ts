@@ -103,7 +103,7 @@ describe("socketFrameParts", () => {
           [binary],
         ]);
 
-        const writerSocket = splitLargeSocketFrames(socket);
+        const writerSocket = splitLargeSocketFrames(socket, false);
         const writer = yield* writerSocket.writer;
         yield* writer.write(large);
         yield* writer.write(binary);

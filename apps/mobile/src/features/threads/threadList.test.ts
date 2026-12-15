@@ -785,7 +785,9 @@ describe("buildThreadListRowItems", () => {
       pendingTask: { draftKey: "new-task:unsent" },
     });
     const agentItems = items.flatMap((item) =>
-      item.type === "list-thread" ? [{ type: "agent-thread" as const, thread: item.item.thread }] : [],
+      item.type === "list-thread"
+        ? [{ type: "agent-thread" as const, thread: item.item.thread }]
+        : [],
     );
     expect(threadJumpTarget(agentItems, "thread.jump.1")).toMatchObject({
       thread: { id: "active" },
@@ -1390,9 +1392,7 @@ describe("child chats under their parent", () => {
       expanded: false,
     });
     expect(
-      buildThreadListRowItems({ items: collapsed.items, pendingTasks: [] }).map(
-        (item) => item.key,
-      ),
+      buildThreadListRowItems({ items: collapsed.items, pendingTasks: [] }).map((item) => item.key),
     ).toEqual([
       `list-thread:${parentKey}`,
       `list-children:${parentKey}`,

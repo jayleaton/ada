@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the gateway is a plain Node process outside the Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- the gateway is a plain Node process outside the Effect runtime.
 import { profileFields } from "./profileInput.ts";
 import { skillFields } from "./skillInput.ts";
 import { z } from "zod";
@@ -2574,7 +2574,7 @@ export async function callGatewayTool(
           ? candidate !== previousStatus
           : untilStatuses.includes(candidate);
       };
-      // @effect-diagnostics-next-line globalDate:off - This tool handler is plain Node, not an Effect service; elapsed time is only reported to the caller.
+      // oxlint-disable-next-line effecttsgo/global-date -- This tool handler is plain Node, not an Effect service; elapsed time is only reported to the caller.
       const startedAt = Date.now();
       let cursor = requestedCursor;
       let lastEvent: GatewayEvent | undefined;
@@ -2584,7 +2584,7 @@ export async function callGatewayTool(
       if (!matched) {
         const deadline = startedAt + timeoutMs;
         for (;;) {
-          // @effect-diagnostics-next-line globalDate:off - Plain Node tool handler; only bounds this wait.
+          // oxlint-disable-next-line effecttsgo/global-date -- Plain Node tool handler; only bounds this wait.
           const remaining = deadline - Date.now();
           if (remaining <= 0) {
             timedOut = true;
@@ -2633,7 +2633,7 @@ export async function callGatewayTool(
         changed: status !== previousStatus,
         matched,
         timedOut,
-        // @effect-diagnostics-next-line globalDate:off - Reports elapsed wait time to the caller.
+        // oxlint-disable-next-line effecttsgo/global-date -- Reports elapsed wait time to the caller.
         waitedMs: Date.now() - startedAt,
         cursor: Math.max(cursor, events.latestSequence(environmentId), lastEvent?.sequence ?? 0),
         ...(lastEvent === undefined

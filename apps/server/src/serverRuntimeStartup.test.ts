@@ -75,6 +75,7 @@ import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import * as SourceControlProviderRegistry from "./sourceControl/SourceControlProviderRegistry.ts";
 import * as TextGeneration from "./textGeneration/TextGeneration.ts";
+import * as ComputerService from "./computer/ComputerService.ts";
 import * as ThreadTaskService from "./threadTask/ThreadTaskService.ts";
 import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "./vcs/VcsDriverRegistry.ts";
@@ -267,6 +268,7 @@ const layerStartupDependencies = (options: {
     Layer.provideMerge(
       Layer.mergeAll(
         ProjectionStore.layer,
+        Layer.mock(ComputerService.ComputerService)({ stopForThread: () => Effect.void }),
         ProviderAdapterRegistry.layerFromAdapters([]),
         ProviderContinuationRequests.layer,
         McpProviderSessions.layer,

@@ -17,11 +17,10 @@ import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { AsyncResult } from "effect/reactivity";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 import { useSyncExternalStore } from "react";
 
 import { environmentCatalog } from "~/connection/catalog";
-import { m } from "~/i18n/messages";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import {
   getClientSettings,
@@ -146,12 +145,12 @@ export function startDesktopComputerHost(): () => void {
       } else if (!readEnvironmentScope(environmentId, AuthComputerHostScope)) {
         setStatus(environmentId, {
           phase: "denied",
-          detail: m(msg("Pair this connection again to let it use this computer.")),
+          detail: mSource(msg("Pair this connection again to let it use this computer.")),
         });
       } else if (relay?.environmentId !== environmentId) {
         setStatus(environmentId, {
           phase: "waiting",
-          detail: m(msg("Waiting to offer this computer.")),
+          detail: mSource(msg("Waiting to offer this computer.")),
         });
       }
     }
@@ -173,7 +172,7 @@ export function startDesktopComputerHost(): () => void {
     void Effect.runPromiseWith(context)(
       serve(chosen, bridge, hostIds).pipe(
         Effect.ensuring(Effect.promise(() => bridge.disconnect(chosen))),
-        // A host stream that ends or fails is offered again; only stopping this relay ends it.
+        // oxlint-disable-next-line t3code/no-unbounded-retry -- a host stream that ends or fails is offered again; stopping this relay aborts the run and ends it
         Effect.retry({ schedule: Schedule.spaced(RECONNECT_DELAY) }),
       ),
       { signal: abort.signal },
@@ -181,7 +180,7 @@ export function startDesktopComputerHost(): () => void {
       if (abort.signal.aborted) return;
       setStatus(chosen, {
         phase: "unavailable",
-        detail: error instanceof Error ? error.message : m(msg("The computer host stopped.")),
+        detail: error instanceof Error ? error.message : mSource(msg("The computer host stopped.")),
       });
     });
     trackEnvironment(abort.signal, bridge, chosen, hostIds);

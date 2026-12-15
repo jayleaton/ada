@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Reads the fixture and bundled preset folders the way a bundler sees them.
+// oxlint-disable effecttsgo/node-builtin-import -- Reads the fixture and bundled preset folders the way a bundler sees them.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import {

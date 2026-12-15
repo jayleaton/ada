@@ -27,6 +27,7 @@ import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { MOBILE_APP_NAME } from "../../lib/mobileBranding";
 
 export interface McpSignInTarget {
   readonly threadId: ThreadId;
@@ -192,7 +193,7 @@ export function McpSignInSheet(props: {
         {canDismiss && settings != null && ownServer ? (
           <Button
             label={gt`Turn off`}
-            accessibilityLabel={gt`Turn off ${{ server }} for agents in T3 Code`}
+            accessibilityLabel={gt`Turn off ${{ server }} for agents in ${{ product: MOBILE_APP_NAME }}`}
             tone="secondary"
             disabled={busy}
             onPress={async () => {

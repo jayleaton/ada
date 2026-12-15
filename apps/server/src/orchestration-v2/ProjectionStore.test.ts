@@ -18,6 +18,7 @@ import {
   type OrchestrationV2TurnItem,
   type OrchestrationV2ThreadHistoryPage,
   type OrchestrationV2ThreadShellSnapshot,
+  type ThreadPullRequestLink,
   NodeId,
   PlanId,
   ProjectId,

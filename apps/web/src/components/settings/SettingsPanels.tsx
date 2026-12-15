@@ -41,11 +41,7 @@ import {
   ScreenReaderAnnouncements,
   ToolCallVisibility,
 } from "@t3tools/contracts/settings";
-import {
-  desktopDownloadPage,
-  desktopUpdateChannelOf,
-  LICENSE_URL,
-} from "@t3tools/shared/cliRelease";
+import { desktopUpdateChannelOf, LICENSE_URL } from "@t3tools/shared/cliRelease";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { resolvePastedPath } from "@t3tools/shared/path";
 import * as Equal from "effect/Equal";
@@ -62,6 +58,7 @@ import { MobileAppSettingsRow } from "./MobileAppSettingsRow";
 import {
   getDesktopUpdateButtonTooltip,
   getDesktopUpdateDisabledReason,
+  getDesktopUpdateReleaseHistoryUrl,
   isDesktopUpdateButtonDisabled,
   manualUpdateGuidance,
   resolveDesktopUpdateButtonAction,
@@ -310,7 +307,7 @@ function AboutVersionSection() {
           size="xs"
           variant="link"
           onClick={() =>
-            void ensureLocalApi().shell.openExternal(desktopDownloadPage(updateState.channel))
+            void ensureLocalApi().shell.openExternal(getDesktopUpdateReleaseHistoryUrl())
           }
         >
           <T>Open downloads</T>

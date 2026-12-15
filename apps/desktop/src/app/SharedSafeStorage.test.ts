@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - deterministic native-format encryption fixture.
+// oxlint-disable effecttsgo/node-builtin-import -- deterministic native-format encryption fixture.
 import * as NodeCrypto from "node:crypto";
 import { expect, it, vi } from "vite-plus/test";
 import {

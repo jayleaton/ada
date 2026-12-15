@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodePathLayer from "@effect/platform-node/NodePath";
 import { codexAuthHandoffUrl, readCodexAuthDelivery } from "@t3tools/shared/codexAuthHandoff";
 import { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -55,6 +56,7 @@ const layerLaunchLinks = (
   listeners = new Map<string, (...args: unknown[]) => void>(),
   app = "Ada",
   sharesProfileWithUpstream = false,
+  pathLayer = NodePathLayer.layerPosix,
 ) => {
   const branding = DesktopEnvironment.resolveDesktopAppBranding({
     isDevelopment,
@@ -115,6 +117,7 @@ const layerLaunchLinks = (
             }),
         } as unknown as ElectronDialog.ElectronDialog["Service"]),
         fileSystemLayer,
+        pathLayer,
       ),
     ),
   );
@@ -374,7 +377,17 @@ describe("DesktopLaunchLinks", () => {
     }).pipe(
       Effect.scoped,
       Effect.provide(
-        layerLaunchLinks(false, [], "linux", undefined, undefined, listeners),
+        layerLaunchLinks(
+          false,
+          [],
+          "linux",
+          undefined,
+          undefined,
+          listeners,
+          undefined,
+          undefined,
+          NodePathLayer.layer,
+        ),
       ),
       Effect.provideService(HostProcess.Environment, { APPIMAGE: "/opt/T3-Beta.AppImage" }),
       Effect.provideService(ElectronApp.ElectronApp, electronApp),

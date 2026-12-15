@@ -1,3 +1,4 @@
+import { APP_NAME } from "@t3tools/shared/branding";
 import { field } from "../unknownField.ts";
 
 // Reads Claude Code's undocumented session transcript. Anything this does not recognize makes
@@ -8,7 +9,7 @@ const CHAIN_TYPES: ReadonlySet<unknown> = new Set(["user", "assistant", "attachm
 type Entry = object;
 
 // The SDK writes this title when it creates the fork, before an import can claim it.
-export const CLAUDE_COMPACTION_TITLE = "T3 Code (background compaction)";
+export const CLAUDE_COMPACTION_TITLE = `${APP_NAME} (background compaction)`;
 
 const queuedCommand = (entry: Entry) =>
   field(field(entry, "attachment"), "type") === "queued_command";

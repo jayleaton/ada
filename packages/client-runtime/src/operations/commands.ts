@@ -942,8 +942,16 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
   if (bootstrap !== undefined || prepareWorktree !== undefined) {
     const thread =
       bootstrap ??
-      (existingThread !== undefined && input.modelSelection !== undefined
-        ? { ...existingThread, modelSelection: input.modelSelection }
+      (existingThread !== undefined &&
+      input.modelSelection !== undefined &&
+      input.runtimeMode !== undefined &&
+      input.interactionMode !== undefined
+        ? {
+            ...existingThread,
+            modelSelection: input.modelSelection,
+            runtimeMode: input.runtimeMode,
+            interactionMode: input.interactionMode,
+          }
         : (yield* getProjection(input.threadId, { fields: [] })).thread);
     const workspaceStrategy =
       prepareWorktree !== undefined

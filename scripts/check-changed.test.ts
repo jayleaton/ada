@@ -276,7 +276,7 @@ it("checks changed source paths through the Windows launcher", () => {
   const result = project.run();
   expect(result.status, result.stdout + result.stderr).toBe(0);
   const calls = project.calls();
-  expect(calls.find(({ args }) => args[0] === "exec")).toEqual({
+  expect(calls.find(({ args }) => args[0] === "exec" && args[1] === "effect-tsgo")).toEqual({
     args: [
       "exec",
       "effect-tsgo",

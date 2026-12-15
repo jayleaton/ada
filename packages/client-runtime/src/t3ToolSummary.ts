@@ -1159,30 +1159,6 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
-    // In on-request mode the user still decides whether to send, so this says "wrote", not "sent".
-    case "feedback": {
-      const count = selected.length;
-      label = done
-        ? resolve(
-            msg`${plural(
-              { count },
-              {
-                one: part`Wrote ${{ count }} T3 feedback report`,
-                other: part`Wrote ${{ count }} T3 feedback reports`,
-              },
-            )}`,
-          )
-        : resolve(
-            msg`${plural(
-              { count },
-              {
-                one: part`Tried to write ${{ count }} T3 feedback report`,
-                other: part`Tried to write ${{ count }} T3 feedback reports`,
-              },
-            )}`,
-          );
-      break;
-    }
     case "tool-search": {
       const count = selected.length;
       label = done
@@ -1190,8 +1166,8 @@ export function summarizeT3ToolCalls(
             msg`${plural(
               { count },
               {
-                one: part`Searched T3 tools ${{ count }} time`,
-                other: part`Searched T3 tools ${{ count }} times`,
+                one: part`Searched Ada tools ${{ count }} time`,
+                other: part`Searched Ada tools ${{ count }} times`,
               },
             )}`,
           )
@@ -1199,8 +1175,8 @@ export function summarizeT3ToolCalls(
             msg`${plural(
               { count },
               {
-                one: part`Tried to search T3 tools ${{ count }} time`,
-                other: part`Tried to search T3 tools ${{ count }} times`,
+                one: part`Tried to search Ada tools ${{ count }} time`,
+                other: part`Tried to search Ada tools ${{ count }} times`,
               },
             )}`,
           );

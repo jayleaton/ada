@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The digest is needed synchronously in SQL parameters and a migration.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The digest is needed synchronously in SQL parameters and a migration.
 import * as NodeCrypto from "node:crypto";
 import * as Context from "effect/Context";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";

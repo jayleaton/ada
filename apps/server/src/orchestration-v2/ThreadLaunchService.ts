@@ -335,7 +335,6 @@ export class ThreadLaunchService extends Context.Service<
 
 const isThreadLaunchError = Schema.is(ThreadLaunchError);
 
-
 function failureDetail(error: unknown): string {
   if (isThreadLaunchError(error)) {
     const cause = error.cause;
@@ -1685,7 +1684,9 @@ const make = Effect.gen(function* () {
               ...(input.profileSelection === undefined
                 ? {}
                 : { profileSelection: input.profileSelection }),
-              ...(input.parentThreadId === undefined ? {} : { parentThreadId: input.parentThreadId }),
+              ...(input.parentThreadId === undefined
+                ? {}
+                : { parentThreadId: input.parentThreadId }),
               ...(input.parentEnvironmentId === undefined
                 ? {}
                 : { parentEnvironmentId: input.parentEnvironmentId }),

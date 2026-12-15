@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the gateway is a plain Node process outside the Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- the gateway is a plain Node process outside the Effect runtime.
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
@@ -12,6 +12,7 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 import { createManagedGatewayHost } from "./managedHost.ts";
 
 const { createTransport } = vi.hoisted(() => ({ createTransport: vi.fn() }));
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Stands in for the stdio child process the host would spawn.
 vi.mock("@modelcontextprotocol/sdk/client/stdio.js", () => ({
   StdioClientTransport: vi.fn(function () {
     return createTransport();

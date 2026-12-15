@@ -256,6 +256,7 @@ export function serveGatewayPortRelays<R>(
     // every other granted environment until the gateway is restarted.
     const supervised = Effect.sandbox(serve).pipe(
       Effect.tapError((cause) => Effect.sync(() => onFailure(Cause.squash(cause)))),
+      // oxlint-disable-next-line t3code/no-unbounded-retry -- Retries until the relay's abort signal interrupts it.
       Effect.retry({
         schedule: Schedule.spaced("2 seconds"),
         while: (cause) => !Cause.hasInterruptsOnly(cause),

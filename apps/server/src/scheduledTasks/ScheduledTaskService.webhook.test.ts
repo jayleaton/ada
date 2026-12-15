@@ -99,10 +99,10 @@ const waitForSpan = <A, E, R>(work: Effect.Effect<A, E, R>, name: string) =>
     return result;
   });
 
+type LaunchInput = ThreadLaunchService.ThreadLaunchInput;
+
 const drainPendingDispatch = (workers: Map<string, Effect.Effect<void>>) =>
   waitForSpan(workers.get("webhook-coalescing")!, "ScheduledTaskService.dispatchPendingWebhook");
-
-type LaunchInput = ThreadLaunchService.ThreadLaunchInput;
 
 const webhookTaskInput = (overrides: Record<string, unknown> = {}) =>
   decodeUpsertInput({
@@ -500,24 +500,6 @@ it.effect("keeps credential headers and query values out of the delivery log", (
     }),
   ),
 );
-
-const queuedDeliveryCases = [
-  {
-    change: "paused",
-    reason: "The task was paused before this delivery ran.",
-    apply: (service: ScheduledTaskService.ScheduledTaskService["Service"], id: string) =>
-      service.setEnabled({ id: id as never, enabled: false }),
-  },
-  {
-    change: "switched to an interval trigger",
-    reason: "The task's trigger changed before this delivery ran.",
-    apply: (service: ScheduledTaskService.ScheduledTaskService["Service"]) =>
-      webhookTaskInput({ schedule: { type: "interval", everyMs: 3_600_000 } }).pipe(
-        Effect.flatMap(service.upsert),
-      ),
-  },
-] as const;
-
 
 const githubSignature = (secret: string) =>
   `sha256=${NodeCrypto.createHmac("sha256", secret).update(pullRequestBody).digest("hex")}`;
@@ -1047,9 +1029,6 @@ const pullRequestFilterInput = () =>
       filters: [{ path: "headers.x-github-event", op: "equals", value: "pull_request" }],
     },
   });
-const githubEvent = (event: string) => ({
-  headers: { "content-type": "application/json", "x-github-event": event },
-});
 
 it.effect("a filtered keyed delivery releases its claim, so a redelivery is evaluated again", () =>
   withService(({ service, launches }) =>
@@ -1277,6 +1256,49 @@ it.effect("a delivery queued behind a run does not start once the task is paused
     ).pipe(Effect.withTracer(tracer));
   }),
 );
+
+it.effect("failed windows release every member's replay key", () => {
+  const workers = new Map<string, Effect.Effect<void>>();
+  return withService(
+    ({ service, sql, launches }) =>
+      Effect.gen(function* () {
+        const { task } = yield* service.upsert(
+          yield* webhookTaskInput({
+            prompt: "{{body.value}}",
+            schedule: {
+              type: "webhook",
+              dedupe: {
+                replayKey: "{{headers.delivery-id}}",
+                coalesceKey: "{{body.group}}",
+                coalesceWindowSeconds: 10,
+              },
+            },
+          }),
+        );
+        const request = (id: string) => {
+          const bodyText = JSON.stringify({ group: "same", value: id });
+          return requestFor(task, {
+            bodyText,
+            body: new TextEncoder().encode(bodyText),
+            headers: { "delivery-id": id },
+          });
+        };
+        yield* service.triggerWebhook(request("A"));
+        for (let i = 0; i < 12; i++) yield* service.triggerWebhook(request(`B${i}`));
+        yield* TestClock.adjust("10 seconds");
+        yield* drainPendingDispatch(workers);
+        yield* Queue.take(launches);
+        assert.equal((yield* sql`SELECT 1 FROM scheduled_task_webhook_replay_keys`).length, 0);
+        const retry = yield* service.triggerWebhook(request("B11"));
+        assert.equal(retry._tag === "accepted" && retry.outcome, "accepted");
+        yield* TestClock.adjust("10 seconds");
+        yield* drainPendingDispatch(workers);
+        assert.include((yield* Queue.take(launches)).initialMessage!.text, "B11");
+        assert.equal((yield* service.list()).tasks[0]!.runCount, 2);
+      }),
+    { workers, failLaunches: { remaining: 1 } },
+  );
+});
 
 it.effect("coalesces 3 deliveries into one run with the latest body, headers and query", () => {
   const count = 3;

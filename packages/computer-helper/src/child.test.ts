@@ -1,4 +1,5 @@
 // Ada's computer-use helper child, driven over its frame channel.
+// oxlint-disable effecttsgo/node-builtin-import -- The helper is plain Node outside any Effect runtime; the test spawns the real child process.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

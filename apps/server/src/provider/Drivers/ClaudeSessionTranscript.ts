@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/promise-all-in-effect -- A self-contained Promise probe inside Effect.promise, so callers need no FileSystem service; the stats fan out over a handful of project dirs.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 

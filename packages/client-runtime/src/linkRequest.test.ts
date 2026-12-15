@@ -191,9 +191,6 @@ describe("linkPairing", () => {
       reason: "offline",
     });
     expect(reason(saved({}, false))).toEqual({ kind: "unavailable", reason: "disabled" });
-    expect(reason(saved({ phase: "reconnecting", awaitingApproval: true }))).toMatchObject({
-      reason: "approval",
-    });
     expect(reason(saved({ phase: "error" }))).toMatchObject({ reason: "failed" });
     expect(reason(saved({ phase: "connecting" }))).toMatchObject({ reason: "connecting" });
     // A failed attempt is not a reason to ask for a code while the machine is away.

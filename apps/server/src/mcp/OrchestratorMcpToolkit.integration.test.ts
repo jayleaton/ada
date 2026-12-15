@@ -218,6 +218,7 @@ describe("orchestrator MCP toolkit", () => {
         Layer.provide(FetchHttpClient.layer),
       );
       const layerSupport = McpToolkitSupport.layerMcpToolkitSupport.pipe(
+        Layer.provide(Layer.mock(TailnetDevices.TailnetDevices)({})),
         Layer.provideMerge(layerPeers),
         Layer.provideMerge(layerEnvironment),
         Layer.provideMerge(layerSecrets),

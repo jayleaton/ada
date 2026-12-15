@@ -1,4 +1,4 @@
-import { msg, useGT } from "gt-react-native";
+import { msg, mSource, useGT } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { ConnectionTraceId } from "./ConnectionTraceId";
@@ -10,12 +10,12 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 function noticeTitle(
   connection: EnvironmentConnectionPresentation,
   environmentLabel: string,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   const environment = environmentLabel;
   switch (connection.phase) {
@@ -66,7 +66,7 @@ function noticeDetail(
   phase: EnvironmentConnectionPhase,
   resource: ConnectionNoticeResource,
   error: string | null,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   if (error) {
     return phase === "reconnecting"

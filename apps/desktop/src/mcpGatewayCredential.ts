@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the synchronous preload bootstrap needs a synchronous, fail-closed credential read.
+// oxlint-disable effecttsgo/node-builtin-import -- the synchronous preload bootstrap needs a synchronous, fail-closed credential read.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";

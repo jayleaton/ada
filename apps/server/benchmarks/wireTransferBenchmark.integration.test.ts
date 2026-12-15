@@ -195,6 +195,7 @@ const CLIENT_SERVER_CONFIG_OPT_INS = {
   modelCapabilityProfiles: true,
   discoveryDeltas: true,
   checkStampDeltas: true,
+  agentSkillBodiesOnDemand: true,
 } satisfies Required<typeof WsSubscribeServerConfigRpc.payloadSchema.Type>;
 
 const query = (optIns: Readonly<Record<string, string>>) => new URLSearchParams(optIns).toString();
@@ -991,10 +992,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
               }),
               Ws.layerServerLifecycleAndTelemetryWsRpc(connection.session.sessionId),
               Ws.layerOrchestrationReadWsRpc,
-              Ws.layerOrchestrationDispatchWsRpc({
-                currentSession: connection.session,
-                clientAnalyticsProps: connection.clientAnalyticsProps,
-              }),
+              Ws.layerOrchestrationDispatchWsRpc({ currentSession: connection.session }),
               Ws.layerVcsStatusAndWorkspaceWsRpc,
               Ws.layerTerminalWsRpc,
             ),

@@ -1200,152 +1200,152 @@ const layerMakeServer = Layer.unwrap(
             yield* awaitActivation;
             yield* Effect.acquireRelease(
               Effect.gen(function* () {
-              const server = yield* HttpServer.HttpServer;
-              const address = server.address;
-              if (typeof address === "string" || !("port" in address)) {
-                return null;
-              }
+                const server = yield* HttpServer.HttpServer;
+                const address = server.address;
+                if (typeof address === "string" || !("port" in address)) {
+                  return null;
+                }
 
-              const localPort = address.port;
-              const localHost = loopbackUrlHostForAddress(address);
-              // Another live server on a tailnet port (the machine's main T3,
-              // say, when this one is a second instance) keeps its mapping:
-              // replacing it cuts off every remote client reaching it.
-              const choice = yield* chooseTailscaleServePort({
-                pinnedPort: config.tailscaleServePort,
-                stateDir: config.stateDir,
-                localPort,
-                localHost,
-              }).pipe(Effect.option);
-              if (Option.isNone(choice)) {
-                yield* Effect.logWarning(
-                  "Could not choose a Tailscale Serve port; not configuring Tailscale Serve",
-                  { pinnedPort: config.tailscaleServePort, localPort },
-                );
-                return null;
-              }
-              const { servePort, ownership } = choice.value;
-              if (ownership._tag === "taken") {
-                yield* Effect.logWarning(
-                  "Tailscale Serve port already forwards to another live server; leaving it alone",
-                  { servePort, target: ownership.target, localPort },
-                );
-                return null;
-              }
-              const local = { localPort, servePort, localHost };
-              return yield* ensureTailscaleServe(local).pipe(
-                Effect.as({
-                  ...local,
-                  urlHost: localHost,
-                  localHost: localHost.replace(/^\[|\]$/gu, ""),
-                }),
-                Effect.tap(() =>
-                  Effect.all([
-                    Deferred.succeed(tailscaleServePortChosen, servePort),
-                    writeLastTailscaleServePort(config.stateDir, servePort).pipe(
-                      Effect.ignore({ log: true }),
-                    ),
-                    Effect.logInfo(
-                      `Published on your tailnet with Tailscale Serve (HTTPS port ${servePort}). Turn this off with --no-tailscale-serve or T3CODE_TAILSCALE_SERVE=false.`,
-                      { localPort, servePort },
-                    ),
-                  ]),
-                ),
-                Effect.catch((cause) =>
-                  Effect.logWarning(
-                    cause._tag === "TailscaleCommandExitError" &&
-                      cause.stderrDiagnostic === "unsupported-target"
-                      ? `Tailscale Serve left off; this Tailscale install can only proxy to localhost, not ${localHost}. Bind --host 127.0.0.1 or 0.0.0.0 instead`
-                      : "Failed to configure Tailscale Serve",
-                    { cause, localPort, servePort },
-                  ).pipe(Effect.as(null)),
-                ),
-              );
-            }).pipe(Effect.ensuring(Deferred.succeed(tailscaleServePortChosen, null))),
-            (configured) =>
-              configured
-                ? Effect.all(
-                    [
-                      readTailscaleServeRoutesTo({
-                        host: configured.localHost,
-                        port: configured.localPort,
-                      }),
-                      readTailscaleStatus,
-                    ],
-                    { concurrency: 2 },
-                  ).pipe(
-                    // Another service may hold the root route by now, or it may sit under a
-                    // former name, where `off` would act on the current one; only ours goes.
-                    Effect.map(([routes, status]) =>
-                      routes.some(
-                        (route) =>
-                          route.servePort === configured.servePort &&
-                          route.mount === "/" &&
-                          route.owner === undefined &&
-                          route.ambiguous === undefined &&
-                          route.host?.toLowerCase() === status.magicDnsName?.toLowerCase(),
+                const localPort = address.port;
+                const localHost = loopbackUrlHostForAddress(address);
+                // Another live server on a tailnet port (the machine's main T3,
+                // say, when this one is a second instance) keeps its mapping:
+                // replacing it cuts off every remote client reaching it.
+                const choice = yield* chooseTailscaleServePort({
+                  pinnedPort: config.tailscaleServePort,
+                  stateDir: config.stateDir,
+                  localPort,
+                  localHost,
+                }).pipe(Effect.option);
+                if (Option.isNone(choice)) {
+                  yield* Effect.logWarning(
+                    "Could not choose a Tailscale Serve port; not configuring Tailscale Serve",
+                    { pinnedPort: config.tailscaleServePort, localPort },
+                  );
+                  return null;
+                }
+                const { servePort, ownership } = choice.value;
+                if (ownership._tag === "taken") {
+                  yield* Effect.logWarning(
+                    "Tailscale Serve port already forwards to another live server; leaving it alone",
+                    { servePort, target: ownership.target, localPort },
+                  );
+                  return null;
+                }
+                const local = { localPort, servePort, localHost };
+                return yield* ensureTailscaleServe(local).pipe(
+                  Effect.as({
+                    ...local,
+                    urlHost: localHost,
+                    localHost: localHost.replace(/^\[|\]$/gu, ""),
+                  }),
+                  Effect.tap(() =>
+                    Effect.all([
+                      Deferred.succeed(tailscaleServePortChosen, servePort),
+                      writeLastTailscaleServePort(config.stateDir, servePort).pipe(
+                        Effect.ignore({ log: true }),
                       ),
-                    ),
-                    Effect.orElseSucceed(() => false),
-                    Effect.flatMap((ours) =>
-                      ours
-                        ? disableTailscaleServe({ servePort: configured.servePort }).pipe(
-                            Effect.tap(() =>
-                              Effect.logInfo("Tailscale Serve disabled", {
-                                servePort: configured.servePort,
-                              }),
-                            ),
-                          )
-                        : Effect.logInfo(
-                            "Tailscale Serve left on; its root route is not known to be ours",
-                            {
-                              servePort: configured.servePort,
-                            },
-                          ),
-                    ),
-                    Effect.catch((cause) =>
-                      Effect.logWarning("Failed to disable Tailscale Serve", {
-                        cause,
-                        servePort: configured.servePort,
-                      }),
-                    ),
-                  )
-                : Effect.void,
-          ).pipe(
-            // Startup is not the only time the route can go stale, so whoever finds it on a dead
-            // port takes it back.
-            Effect.tap((configured) =>
-              configured === null
-                ? Effect.void
-                : Effect.sleep("30 seconds").pipe(
-                    Effect.andThen(
-                      readTailscaleServeRootHolder(configured.servePort, {
-                        host: configured.localHost,
-                        port: configured.localPort,
-                      }),
-                    ),
-                    Effect.flatMap((holder) =>
-                      holder === "dead"
-                        ? ensureTailscaleServe({
-                            localPort: configured.localPort,
-                            servePort: configured.servePort,
-                            localHost: configured.urlHost,
-                          }).pipe(
-                            Effect.andThen(
-                              Effect.logInfo("Tailscale Serve repaired", {
-                                localPort: configured.localPort,
-                                servePort: configured.servePort,
-                              }),
-                            ),
-                          )
-                        : Effect.void,
-                    ),
-                    Effect.ignore,
-                    Effect.forever,
-                    Effect.forkScoped,
+                      Effect.logInfo(
+                        `Published on your tailnet with Tailscale Serve (HTTPS port ${servePort}). Turn this off with --no-tailscale-serve or T3CODE_TAILSCALE_SERVE=false.`,
+                        { localPort, servePort },
+                      ),
+                    ]),
                   ),
-            ),
-          );
+                  Effect.catch((cause) =>
+                    Effect.logWarning(
+                      cause._tag === "TailscaleCommandExitError" &&
+                        cause.stderrDiagnostic === "unsupported-target"
+                        ? `Tailscale Serve left off; this Tailscale install can only proxy to localhost, not ${localHost}. Bind --host 127.0.0.1 or 0.0.0.0 instead`
+                        : "Failed to configure Tailscale Serve",
+                      { cause, localPort, servePort },
+                    ).pipe(Effect.as(null)),
+                  ),
+                );
+              }).pipe(Effect.ensuring(Deferred.succeed(tailscaleServePortChosen, null))),
+              (configured) =>
+                configured
+                  ? Effect.all(
+                      [
+                        readTailscaleServeRoutesTo({
+                          host: configured.localHost,
+                          port: configured.localPort,
+                        }),
+                        readTailscaleStatus,
+                      ],
+                      { concurrency: 2 },
+                    ).pipe(
+                      // Another service may hold the root route by now, or it may sit under a
+                      // former name, where `off` would act on the current one; only ours goes.
+                      Effect.map(([routes, status]) =>
+                        routes.some(
+                          (route) =>
+                            route.servePort === configured.servePort &&
+                            route.mount === "/" &&
+                            route.owner === undefined &&
+                            route.ambiguous === undefined &&
+                            route.host?.toLowerCase() === status.magicDnsName?.toLowerCase(),
+                        ),
+                      ),
+                      Effect.orElseSucceed(() => false),
+                      Effect.flatMap((ours) =>
+                        ours
+                          ? disableTailscaleServe({ servePort: configured.servePort }).pipe(
+                              Effect.tap(() =>
+                                Effect.logInfo("Tailscale Serve disabled", {
+                                  servePort: configured.servePort,
+                                }),
+                              ),
+                            )
+                          : Effect.logInfo(
+                              "Tailscale Serve left on; its root route is not known to be ours",
+                              {
+                                servePort: configured.servePort,
+                              },
+                            ),
+                      ),
+                      Effect.catch((cause) =>
+                        Effect.logWarning("Failed to disable Tailscale Serve", {
+                          cause,
+                          servePort: configured.servePort,
+                        }),
+                      ),
+                    )
+                  : Effect.void,
+            ).pipe(
+              // Startup is not the only time the route can go stale, so whoever finds it on a dead
+              // port takes it back.
+              Effect.tap((configured) =>
+                configured === null
+                  ? Effect.void
+                  : Effect.sleep("30 seconds").pipe(
+                      Effect.andThen(
+                        readTailscaleServeRootHolder(configured.servePort, {
+                          host: configured.localHost,
+                          port: configured.localPort,
+                        }),
+                      ),
+                      Effect.flatMap((holder) =>
+                        holder === "dead"
+                          ? ensureTailscaleServe({
+                              localPort: configured.localPort,
+                              servePort: configured.servePort,
+                              localHost: configured.urlHost,
+                            }).pipe(
+                              Effect.andThen(
+                                Effect.logInfo("Tailscale Serve repaired", {
+                                  localPort: configured.localPort,
+                                  servePort: configured.servePort,
+                                }),
+                              ),
+                            )
+                          : Effect.void,
+                      ),
+                      Effect.ignore,
+                      Effect.forever,
+                      Effect.forkScoped,
+                    ),
+              ),
+            );
           }),
         ).pipe(Layer.provide(NetService.layer))
       : Layer.empty;

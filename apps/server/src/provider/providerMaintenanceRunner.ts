@@ -758,8 +758,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                             rechecked.advisory?.status === "broken" ||
                             rechecked.advisory?.status === "unsupported"
                           ) {
-                            postDrainFailure =
-                              `The latest provider version is incompatible with this ${APP_NAME} release. Review provider settings.`;
+                            postDrainFailure = `The latest provider version is incompatible with this ${APP_NAME} release. Review provider settings.`;
                             return MANAGED_UPDATE_SUCCEEDED;
                           }
                         }

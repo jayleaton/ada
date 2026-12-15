@@ -1003,7 +1003,11 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       [],
     );
     assert.deepEqual(
-      await subagentContext({ mcp: true, deviceToolsAvailable: false, computerToolsAvailable: true }),
+      await subagentContext({
+        mcp: true,
+        deviceToolsAvailable: false,
+        computerToolsAvailable: true,
+      }),
       [
         {
           hookSpecificOutput: {

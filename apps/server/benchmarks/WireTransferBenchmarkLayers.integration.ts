@@ -342,6 +342,8 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
         enqueueCommand: Effect.fn("wireBench.ServerRuntimeStartup.enqueueCommand")(
           (effect) => effect,
         ),
+        pauseRunsForUpdate: Effect.succeed({ pausedRuns: 0 }),
+        resumeRunsAfterUpdate: Effect.void,
       }),
     ),
     Layer.succeed(

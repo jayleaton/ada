@@ -38,8 +38,6 @@ const catalogDocumentFields = {
   connectOnlyEnvironments: Schema.optionalKey(Schema.Array(ConnectOnlyEnvironment)),
   /** Members followed from the user's network; absent in documents written before it. */
   networkMembers: Schema.optionalKey(Schema.Array(NetworkMemberRecord)),
-  // Environments removed on this device and not registered again since.
-  removedEnvironmentIds: Schema.optionalKey(Schema.Array(EnvironmentId)),
   pinnedEnvironmentIds: Schema.Array(EnvironmentId).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed([])),
   ),
@@ -246,14 +244,7 @@ export function registerConnectionInCatalog(
   routes: ReadonlyArray<PersistedConnectionTarget> = [registration.target],
 ): ConnectionCatalogDocument {
   const environmentId = registration.target.environmentId;
-  const routed = setRoutesInCatalog(document, environmentId, routes);
-  const next =
-    routed.removedEnvironmentIds?.includes(environmentId) === true
-      ? {
-          ...routed,
-          removedEnvironmentIds: routed.removedEnvironmentIds.filter((id) => id !== environmentId),
-        }
-      : routed;
+  const next = setRoutesInCatalog(document, environmentId, routes);
   const connectOnly = next.connectOnlyEnvironments?.filter(
     (environment) => environment.environmentId !== environmentId,
   );
@@ -275,7 +266,6 @@ export function registerConnectionInCatalog(
   };
 }
 
-/** Records the removal on this device. */
 export function removeConnectionFromCatalog(
   document: ConnectionCatalogDocument,
   environmentId: EnvironmentId,
@@ -284,10 +274,6 @@ export function removeConnectionFromCatalog(
   const next = setRoutesInCatalog(document, environmentId, []);
   return {
     ...next,
-    removedEnvironmentIds: [
-      ...(next.removedEnvironmentIds ?? []).filter((id) => id !== environmentId),
-      environmentId,
-    ],
     disabledEnvironmentIds: removeCatalogValue(
       next.disabledEnvironmentIds,
       (value) => value,
@@ -321,13 +307,6 @@ export function setConnectionEnabledInCatalog(
     ...document,
     disabledEnvironmentIds: registered && !enabled ? [...without, environmentId] : without,
   };
-}
-
-export function forgetRemovedConnectionsInCatalog(
-  document: ConnectionCatalogDocument,
-): ConnectionCatalogDocument {
-  if ((document.removedEnvironmentIds ?? []).length === 0) return document;
-  return { ...document, removedEnvironmentIds: [] };
 }
 
 export function setConnectionPinnedInCatalog(

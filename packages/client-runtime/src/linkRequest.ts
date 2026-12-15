@@ -262,7 +262,7 @@ export type LinkPairing =
   | { readonly kind: "checking" }
   | {
       readonly kind: "unavailable";
-      readonly reason: "disabled" | "connecting" | "approval" | "failed" | "offline";
+      readonly reason: "disabled" | "connecting" | "failed" | "offline";
     }
   | { readonly kind: "manual"; readonly denied: boolean };
 
@@ -320,9 +320,8 @@ const automaticPairing = (input: LinkPairingInput): LinkPairing => {
   if (connection.phase !== "connected") {
     return {
       kind: "unavailable",
-      reason: connection.awaitingApproval
-        ? "approval"
-        : connection.phase === "connecting"
+      reason:
+        connection.phase === "connecting"
           ? "connecting"
           : connection.phase === "error" || connection.phase === "unsupported"
             ? "failed"
@@ -359,12 +358,6 @@ export function linkPairingNotice(
       };
     case "connecting":
       return { title: resolve(msg`Connecting to ${{ target }}…`), detail: null, reconnect: false };
-    case "approval":
-      return {
-        title: resolve(msg`${{ target }} has not approved this device yet.`),
-        detail: error,
-        reconnect: false,
-      };
     case "failed":
       return {
         title: resolve(msg`Could not connect to ${{ target }}.`),

@@ -1001,7 +1001,6 @@ describe("resolveSidebarRouteReveal", () => {
   const scopedProjectKeys = new Set(["environment-test:project-scoped"]);
   const hidden = makeThreadFixture({ projectId: ProjectId.make("project-other") });
   const hiddenKey = "environment-test:thread-test";
-  const findThread = (key: string) => (key === hiddenKey ? hidden : undefined);
 
   it("widens the scope for a newly opened thread the scope hides", () => {
     const parentId = ThreadId.make("parent-agent");

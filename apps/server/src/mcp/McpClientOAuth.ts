@@ -20,6 +20,7 @@ import * as KeyedLock from "@t3tools/shared/KeyedLock";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { parseCredentialDestination } from "./mcpUpstreamDestination.ts";
+import { APP_NAME } from "@t3tools/shared/branding";
 
 /** Safe to show: never carries a URL with a code, a token or a secret. */
 export class McpClientOAuthError extends Schema.TaggedError<McpClientOAuthError>()(
@@ -481,7 +482,7 @@ const make = Effect.gen(function* () {
     redirectUri: string,
   ) {
     const body = yield* encodeRegistration({
-      client_name: "T3 Code",
+      client_name: APP_NAME,
       redirect_uris: [redirectUri],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
@@ -492,7 +493,7 @@ const make = Effect.gen(function* () {
     ).pipe(Effect.mapError(() => fail(server, `Couldn't reach ${server.name}'s sign-in server.`)));
     const clientId = stringOf(response.body?.client_id);
     if (clientId === undefined) {
-      return yield* fail(server, `${server.name} didn't register T3 Code as a client.`);
+      return yield* fail(server, `${server.name} didn't register ${APP_NAME} as a client.`);
     }
     return { clientId, issuedClientSecret: stringOf(response.body?.client_secret) };
   });

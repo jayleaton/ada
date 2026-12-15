@@ -286,7 +286,13 @@ export class PullRequestWatchSource extends Context.Service<
   PullRequestWatchSource,
   Pick<
     PullRequestService.PullRequestService["Service"],
-    "detail" | "activity" | "threadComments" | "watchFingerprint" | "invalidate" | "changes"
+    | "detail"
+    | "activity"
+    | "threadComments"
+    | "watchFingerprint"
+    | "invalidate"
+    | "changes"
+    | "requiredChecks"
   >
 >()("t3/orchestration-v2/PullRequestWatchReactor/PullRequestWatchSource") {}
 

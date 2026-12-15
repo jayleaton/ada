@@ -14,6 +14,7 @@ import {
   type ResetCreditChoice,
 } from "@t3tools/shared/usageLimits";
 import { T, Var, useGT, useMessages, plural, part } from "gt-react";
+import { APP_NAME } from "@t3tools/shared/branding";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import { AlertTriangleIcon, ExternalLinkIcon, InfoIcon, TicketIcon } from "lucide-react";
@@ -699,8 +700,8 @@ type ExternalUsageLink = ReturnType<typeof collectExternalUsageLinks>[number];
 function ExternalUsageMessage({ link }: { readonly link: ExternalUsageLink }) {
   return link.url === CHATGPT_USAGE_URL ? (
     <T>
-      T3 Code cannot show limits for ChatGPT connections. View your usage in ChatGPT, or use a Codex
-      CLI subscription login to see limits here.
+      <Var>{APP_NAME}</Var> cannot show limits for ChatGPT connections. View your usage in ChatGPT,
+      or use a Codex CLI subscription login to see limits here.
     </T>
   ) : (
     (link.message ?? null)

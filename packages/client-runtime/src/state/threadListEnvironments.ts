@@ -172,8 +172,7 @@ function collectEnvironments(
       ? previous.autoSettleOptOutEnvironmentIds
       : nextAutoSettleOptOutEnvironmentIds;
   const childWakeEnvironmentIds =
-    previous !== undefined &&
-    sameSet(previous.childWakeEnvironmentIds, nextChildWakeEnvironmentIds)
+    previous !== undefined && sameSet(previous.childWakeEnvironmentIds, nextChildWakeEnvironmentIds)
       ? previous.childWakeEnvironmentIds
       : nextChildWakeEnvironmentIds;
   const reorderableEnvironmentIds =

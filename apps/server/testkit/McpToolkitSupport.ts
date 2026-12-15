@@ -45,6 +45,7 @@ import * as PeerLinkRequests from "../src/peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../src/peer/PeerLinks.ts";
 import * as PeerMcpClient from "../src/peer/PeerMcpClient.ts";
 import * as RemoteDelegation from "../src/peer/RemoteDelegation.ts";
+import * as TailnetDevices from "../src/peer/TailnetDevices.ts";
 import * as SqlitePersistence from "../src/persistence/Sqlite.ts";
 import * as ManagedPolicy from "../src/policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../src/processRunner.ts";
@@ -187,6 +188,7 @@ export const makeMcpTestBaseLayer = (options?: {
   readonly databaseLayer?: ProviderReplayHarness.ProviderReplayLayerOptions["databaseLayer"];
   readonly adapterRegistry?: Layer.Layer<ProviderAdapterRegistry.ProviderAdapterRegistryV2>;
   readonly providerRegistry?: Layer.Layer<ProviderRegistry.ProviderRegistry>;
+  readonly tailnetDevices?: Layer.Layer<TailnetDevices.TailnetDevices>;
 }) => {
   const descriptor = options?.environmentDescriptor ?? defaultEnvironmentDescriptor;
   const layerConfig = ServerConfig.layerTest(options?.baseDir ?? process.cwd(), {
@@ -225,7 +227,14 @@ export const makeMcpTestBaseLayer = (options?: {
   );
   const layerThreads = ThreadManagementService.layer.pipe(
     Layer.provideMerge(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
-    Layer.provideMerge(Layer.mergeAll(layerOrchestrator, layerSettings, layerManagedPolicy)),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        layerOrchestrator,
+        layerSettings,
+        layerManagedPolicy,
+        options?.providerRegistry ?? ProviderRegistry.layerEmpty,
+      ),
+    ),
     Layer.provideMerge(EventSink.layer.pipe(Layer.provide(layerStores))),
     Layer.provideMerge(layerStores),
     Layer.provideMerge(layerSecrets),
@@ -243,6 +252,7 @@ export const makeMcpTestBaseLayer = (options?: {
     Layer.provide(FetchHttpClient.layer),
   );
   const layerBase = layerMcpToolkitSupport.pipe(
+    Layer.provideMerge(options?.tailnetDevices ?? Layer.mock(TailnetDevices.TailnetDevices)({})),
     Layer.provideMerge(layerPeerLinks),
     Layer.provideMerge(layerEnv),
     Layer.provideMerge(layerThreads),

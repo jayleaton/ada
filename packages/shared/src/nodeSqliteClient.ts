@@ -867,9 +867,7 @@ const makeReaderPool = Effect.fnUntraced(function* (
       const leaveLane = background ? Effect.asVoid(backgroundPermits.release(1)) : Effect.void;
       const take = Effect.andThen(
         enterLane,
-        restore(permits.take(1)).pipe(
-          Effect.onExit((exit) => (Exit.isSuccess(exit) ? Effect.void : leaveLane)),
-        ),
+        restore(permits.take(1)).pipe(Effect.onError(() => leaveLane)),
       );
       return Effect.flatMap(take, () => {
         const slot = idle.pop()!;

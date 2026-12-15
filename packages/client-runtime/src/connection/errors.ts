@@ -123,13 +123,13 @@ export function mapRemoteEnvironmentError(
     case "RemoteEnvironmentAuthTimeoutError":
       return new ConnectionTransientError({
         reason: "timeout",
-        detail: `${error.message}`,
+        detail: error.message,
         hop: "server",
       });
     case "RemoteEnvironmentAuthFetchError":
       return new ConnectionTransientError({
         reason: "network",
-        detail: `${error.message}`,
+        detail: error.message,
         hop: "server",
       });
     case "EnvironmentInternalError":

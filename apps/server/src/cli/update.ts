@@ -428,22 +428,21 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
 });
 
 /** `ada` and `t3` run the same install, so an update moves both and neither keeps an older version. */
-const repointSiblings = <E, R>(
+const repointSiblings = Effect.fn("cli.update.repoint_siblings")(function* <E, R>(
   repointed: ReadonlyArray<string>,
   owned: (launcher: string) => Effect.Effect<boolean, never, R>,
   repoint: (launcher: string) => Effect.Effect<void, E, R>,
-) =>
-  Effect.gen(function* () {
-    const path = yield* Path.Path;
-    const seen = new Set(repointed.map((launcher) => path.resolve(launcher)));
-    for (const launcher of repointed) {
-      for (const sibling of launcherSiblings(path, launcher)) {
-        if (seen.has(path.resolve(sibling))) continue;
-        seen.add(path.resolve(sibling));
-        if (yield* owned(sibling)) yield* repoint(sibling).pipe(Effect.ignore);
-      }
+) {
+  const path = yield* Path.Path;
+  const seen = new Set(repointed.map((launcher) => path.resolve(launcher)));
+  for (const launcher of repointed) {
+    for (const sibling of launcherSiblings(path, launcher)) {
+      if (seen.has(path.resolve(sibling))) continue;
+      seen.add(path.resolve(sibling));
+      if (yield* owned(sibling)) yield* repoint(sibling).pipe(Effect.ignore);
     }
-  });
+  }
+});
 
 const launcherSiblings = (path: Path.Path, launcher: string) => {
   const extension = path.extname(launcher);

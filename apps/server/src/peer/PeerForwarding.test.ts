@@ -804,6 +804,7 @@ it.effect(
         }).pipe(
           Effect.provide(
             PeerForwarding.layer.pipe(
+              Layer.provide(Layer.mock(TailnetDevices.TailnetDevices)({})),
               Layer.provide(
                 layerOrchestrationCore("peer-forwarding-policy").pipe(
                   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),

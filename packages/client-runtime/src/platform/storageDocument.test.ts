@@ -18,7 +18,10 @@ import {
   PrimaryConnectionTarget,
   SshConnectionTarget,
 } from "../connection/model.ts";
-import { makePullRequestRoutingPermissions } from "../connection/pullRequestRoutingPermissions.ts";
+import {
+  PullRequestRoutingPermissions,
+  makePullRequestRoutingPermissions,
+} from "../connection/pullRequestRoutingPermissions.ts";
 import {
   ConnectionCatalogDocument,
   EMPTY_CONNECTION_CATALOG_DOCUMENT,
@@ -191,22 +194,13 @@ describe("ConnectionCatalogDocument", () => {
   );
 
   it("removes every catalog record owned by an explicit disconnect", () => {
-    const registration = new BearerConnectionRegistration({
-      target: BEARER_TARGET,
-      profile: BEARER_PROFILE,
-      credential: BEARER_CREDENTIAL,
-    });
     const registered = registerConnectionInCatalog(
       EMPTY_CONNECTION_CATALOG_DOCUMENT,
       bearerRegistration(),
     );
 
     const removed = removeConnectionFromCatalog(registered, ENVIRONMENT_ID);
-    expect(removed).toEqual({
-      ...EMPTY_CONNECTION_CATALOG_DOCUMENT,
-      removedEnvironmentIds: [ENVIRONMENT_ID],
-    });
-    expect(registerConnectionInCatalog(removed, registration).removedEnvironmentIds).toEqual([]);
+    expect(removed).toEqual(EMPTY_CONNECTION_CATALOG_DOCUMENT);
   });
 
   it("decodes a document written before the disabled list existed", () => {

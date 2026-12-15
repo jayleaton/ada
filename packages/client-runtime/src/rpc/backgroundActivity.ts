@@ -230,26 +230,24 @@ export function makeBackgroundActivity<R>(options: {
       let appState = options.appState.current();
       const troubleReportedUntil = new Map<EnvironmentId, number>();
       // Runs inside the environment, where its supervisor's connection log lives.
-      const reportWithConnectionTrouble = (
-        environmentId: EnvironmentId,
-        payload: ClientActivityReportInput,
-      ) =>
-        Effect.gen(function* () {
-          const { log } = yield* EnvironmentSupervisor.EnvironmentSupervisor;
-          const trouble =
-            log === undefined
-              ? []
-              : connectionTroubleSince(
-                  yield* SubscriptionRef.get(log),
-                  troubleReportedUntil.get(environmentId) ?? 0,
-                );
-          yield* request(
-            WS_METHODS.serverReportClientActivity,
-            trouble.length === 0 ? payload : { ...payload, connectionTrouble: trouble },
-          );
-          const newest = trouble.at(-1);
-          if (newest !== undefined) troubleReportedUntil.set(environmentId, newest.at);
-        });
+      const reportWithConnectionTrouble = Effect.fn(
+        "BackgroundActivity.reportWithConnectionTrouble",
+      )(function* (environmentId: EnvironmentId, payload: ClientActivityReportInput) {
+        const { log } = yield* EnvironmentSupervisor.EnvironmentSupervisor;
+        const trouble =
+          log === undefined
+            ? []
+            : connectionTroubleSince(
+                yield* SubscriptionRef.get(log),
+                troubleReportedUntil.get(environmentId) ?? 0,
+              );
+        yield* request(
+          WS_METHODS.serverReportClientActivity,
+          trouble.length === 0 ? payload : { ...payload, connectionTrouble: trouble },
+        );
+        const newest = trouble.at(-1);
+        if (newest !== undefined) troubleReportedUntil.set(environmentId, newest.at);
+      });
       let lifecycleVersion = 0;
       let nextAttemptSeq = 0;
       let disposed = false;

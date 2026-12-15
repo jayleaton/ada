@@ -253,7 +253,7 @@ export function AgentRunDragArea({
       pinnedKeysById: new Map(),
       activeOrder: ids,
       activeKeysById: new Map(fresh.map((thread) => [keyOf(thread), thread.activeOrderKey])),
-      activeReorderableKeys: new Set(fresh.map(keyOf)),
+      reorderableKeys: new Set(fresh.map(keyOf)),
     });
     if (plan.kind !== "move-active") return;
     setSaving(true);

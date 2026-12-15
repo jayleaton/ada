@@ -9,6 +9,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { writeAgentMcpServerOff } from "@t3tools/client-runtime/state/server";
 import { isAgentMcpServerOff, isT3McpServer } from "@t3tools/shared/agentTools";
 import { getMessages, T, useGT } from "gt-react";
+import { APP_NAME } from "@t3tools/shared/branding";
 import { type KeyboardEvent } from "react";
 
 import { formatEnvironmentQueryError } from "../../state/query";
@@ -74,7 +75,7 @@ export function McpSignInAction({
           />
           {canDismiss && settings != null && ownServer ? (
             <InlineButton
-              aria-label={gt`Turn off ${{ server }} for agents in T3 Code`}
+              aria-label={gt`Turn off ${{ server }} for agents in ${{ appName: APP_NAME }}`}
               onClick={(event) => {
                 event.stopPropagation();
                 void writeAgentMcpServerOff(

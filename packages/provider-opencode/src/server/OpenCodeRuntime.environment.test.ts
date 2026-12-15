@@ -124,6 +124,6 @@ describe("startOpenCodeServerProcess", () => {
       );
 
       expect(yield* fs.readFileString(receivedPath)).toBe(expected);
-    }).pipe(Effect.provide(NodeServices.layer)),
+    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 });

@@ -155,6 +155,7 @@ export type ActOptions = { signal?: AbortSignal; allowPointer?: boolean; app?: s
  * Thrown by a backend when an action cannot be done in the background (a canvas or game with no accessible control, an
  * app that ignores input posted to its window). The controller then asks the server to ask the person for their mouse.
  */
+// oxlint-disable-next-line effecttsgo/extends-native-error -- thrown and caught inside the plain-Node helper, which has no Effect failure channel.
 export class NeedsPointer extends Error {
   readonly why: string;
 

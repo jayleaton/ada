@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the gateway is a plain Node process outside the Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- the gateway is a plain Node process outside the Effect runtime.
 import * as DateTime from "effect/DateTime";
 
 import * as NodeCrypto from "node:crypto";
@@ -724,7 +724,7 @@ export function createGatewayEventStore(input: GatewayEventStoreInput = {}) {
         finish(event);
       };
       const onEvent = (event: GatewayEvent) => consider(event);
-      // @effect-diagnostics-next-line globalTimers:off - Bounded Node sidecar wait; the caller owns the deadline and the timer is always cleared.
+      // oxlint-disable-next-line effecttsgo/global-timers -- Bounded Node sidecar wait; the caller owns the deadline and the timer is always cleared.
       const timer = setTimeout(() => finish(undefined), Math.max(1, input2.timeoutMs));
       listeners.add(onEvent);
       try {

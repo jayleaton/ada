@@ -1,5 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- This desktop-only host owns a Node child process.
-// @effect-diagnostics globalTimers:off -- Calls the helper waits on are answered at child-process boundaries.
+// oxlint-disable effecttsgo/global-timers -- Calls the helper waits on are answered at child-process boundaries.
 
 import {
   COMPUTER_CONTROL_KINDS,

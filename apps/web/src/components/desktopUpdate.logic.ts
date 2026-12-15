@@ -263,13 +263,6 @@ export async function installDesktopUpdate(
   }
 }
 
-export function canCheckForUpdate(state: DesktopUpdateState | null): boolean {
-  if (!state) return false;
-  return (
-    state.status !== "checking" && state.status !== "downloading" && state.status !== "disabled"
-  );
-}
-
 /** `managedDenial` is this machine's policy refusing updates (`managedUpdatesDenial`); it wins. */
 export function getDesktopUpdateDisabledReason(
   state: Pick<DesktopUpdateState, "enabled" | "status" | "message"> | null,

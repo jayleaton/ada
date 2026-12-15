@@ -31,7 +31,7 @@ vi.mock("gt-react-native", async (importOriginal) => {
     T: Children,
     Var: Children,
     useGT: () => sourceGT,
-    useMessages: () => gt.mFallback,
+    useMessages: () => gt.mSource,
   };
 });
 vi.mock("./components/AgentGatewaySection", () => ({ AgentGatewaySection: () => null }));
@@ -260,7 +260,7 @@ describe("SettingsServerControlsRouteScreen", () => {
     act(() => root.render(<SettingsThreadsRouteScreen />));
 
     const header = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="T3 Code tools, 2 always allowed"]',
+      'button[aria-label="Ada tools, 2 always allowed"]',
     )!;
     expect(container.textContent).not.toContain("delegate_task");
     act(() => header.click());
@@ -295,7 +295,7 @@ describe("SettingsServerControlsRouteScreen", () => {
     mocks.projectSelected = true;
     act(() => root.render(<SettingsThreadsRouteScreen />));
     const header = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="T3 Code tools, 3 always allowed"]',
+      'button[aria-label="Ada tools, 3 always allowed"]',
     )!;
     act(() => header.click());
     const reset = container.querySelector<HTMLButtonElement>('button[aria-label="Reset all"]')!;

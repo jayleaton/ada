@@ -1,7 +1,6 @@
 // Ported from LocalRouter (github.com/jayleaton/localrouter @fe24726, apps/companion/src/executor/audit.ts and
 // src/computer/audit.zig), Apache-2.0, Copyright 2026 Jay Leaton. Modified for Ada.
-// Typed text is digested in a pure helper that cannot yield to the Effect Crypto service.
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- typed text is digested in a pure helper that cannot yield to Effect's Crypto service.
 import type { ComputerAction, ComputerApprovalBinding } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

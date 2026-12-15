@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
@@ -29,10 +29,10 @@ import {
   IdAllocatorV2,
   layer as idAllocatorLayer,
 } from "@t3tools/provider-core/server/IdAllocator";
-import { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter";
+import { ProviderAdapterEvent } from "@t3tools/provider-core/server/ProviderAdapter";
 import { makeCommandCodeAdapter } from "./CommandCodeAdapter.ts";
 const decodeSettings = Schema.decodeSync(CommandCodeSettings);
-const decodeEvent = Schema.decodeUnknownEffect(ProviderAdapterV2Event);
+const decodeEvent = Schema.decodeUnknownEffect(ProviderAdapterEvent);
 const decodeCall = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Struct({
@@ -97,7 +97,11 @@ const setup = Effect.gen(function* () {
   return { fs, cwd, make };
 });
 
-const layer = Layer.mergeAll(NodeServices.layer, idAllocatorLayer, McpProviderSessions.layer);
+const layer = Layer.mergeAll(
+  NodeServices.layer,
+  idAllocatorLayer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
+  McpProviderSessions.layer,
+);
 const harness = Effect.gen(function* () {
   const { fs, cwd, make } = yield* setup;
   const adapter = yield* make();
@@ -164,7 +168,7 @@ const harness = Effect.gen(function* () {
       });
     });
   const take = Effect.gen(function* () {
-    const events: ProviderAdapterV2Event[] = [];
+    const events: ProviderAdapterEvent[] = [];
     while (true) {
       const event = yield* Queue.take(queue);
       yield* decodeEvent(event);

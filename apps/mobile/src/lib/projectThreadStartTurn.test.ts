@@ -116,7 +116,6 @@ describe("agent chat bootstrap", () => {
       branch: "main",
       worktreePath: null,
       startFromOrigin: false,
-      worktreeBranchName: "unused",
     });
     const command = input;
     expect(decodeProfileSelection(command.bootstrap.createThread.profileSelection)).toEqual(

@@ -6,6 +6,7 @@ import {
 } from "@t3tools/contracts";
 import { useRef, useState } from "react";
 import { T, useGT } from "gt-react";
+import { APP_NAME } from "@t3tools/shared/branding";
 
 import { useUpdateEnvironmentSettings } from "~/hooks/useSettings";
 import { useEnvironmentScope } from "~/state/session";
@@ -45,7 +46,7 @@ function RenameEnvironmentForm({
     serverConfig === null
       ? gt`Connect to this environment to rename it.`
       : serverConfig.environment.capabilities.environmentName !== true
-        ? gt`Update T3 Code on this environment to rename it.`
+        ? gt`Update ${{ appName: APP_NAME }} on this environment to rename it.`
         : !canWriteSettings
           ? gt`Your session on this environment cannot change its settings.`
           : null;

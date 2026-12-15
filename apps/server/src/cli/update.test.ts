@@ -305,7 +305,7 @@ it.layer(NodeServices.layer)("t3 update launcher", (it) => {
       yield* fs.writeFileString(launcher, "#!/bin/sh\n");
       yield* fs.remove(ada);
       yield* fs.symlink(oldExe, ada);
-      yield* repointLauncher({ launchedAs: ada, baseDir: root, targetEntryPath: newExe });
+      yield* repointLauncher({ launchedAs: ada, baseDir, targetEntryPath: newExe });
       assert.equal(yield* fs.readFileString(ada), posixLauncherScript(newExe));
       assert.equal(yield* fs.readFileString(launcher), "#!/bin/sh\n");
     }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "linux")),

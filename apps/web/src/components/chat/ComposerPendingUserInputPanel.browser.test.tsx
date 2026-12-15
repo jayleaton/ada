@@ -140,6 +140,7 @@ function PanelWithChatShortcuts({
   onToggleOption: (questionId: string, optionValue: string) => boolean;
 }) {
   useChatShortcuts({
+    embeddedSurfaceRef: null,
     enabled: true,
     keybindings: [],
     scriptKeybindings: [],

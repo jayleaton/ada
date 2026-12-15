@@ -164,7 +164,7 @@ function readActiveCopyReferenceTarget(
       sideThreadTitle,
       panelEnvironmentId,
       thread,
-      hostedAppUrl: configuredHostedAppUrl(),
+      hostedAppUrl: configuredHostedAppUrl() ?? undefined,
     },
     resolve,
   );
@@ -262,7 +262,7 @@ export function useActiveCopyReferenceTarget(
       sideThreadTitle: sideThreadShell?.title ?? null,
       panelEnvironmentId,
       thread,
-      hostedAppUrl: configuredHostedAppUrl(),
+      hostedAppUrl: configuredHostedAppUrl() ?? undefined,
     },
     messages,
   );

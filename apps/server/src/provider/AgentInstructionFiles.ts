@@ -1,6 +1,6 @@
 import { AgentSkill, AgentSkillResources } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-// @effect-diagnostics nodeBuiltinImport:off -- FileSystem.remove uses rm; native rmdir is needed to refuse deletion if a directory becomes nonempty.
+// oxlint-disable effecttsgo/node-builtin-import -- FileSystem.remove uses rm; native rmdir is needed to refuse deletion if a directory becomes nonempty.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeCrypto from "node:crypto";
 import * as Path from "effect/Path";

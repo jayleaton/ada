@@ -73,17 +73,18 @@ describe("ConnectionStorage.makeCatalogStore", () => {
       const first = yield* ConnectionStorage.makeCatalogStore(backend);
       const second = yield* ConnectionStorage.makeCatalogStore(backend);
       yield* second.read;
-      const removed = EnvironmentId.make("removed");
+      const environmentId = EnvironmentId.make("other-tab");
 
-      yield* first.update((document) => ({ ...document, removedEnvironmentIds: [removed] }));
-      yield* second.update((document) => ({ ...document, disabledEnvironmentIds: [removed] }));
+      yield* first.update((document) => ({ ...document, pinnedEnvironmentIds: [environmentId] }));
+      yield* second.update((document) => ({
+        ...document,
+        disabledEnvironmentIds: [environmentId],
+      }));
 
       expect(decodeCatalog(stored)).toMatchObject({
-        disabledEnvironmentIds: [removed],
-        removedEnvironmentIds: [removed],
+        disabledEnvironmentIds: [environmentId],
+        pinnedEnvironmentIds: [environmentId],
       });
-      expect((yield* first.read).disabledEnvironmentIds).toEqual([]);
-      expect((yield* first.readStored).disabledEnvironmentIds).toEqual([removed]);
     }),
   );
 });

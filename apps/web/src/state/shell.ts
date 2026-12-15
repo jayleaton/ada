@@ -76,13 +76,14 @@ export function createAllEnvironmentShellsBootstrappedAtom(input: {
   readonly hasSnapshotAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
   readonly connectionAtom: (environmentId: EnvironmentId) => Atom.Atom<SupervisorConnectionState>;
   readonly networkMemberIdsAtom: Atom.Atom<ReadonlySet<EnvironmentId>>;
-  readonly requiresPrimaryEnvironment?: boolean;
+  /** Read on each evaluation: the desktop bridge can change whether a primary is expected. */
+  readonly requiresPrimaryEnvironment?: () => boolean;
 }) {
   return Atom.make((get) => {
     const catalog = get(input.catalogAtom);
     if (
       Option.isNone(catalog) ||
-      !catalogHasExpectedPrimary(catalog.value, input.requiresPrimaryEnvironment ?? false)
+      !catalogHasExpectedPrimary(catalog.value, input.requiresPrimaryEnvironment?.() ?? false)
     ) {
       return false;
     }

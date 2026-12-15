@@ -49,6 +49,7 @@ vi.mock("../SidebarStageBackdrop", () => ({
   resolveSidebarStageFocusRingOffsetClass: () => "",
 }));
 vi.mock("../Sidebar", () => ({ default: () => <div>Thread navigation</div> }));
+vi.mock("../recentThreads/RecentThreadSwitcher", () => ({ RecentThreadSwitcher: () => null }));
 vi.mock("../LegacySidebar", () => ({ default: () => <div>Legacy navigation</div> }));
 vi.mock("../settings/SettingsSidebarNav", () => ({
   SettingsSidebarNav: () => <div>Settings navigation</div>,

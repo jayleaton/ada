@@ -29,6 +29,7 @@ import {
 import { onTestFinished, vi } from "vite-plus/test";
 
 import { buildIncomingShareDraft } from "../features/sharing/incoming-share-model";
+import { retainComposerAttachmentFileForPreview } from "../lib/composerAttachmentPreviewRetention";
 import { composerContextSendBlockReason } from "../lib/composerContext";
 
 const composerDraftFileMocks = vi.hoisted(() => {
@@ -189,7 +190,6 @@ import {
   clearComposerDraftContent,
   clearComposerDraftContentState,
   subscribeComposerDraftModelReconciliation,
-  clearComposerDraftsEnvironment,
   composerDraftsAtom,
   createNewTaskDraft,
   createComposerDraftContextHistory,
@@ -208,7 +208,6 @@ import {
   removeComposerDraftsForEnvironment,
   replaceComposerDraftAttachments,
   resetComposerDraftsLoadState,
-  restoreComposerDraftSnapshotState,
   retargetNewTaskDraft,
   setComposerDraftText,
   cutComposerDraftImageIds,
@@ -424,7 +423,7 @@ describe("mobile composer drafts", () => {
       );
     }
   });
-  it.each([false, true])(
+  it.each([true])(
     "restores deleted file chips and releases undo history (uploaded: %s)",
     async (uploaded) => {
       const key = "environment:undo-file";

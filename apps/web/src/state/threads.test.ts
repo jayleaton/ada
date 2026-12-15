@@ -2,7 +2,6 @@ import {
   BearerConnectionProfile,
   BearerConnectionTarget,
   PrimaryConnectionTarget,
-  RelayConnectionTarget,
   SshConnectionTarget,
   type ConnectionCatalogEntry,
 } from "@t3tools/client-runtime/connection";
@@ -195,7 +194,11 @@ function relayEntry(
   return [
     environmentId,
     {
-      target: new RelayConnectionTarget({ environmentId, label: "Relay" }),
+      target: new BearerConnectionTarget({
+        environmentId,
+        label: "Relay",
+        connectionId: "relay-1",
+      }),
       profile: Option.none(),
       enabled: true,
     },

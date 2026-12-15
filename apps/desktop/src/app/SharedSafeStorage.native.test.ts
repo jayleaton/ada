@@ -1,5 +1,5 @@
 /* eslint-disable t3code/no-global-process-runtime -- Opt-in native Electron regression, using disposable profiles and synthetic credentials. */
-// @effect-diagnostics nodeBuiltinImport:off - this regression launches native Electron against disposable fixtures only.
+// oxlint-disable effecttsgo/node-builtin-import -- this regression launches native Electron against disposable fixtures only.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";

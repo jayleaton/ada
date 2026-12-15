@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off -- The overlay fade is a plain Electron callback outside any Effect fiber.
+// oxlint-disable effecttsgo/global-timers -- The overlay fade is a plain Electron callback outside any Effect fiber.
 import * as Electron from "electron";
 import { APP_NAME } from "@t3tools/shared/branding";
 

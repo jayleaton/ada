@@ -13,12 +13,7 @@ import * as Migrator from "effect/sql/Migrator";
 import { SERVER_EXIT_CODE_DATABASE_REFUSED } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
-import {
-  checkMigrations,
-  checkDatabaseFile,
-  isDatabaseBusy,
-  runMigrations,
-} from "./Migrations.ts";
+import { checkMigrations, checkDatabaseFile, isDatabaseBusy, runMigrations } from "./Migrations.ts";
 import { missingDatabaseError } from "./databaseMigrationHead.ts";
 import { initializeV2Database } from "./initializeV2Database.ts";
 import * as ServerConfig from "../config.ts";

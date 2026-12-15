@@ -23,10 +23,10 @@ import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import { IdAllocatorV2 } from "@t3tools/provider-core/server/IdAllocator";
 import {
   ProviderAdapterProtocolError,
-  type ProviderAdapterV2,
-  type ProviderAdapterV2SessionRuntime,
-  type ProviderAdapterV2Event,
-  type ProviderAdapterV2TurnInput,
+  type ProviderAdapter,
+  type ProviderAdapterSessionRuntime,
+  type ProviderAdapterEvent,
+  type ProviderAdapterTurnInput,
 } from "@t3tools/provider-core/server/ProviderAdapter";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
@@ -183,15 +183,14 @@ export const makeCommandCodeAdapter = Effect.fn("makeCommandCodeAdapter")(functi
     planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
     openSession: Effect.fn("CommandCodeAdapter.openSession")(function* (input) {
       const scope = yield* Effect.scope;
-      const events = yield* Queue.unbounded<ProviderAdapterV2Event>();
+      const events = yield* Queue.unbounded<ProviderAdapterEvent>();
       yield* Effect.addFinalizer(() => Queue.shutdown(events));
       const now = yield* DateTime.now;
       let thread: OrchestrationV2ProviderThread | undefined;
       let active: Fiber.Fiber<void> | undefined;
-      const emit = (event: ProviderAdapterV2Event) =>
-        Queue.offer(events, event).pipe(Effect.asVoid);
+      const emit = (event: ProviderAdapterEvent) => Queue.offer(events, event).pipe(Effect.asVoid);
       const execute = Effect.fn("CommandCodeAdapter.execute")(function* (
-        turn: ProviderAdapterV2TurnInput,
+        turn: ProviderAdapterTurnInput,
       ) {
         thread = turn.providerThread;
         const startedAt = yield* DateTime.now;
@@ -517,7 +516,7 @@ export const makeCommandCodeAdapter = Effect.fn("makeCommandCodeAdapter")(functi
           Effect.ignoreCause,
         );
       });
-      const runtime: ProviderAdapterV2SessionRuntime = {
+      const runtime: ProviderAdapterSessionRuntime = {
         instanceId: options.instanceId,
         driver: DRIVER,
         providerSessionId: input.providerSessionId,
@@ -582,5 +581,5 @@ export const makeCommandCodeAdapter = Effect.fn("makeCommandCodeAdapter")(functi
       };
       return runtime;
     }),
-  } satisfies ProviderAdapterV2["Service"];
+  } satisfies ProviderAdapter["Service"];
 });

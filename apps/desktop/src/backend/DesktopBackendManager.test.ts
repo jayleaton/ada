@@ -421,7 +421,13 @@ describe("DesktopBackendManager", () => {
         desktopTelemetryStream: Stream.empty,
       }).pipe(
         Effect.scoped,
-        Effect.provide(Layer.merge(layerSpawner, layerHealthyHttpClient)),
+        Effect.provide(
+          Layer.mergeAll(
+            layerSpawner,
+            layerHealthyHttpClient,
+            Layer.mock(NetService.NetService, {}),
+          ),
+        ),
         Effect.flip,
       );
 

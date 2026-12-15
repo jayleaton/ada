@@ -3,6 +3,7 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 import {
   CommandId,
   EnvironmentId,
+  GitCommandError,
   MessageId,
   OrchestrationV2AppThreadJson,
   ProjectId,
@@ -25,6 +26,7 @@ import * as Stream from "effect/Stream";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as ServerConfig from "../config.ts";
+import * as GitWorkflow from "../git/GitWorkflowService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
@@ -69,6 +71,10 @@ interface LaunchFixtureOptions {
   readonly workspaceRoot: string;
   readonly runSetup?: ProjectSetupScriptRunner.ProjectSetupScriptRunner["Service"]["runForThread"];
   readonly taskFolders?: Layer.Layer<TaskFolders.TaskFolders>;
+  /** Replaces single-checkout worktree creation; `real` reaches Git. */
+  readonly createWorktree?: (
+    real: GitWorkflow.GitWorkflowService["Service"]["createWorktree"],
+  ) => GitWorkflow.GitWorkflowService["Service"]["createWorktree"];
   readonly generateBranchName?: TextGeneration.TextGeneration["Service"]["generateBranchName"];
   readonly serverSettings?: Parameters<typeof ServerSettings.layerTest>[0];
   readonly providerRegistry?: Layer.Layer<ProviderRegistry.ProviderRegistry>;
@@ -140,6 +146,16 @@ const makeLaunchFixture = (options: LaunchFixtureOptions) => {
         trackedFolders: [],
         thread: null,
       }).pipe(Layer.orDie),
+    Layer.effect(
+      GitWorkflow.GitWorkflowService,
+      Effect.map(GitWorkflow.GitWorkflowService, (service) =>
+        GitWorkflow.GitWorkflowService.of({
+          ...service,
+          createWorktree:
+            options.createWorktree?.(service.createWorktree) ?? service.createWorktree,
+        }),
+      ),
+    ),
     Layer.effect(
       ManagedProjectFolders.ManagedProjectFolders,
       Effect.map(ManagedProjectFolders.ManagedProjectFolders, (service) =>
@@ -955,12 +971,8 @@ it.live("holds a message sent while a message-less launch is still binding its w
       const allowWorktree = yield* Deferred.make<void>();
       const fixture = makeLaunchFixture({
         workspaceRoot: repo,
-        taskFolders: layerTaskFoldersWithGit({
-          workspaceRoot: repo,
-          trackedFolders: [],
-          thread: null,
-          onCreateWorktree: () => Deferred.await(allowWorktree),
-        }).pipe(Layer.orDie),
+        createWorktree: (real) => (input, createOptions) =>
+          Deferred.await(allowWorktree).pipe(Effect.andThen(real(input, createOptions))),
       });
       yield* Effect.gen(function* () {
         const launches = yield* ThreadLaunch.ThreadLaunchService;
@@ -996,33 +1008,27 @@ it.live("holds a message sent while a message-less launch is still binding its w
   ),
 );
 
-// A held lock on the repository config fails the checkout the way a concurrent Git process does.
-const lockRepositoryConfig = (cwd: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    yield* fs.writeFileString(path.join(cwd, ".git", "config.lock"), "");
-  }).pipe(Effect.provide(NodeServices.layer), Effect.orDie);
-const unlockRepositoryConfig = (cwd: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    yield* fs.remove(path.join(cwd, ".git", "config.lock"), { force: true });
-  }).pipe(Effect.provide(NodeServices.layer), Effect.orDie);
-
 it.live("fails a held message with the worktree failure that blocked it", () =>
   withGitRepo("launch-held-fail-", ({ repo }) =>
     Effect.gen(function* () {
       const allowWorktree = yield* Deferred.make<void>();
+      const detail = "fatal: a branch named 'feature/held' already exists";
       const fixture = makeLaunchFixture({
         workspaceRoot: repo,
-        taskFolders: layerTaskFoldersWithGit({
-          workspaceRoot: repo,
-          trackedFolders: [],
-          thread: null,
-          onCreateWorktree: (cwd) =>
-            Deferred.await(allowWorktree).pipe(Effect.andThen(lockRepositoryConfig(cwd))),
-        }).pipe(Layer.orDie),
+        createWorktree: () => (input) =>
+          Deferred.await(allowWorktree).pipe(
+            Effect.andThen(
+              Effect.fail(
+                new GitCommandError({
+                  operation: "GitVcsDriver.createWorktree",
+                  command: "git",
+                  cwd: input.cwd,
+                  detail,
+                  exitCode: 128,
+                }),
+              ),
+            ),
+          ),
       });
       yield* Effect.gen(function* () {
         const launches = yield* ThreadLaunch.ThreadLaunchService;
@@ -1050,9 +1056,9 @@ it.live("fails a held message with the worktree failure that blocked it", () =>
         yield* Deferred.succeed(allowWorktree, undefined);
         const settled = yield* preparationSettled(launched.threadId);
         assert.equal(settled.runs[0]?.status, "failed");
-        assert.match(
+        assert.include(
           settled.turnItems.find((item) => item.type === "error")?.failure.message ?? "",
-          /config\.lock/u,
+          detail,
         );
       }).pipe(Effect.provide(fixture.layer));
     }),
@@ -1061,16 +1067,23 @@ it.live("fails a held message with the worktree failure that blocked it", () =>
 
 it.live("retries a failed checkout with its original branch instead of the root", () =>
   withGitRepo("launch-checkout-retry-", ({ repo }) => {
-    let attempts = 0;
+    const attempts: Array<readonly [string | undefined, string | undefined]> = [];
     const fixture = makeLaunchFixture({
       workspaceRoot: repo,
-      taskFolders: layerTaskFoldersWithGit({
-        workspaceRoot: repo,
-        trackedFolders: [],
-        thread: null,
-        onCreateWorktree: (cwd) =>
-          attempts++ === 0 ? lockRepositoryConfig(cwd) : unlockRepositoryConfig(cwd),
-      }).pipe(Layer.orDie),
+      createWorktree: (real) => (input, createOptions) => {
+        attempts.push([input.newRefName, input.baseRefName]);
+        return attempts.length === 1
+          ? Effect.fail(
+              new GitCommandError({
+                operation: "GitVcsDriver.createWorktree.configureBaseRef",
+                command: "git",
+                cwd: input.cwd,
+                detail: "Another Git process holds the repository config lock (.git/config.lock).",
+                exitCode: 255,
+              }),
+            )
+          : real(input, createOptions);
+      },
     });
     return Effect.gen(function* () {
       const launches = yield* ThreadLaunch.ThreadLaunchService;
@@ -1104,7 +1117,10 @@ it.live("retries a failed checkout with its original branch instead of the root"
         Stream.runDrain,
       );
       const retried = yield* threads.getThreadProjection(launched.threadId);
-      assert.equal(attempts, 2);
+      assert.deepEqual(attempts, [
+        ["feature/child", "main"],
+        ["feature/child", "main"],
+      ]);
       assert.equal(retried.thread.branch, "feature/child");
       assert.isNotNull(retried.thread.worktreePath);
       assert.notEqual(retried.thread.worktreePath, repo);

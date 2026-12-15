@@ -428,7 +428,7 @@ const optionOnMissing = <A, R>(
     ),
   );
 
-const make = Effect.gen(function* () {
+export const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const workspacePaths = yield* WorkspacePaths.WorkspacePaths;

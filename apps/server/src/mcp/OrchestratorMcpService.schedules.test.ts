@@ -6,6 +6,7 @@ import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import { descriptorOf } from "../peer/PeerLinks.testkit.ts";
 import * as Schedules from "../scheduledTasks/ScheduledTaskService.ts";
 import type { McpInvocationScope } from "./McpInvocationContext.ts";
+import { seedProject } from "./McpToolAccess.testkit.ts";
 import * as Mcp from "./OrchestratorMcpService.ts";
 
 const environment = descriptorOf("schedule-test", "Schedule test");
@@ -27,6 +28,7 @@ const client: McpInvocationScope = {
 
 const fixture = Effect.gen(function* () {
   const schedules = yield* Schedules.ScheduledTaskService;
+  yield* seedProject(ProjectId.make("project"));
   const { task } = yield* schedules.upsert({
     title: "Scheduled review",
     prompt: "Review",
