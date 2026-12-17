@@ -20926,6 +20926,9 @@
     },
     "."
   ],
+  "514983b5e8fd8635": "The server is still starting or updating its database. Try again in a moment.",
+  "4cfd4fb006aca605": "The server did not respond in time. It may still be starting or updating its database. Try again in a moment.",
+  "11ff3e3fc329ebbb": "The server could not be reached. Check that it is running, then try again.",
   "080ef65b235039f8": "Invalid pairing token. Check the token and try again.",
   "eeb1387135b7fac1": "Timed out waiting for authenticated session after bootstrap.",
   "aee0d3fc14ca731a": "Enter a pairing token to continue.",

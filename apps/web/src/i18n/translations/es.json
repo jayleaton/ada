@@ -21174,6 +21174,9 @@
     },
     "."
   ],
+  "514983b5e8fd8635": "El servidor todavía se está iniciando o actualizando su base de datos. Vuelve a intentarlo en un momento.",
+  "4cfd4fb006aca605": "El servidor no respondió a tiempo. Puede que todavía se esté iniciando o actualizando su base de datos. Vuelve a intentarlo en un momento.",
+  "11ff3e3fc329ebbb": "No se pudo conectar con el servidor. Comprueba que se esté ejecutando y vuelve a intentarlo.",
   "080ef65b235039f8": "El token de emparejamiento no es válido. Revísalo e inténtalo de nuevo.",
   "eeb1387135b7fac1": "Se agotó el tiempo de espera de la sesión autenticada tras el arranque.",
   "aee0d3fc14ca731a": "Introduce un token de emparejamiento para continuar.",

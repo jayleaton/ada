@@ -22712,6 +22712,9 @@
     },
     "."
   ],
+  "514983b5e8fd8635": "Serwer wciąż się uruchamia lub aktualizuje bazę danych. Spróbuj ponownie za chwilę.",
+  "4cfd4fb006aca605": "Serwer nie odpowiedział na czas. Być może wciąż się uruchamia lub aktualizuje bazę danych. Spróbuj ponownie za chwilę.",
+  "11ff3e3fc329ebbb": "Nie można połączyć się z serwerem. Sprawdź, czy działa, i spróbuj ponownie.",
   "080ef65b235039f8": "Nieprawidłowy token parowania. Sprawdź token i spróbuj ponownie.",
   "eeb1387135b7fac1": "Przekroczono limit czasu oczekiwania na uwierzytelnioną sesję po bootstrapie.",
   "aee0d3fc14ca731a": "Podaj token parowania, aby kontynuować.",

@@ -195,22 +195,33 @@ describe("resolveInitialServerAuthGateState", () => {
     );
     await requestStarted.promise;
     await vi.advanceTimersByTimeAsync(5_000);
+    expect(failure).toBeUndefined();
 
+    await vi.advanceTimersByTimeAsync(5_500);
     expect(failure).toMatchObject({
       _tag: "PrimaryEnvironmentRequestError",
       operation: "fetch-session-state",
     });
     expect((failure as Error).message).toBe(
-      "Primary environment request failed during fetch-session-state (timed out).",
+      "The server did not respond in time. It may still be starting or updating its database. Try again in a moment.",
     );
-    expect(testApi.calls.session).toBe(1);
+    expect(testApi.calls.session).toBe(2);
     await settled;
   });
 
-  it("holds a desktop bootstrap until its starting backend answers", async () => {
+  it("holds a desktop bootstrap until its migrating backend answers", async () => {
     const request = HttpClientRequest.get("http://localhost/api/auth/session");
-    const refused = new HttpClientError.HttpClientError({
-      reason: new HttpClientError.TransportError({ request, description: "connection refused" }),
+    const migrating = new HttpClientError.HttpClientError({
+      reason: new HttpClientError.StatusCodeError({
+        request,
+        response: HttpClientResponse.fromWeb(
+          request,
+          Response.json(
+            { status: "starting", migration: { current: 10, total: 18, long: true } },
+            { status: 503 },
+          ),
+        ),
+      }),
     });
     let backendReady = false;
     let attempts = 0;
@@ -218,9 +229,10 @@ describe("resolveInitialServerAuthGateState", () => {
       attempts += 1;
       return backendReady
         ? (Promise.resolve(authenticatedSession(DESKTOP_AUTH)) as Promise<never>)
-        : Promise.reject(refused);
+        : Promise.reject(migrating);
     });
     const testWindow = installTestBrowser("http://localhost/");
+    // Desktop withholds the bootstrap token until its backend reports ready.
     testWindow.desktopBridge = {
       getLocalEnvironmentBootstraps: () => [
         {
@@ -228,7 +240,7 @@ describe("resolveInitialServerAuthGateState", () => {
           label: "Local",
           httpBaseUrl: "http://localhost:3773",
           wsBaseUrl: "ws://localhost:3773",
-          bootstrapToken: "desktop-bootstrap-token",
+          ...(backendReady ? { bootstrapToken: "desktop-bootstrap-token" } : {}),
         },
       ],
     } as unknown as DesktopBridge;
