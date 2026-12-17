@@ -21065,6 +21065,9 @@
     },
     "."
   ],
+  "514983b5e8fd8635": "Servern startar fortfarande eller uppdaterar sin databas. Försök igen om en stund.",
+  "4cfd4fb006aca605": "Servern svarade inte i tid. Den kanske fortfarande startar eller uppdaterar sin databas. Försök igen om en stund.",
+  "11ff3e3fc329ebbb": "Det gick inte att nå servern. Kontrollera att den körs och försök sedan igen.",
   "080ef65b235039f8": "Ogiltig parkopplingstoken. Kontrollera token och försök igen.",
   "eeb1387135b7fac1": "Tidsgränsen överskreds i väntan på en autentiserad session efter uppstart.",
   "aee0d3fc14ca731a": "Ange en parkopplingstoken för att fortsätta.",

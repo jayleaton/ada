@@ -21204,6 +21204,9 @@
     },
     "."
   ],
+  "514983b5e8fd8635": "Der Server startet noch oder aktualisiert seine Datenbank. Versuche es gleich noch einmal.",
+  "4cfd4fb006aca605": "Der Server hat nicht rechtzeitig geantwortet. Er startet möglicherweise noch oder aktualisiert seine Datenbank. Versuche es gleich noch einmal.",
+  "11ff3e3fc329ebbb": "Der Server ist nicht erreichbar. Prüfe, ob er läuft, und versuche es dann erneut.",
   "080ef65b235039f8": "Ungültiges Kopplungstoken. Prüfe das Token und versuch es erneut.",
   "eeb1387135b7fac1": "Zeitüberschreitung beim Warten auf eine authentifizierte Sitzung nach dem Bootstrap.",
   "aee0d3fc14ca731a": "Gib ein Kopplungstoken ein, um fortzufahren.",

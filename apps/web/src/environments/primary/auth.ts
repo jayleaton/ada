@@ -73,6 +73,18 @@ export class PrimaryEnvironmentRequestError extends Schema.TaggedError<PrimaryEn
 
   get i18nMessage(): MarkedText {
     const operation = this.operation;
+    if (operation === "fetch-session-state") {
+      if (this.status === 503) {
+        return [msg`The server is still starting or updating its database. Try again in a moment.`];
+      }
+      if (this.status === undefined) {
+        return [
+          Cause.isTimeoutError(this.cause)
+            ? msg`The server did not respond in time. It may still be starting or updating its database. Try again in a moment.`
+            : msg`The server could not be reached. Check that it is running, then try again.`,
+        ];
+      }
+    }
     if (this.status !== undefined) {
       return [
         msg`Primary environment request failed during ${{ operation }} (HTTP ${{ status: this.status }}).`,
@@ -204,10 +216,9 @@ function getDesktopBootstrapCredential(): string | null {
     : null;
 }
 
-// An unpaired browser waits on this fetch before it can show pairing, so a
-// stalled or restarting server fails into the boot error instead of the splash.
-// Desktop opens its window while its own backend starts and shows a recovery
-// window if that start fails, so its renderer waits however long startup takes.
+// A browser gives up so a stalled server reaches the error screen. Desktop shows a
+// recovery window if its backend fails, so it waits out startup; it withholds the
+// bootstrap token until ready, so the bridge, not the token, marks desktop.
 const SESSION_STATE_FETCH_TIMEOUT_MS = 5_000;
 const SESSION_STATE_RETRY_TIMEOUT_MS = 3_000;
 
@@ -228,7 +239,7 @@ export async function fetchSessionState(): Promise<AuthSessionState> {
         });
       }
     },
-    getDesktopBootstrapCredential() === null ? SESSION_STATE_RETRY_TIMEOUT_MS : Infinity,
+    window.desktopBridge === undefined ? SESSION_STATE_RETRY_TIMEOUT_MS : Infinity,
   );
 }
 
@@ -315,6 +326,9 @@ async function retryTransientBootstrap<T>(
 ): Promise<T> {
   const startedAt = Date.now();
   while (true) {
+    // The budget limits when attempts start, so an attempt that times out after
+    // the budget still earns one retry.
+    const attemptStartedAt = Date.now();
     try {
       return await operation();
     } catch (error) {
@@ -322,7 +336,7 @@ async function retryTransientBootstrap<T>(
         throw error;
       }
 
-      if (Date.now() - startedAt >= timeoutMs) {
+      if (attemptStartedAt - startedAt >= timeoutMs) {
         throw error;
       }
 

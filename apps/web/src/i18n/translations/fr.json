@@ -21253,6 +21253,9 @@
     },
     "."
   ],
+  "514983b5e8fd8635": "Le serveur est encore en cours de démarrage ou de mise à jour de sa base de données. Réessayez dans un instant.",
+  "4cfd4fb006aca605": "Le serveur n’a pas répondu à temps. Il est peut-être encore en cours de démarrage ou de mise à jour de sa base de données. Réessayez dans un instant.",
+  "11ff3e3fc329ebbb": "Impossible de joindre le serveur. Vérifiez qu’il est en cours d’exécution, puis réessayez.",
   "080ef65b235039f8": "Jeton d’appairage non valide. Vérifiez le jeton et réessayez.",
   "eeb1387135b7fac1": "Délai dépassé en attendant la session authentifiée après l’amorçage.",
   "aee0d3fc14ca731a": "Saisissez un jeton d’appairage pour continuer.",

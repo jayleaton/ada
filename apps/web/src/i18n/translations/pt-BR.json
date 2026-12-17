@@ -21181,6 +21181,9 @@
     },
     "."
   ],
+  "514983b5e8fd8635": "O servidor ainda está iniciando ou atualizando o banco de dados. Tente novamente em instantes.",
+  "4cfd4fb006aca605": "O servidor não respondeu a tempo. Ele pode ainda estar iniciando ou atualizando o banco de dados. Tente novamente em instantes.",
+  "11ff3e3fc329ebbb": "Não foi possível acessar o servidor. Verifique se ele está em execução e tente novamente.",
   "080ef65b235039f8": "Token de pareamento inválido. Verifique o token e tente novamente.",
   "eeb1387135b7fac1": "Tempo esgotado aguardando a sessão autenticada após a inicialização.",
   "aee0d3fc14ca731a": "Informe um token de pareamento para continuar.",
