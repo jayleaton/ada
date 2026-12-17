@@ -101,9 +101,12 @@ describe("fork migration ledger", () => {
         ]);
         upstreamSource = yield* readUpstream;
       }
-      const upstream = [...upstreamSource.matchAll(/^\s*\[(\d+), "(\w+)", Migration\d+\],$/gm)].map(
-        ([, id, name]) => [Number(id), name] as const,
-      );
+      // Same pattern as scripts/check-upstream-migrations.ts: eager and lazy-import entries.
+      const upstream = [
+        ...upstreamSource.matchAll(
+          /\[\s*(\d+)\s*,\s*["'](\w+)["']\s*,\s*(?:Migration\d+|\(\)\s*=>\s*import\(\s*["'][^"']+["']\s*\))\s*,?\s*\]/g,
+        ),
+      ].map(([, id, name]) => [Number(id), name] as const);
       assert.isAbove(upstream.length, 0, `Cannot read or fetch upstream's migrations at ${ref}.`);
       // The fork may lag upstream, so ours must be a prefix of theirs.
       assert.deepStrictEqual(migrationManifest, upstream.slice(0, migrationManifest.length));

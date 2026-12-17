@@ -23,6 +23,23 @@ it("reads upstream-style entries and ignores the fork ledger's tuples", () => {
   assert.deepStrictEqual(parseMigrationEntries(source), manifest);
 });
 
+it("reads upstream's lazy-import entries, including ones wrapped across lines", () => {
+  const source = `
+    const migrationEntries = [
+      [1, "OrchestrationEvents", () => import("./Migrations/001_OrchestrationEvents.ts")],
+      [
+        2,
+        'ShellStopRequestIndex',
+        () => import('./Migrations/002_ShellStopRequestIndex.ts'),
+      ],
+    ] as const;
+    const forkMigrationEntries = [
+      [1, "ScheduledTasks", () => import("./ForkMigrations/001_ScheduledTasks.ts"), 2],
+    ] as const;
+  `;
+  assert.deepStrictEqual(parseMigrationEntries(source), manifest);
+});
+
 it("accepts upstream ids with fork migrations kept elsewhere", () => {
   assert.deepStrictEqual(findMigrationDivergence(manifest, [...manifest, [3, "Fork"]], none), []);
 });
