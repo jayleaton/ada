@@ -24,9 +24,10 @@ const SYNC_COMMAND = "node scripts/check-upstream-migrations.ts --sync upstream/
  */
 export const KNOWN_RENUMBERED: ReadonlyMap<number, number> = new Map();
 
-// Upstream entries are `[id, "Name", Migration00NN]`. The fork's own ledger uses other
-// tuple shapes, so only upstream-style entries are read.
-const UPSTREAM_ENTRY = /\[\s*(\d+),\s*"(\w+)",\s*Migration\d+\s*\]/g;
+// Upstream entries are `[id, "Name", Migration00NN]` or `[id, "Name", () => import("…")]`.
+// The fork's own ledger appends an `after` id, so only three-element entries are read.
+const UPSTREAM_ENTRY =
+  /\[\s*(\d+)\s*,\s*["'](\w+)["']\s*,\s*(?:Migration\d+|\(\)\s*=>\s*import\(\s*["'][^"']+["']\s*\))\s*,?\s*\]/g;
 
 export function parseMigrationEntries(source: string): ReadonlyArray<MigrationEntry> {
   return Array.from(source.matchAll(UPSTREAM_ENTRY), (match) => [Number(match[1]), match[2]!]);
