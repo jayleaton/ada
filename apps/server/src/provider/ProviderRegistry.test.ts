@@ -3748,12 +3748,25 @@ it.layer(
       Effect.gen(function* () {
         const versionStarted = yield* Deferred.make<void>();
         const probeStarted = yield* Deferred.make<void>();
-        const spawner = ChildProcessSpawner.make(() =>
-          Deferred.succeed(versionStarted, undefined).pipe(
+        const spawner = ChildProcessSpawner.make((command) => {
+          const args =
+            command._tag === "StandardCommand"
+              ? command.args.map((arg) => (typeof arg === "string" ? arg : Redacted.value(arg)))
+              : [];
+          if (args[0] === "auth" && args[1] === "status") {
+            return Effect.succeed(
+              mockHandle({
+                stdout: '{"loggedIn":true,"authMethod":"oauth"}',
+                stderr: "",
+                code: 0,
+              }),
+            );
+          }
+          return Deferred.succeed(versionStarted, undefined).pipe(
             Effect.andThen(Deferred.await(probeStarted)),
             Effect.as(mockHandle({ stdout: "2.1.0\n", stderr: "", code: 0 })),
-          ),
-        );
+          );
+        });
         const check = yield* checkClaudeProviderStatus(
           defaultClaudeSettings,
           () =>

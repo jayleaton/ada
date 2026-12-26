@@ -803,6 +803,7 @@ export function threadListChildBucket(
   if (thread.settledOverride === "settled") return "done";
   if (status === "working") return "running";
   if (status === "waiting") return "waiting";
+  if (status === "failed" || status === "limited") return "failed";
   return "done";
 }
 
