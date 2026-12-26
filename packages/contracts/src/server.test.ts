@@ -700,7 +700,7 @@ describe("sparse ServerSettings wire encoding", () => {
       defaultAutoPull: true,
       enableProviderUpdateChecks: false,
       defaultThreadEnvMode: "worktree" as const,
-      idleCompaction: "beforeCacheExpires" as const,
+      idleCompaction: "off" as const,
       compactIdleThreads: true,
       storageCleanup: {
         ...DEFAULT_SERVER_SETTINGS.storageCleanup,

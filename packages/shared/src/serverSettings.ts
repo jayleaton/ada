@@ -24,6 +24,7 @@ import {
   type ServerSettingsPatch,
   codexMcpToolApprovalKey,
   globalIdleCompaction,
+  normalizeIdleCompactionMode,
   resolveProjectProviderInstanceEnabled,
   resolveTextGenerationSelectionEnabled,
   textGeneratorForSelection,
@@ -387,11 +388,13 @@ function patchedIdleCompaction(
   current: ServerSettings,
   patch: ServerSettingsPatch,
 ): IdleCompactionMode {
-  if (patch.idleCompaction !== undefined) return patch.idleCompaction;
+  if (patch.idleCompaction !== undefined) {
+    return normalizeIdleCompactionMode(patch.idleCompaction);
+  }
   const legacy = patch.compactIdleThreads;
   if (legacy === undefined) return globalIdleCompaction(current);
-  if (typeof legacy === "string") return legacy;
-  if (legacy) return "beforeCacheExpires";
+  if (typeof legacy === "string") return normalizeIdleCompactionMode(legacy);
+  if (legacy) return "onReturn";
   return globalIdleCompaction(current) === "off" ? "off" : "onReturn";
 }
 

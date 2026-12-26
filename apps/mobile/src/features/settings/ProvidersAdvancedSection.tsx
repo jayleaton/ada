@@ -42,11 +42,7 @@ export function ProvidersAdvancedSection({
   const checks = statusCheckTargets(online);
   if (checks.length === 0) return null;
   return (
-    <SettingsSection
-      title={gt({ context: "settings section" })`Advanced`}
-      separated
-      footer={gt`For Claude threads over 200,000 tokens. “Before cache expires” is in beta.`}
-    >
+    <SettingsSection title={gt({ context: "settings section" })`Advanced`} separated>
       <ScopedSettingSwitch
         label={gt`Automatic updates`}
         description={gt`While no agent is working`}

@@ -161,14 +161,29 @@ describe("resolveIdleCompaction", () => {
 
   it("keeps the legacy switch a boolean, as shipped clients decode it", () => {
     const encode = Schema.encodeSync(Schema.toCodecJson(ServerSettings));
-    for (const mode of ["onReturn", "beforeCacheExpires", "off"] as const) {
+    for (const mode of ["onReturn", "off"] as const) {
       const encoded = encode(withIdleCompaction(DEFAULT_SERVER_SETTINGS, mode)) as {
         readonly compactIdleThreads: unknown;
         readonly idleCompaction: unknown;
       };
-      expect(encoded.compactIdleThreads).toBe(mode === "beforeCacheExpires");
+      expect(encoded.compactIdleThreads).toBe(false);
       expect(encoded.idleCompaction).toBe(mode);
     }
+  });
+
+  it("decodes saved cache-expiry selections to a supported mode", () => {
+    expect(decodeServerSettings({ idleCompaction: "beforeCacheExpires" }).idleCompaction).toBe(
+      "onReturn",
+    );
+    expect(
+      decodeServerSettings({ compactIdleThreads: "beforeCacheExpires" }).compactIdleThreads,
+    ).toBe("onReturn");
+    expect(decodeServerSettingsPatch({ idleCompaction: "beforeCacheExpires" }).idleCompaction).toBe(
+      "onReturn",
+    );
+    expect(decodeClaudeSettings({ idleCompaction: "beforeCacheExpires" }).idleCompaction).toBe(
+      "onReturn",
+    );
   });
 });
 

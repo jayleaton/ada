@@ -58,6 +58,7 @@ export const CreateAuthSessionInput = Schema.Struct({
   brokeredBy: Schema.optionalKey(EnvironmentId),
   issuedAt: Schema.DateTimeUtcFromString,
   expiresAt: Schema.DateTimeUtcFromString,
+  proofKeyThumbprint: Schema.optionalKey(Schema.String),
 });
 export type CreateAuthSessionInput = typeof CreateAuthSessionInput.Type;
 
@@ -273,7 +274,8 @@ export const make = Effect.gen(function* () {
           brokered_by,
           issued_at,
           expires_at,
-          revoked_at
+          revoked_at,
+          proof_key_thumbprint
         )
         VALUES (
           ${input.sessionId},
@@ -290,7 +292,8 @@ export const make = Effect.gen(function* () {
           ${input.brokeredBy ?? null},
           ${input.issuedAt},
           ${input.expiresAt},
-          NULL
+          NULL,
+          ${input.proofKeyThumbprint ?? null}
         )
         ${ignoreExisting ? sql`ON CONFLICT(session_id) DO NOTHING` : sql``}
       `,

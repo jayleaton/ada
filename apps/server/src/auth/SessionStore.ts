@@ -831,6 +831,7 @@ const make = Effect.gen(function* () {
         ...(input?.brokeredBy === undefined ? {} : { brokeredBy: input.brokeredBy }),
         issuedAt,
         expiresAt: sessionExpiresAt,
+        ...(claims.jkt ? { proofKeyThumbprint: claims.jkt } : {}),
       } satisfies AuthSessions.CreateAuthSessionInput;
       const replacedSessionIds = yield* (
         input?.replaceSessionId !== undefined || input?.replaceActiveForSubjectAndMethod

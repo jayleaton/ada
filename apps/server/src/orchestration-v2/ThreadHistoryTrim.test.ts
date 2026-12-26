@@ -426,7 +426,16 @@ it.layer(layerTest(30))("ThreadHistoryTrim", (it) => {
       const history = yield* store.getTurnStartHistory(threadId);
       assert.deepEqual(
         history.map((entry) => entry.type),
-        ["user_message", "file_change", "assistant_message"],
+        [
+          "user_message",
+          "dynamic_tool",
+          "file_change",
+          "dynamic_tool",
+          "dynamic_tool",
+          "dynamic_tool",
+          "dynamic_tool",
+          "assistant_message",
+        ],
       );
       const found = yield* sql<{ readonly count: number }>`
         SELECT COUNT(*) AS count FROM orchestration_v2_message_search

@@ -3998,9 +3998,10 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               event.type === "provider_thread.updated"
                 ? {
                     ...event,
-                    providerThread: withOutlivingCommands(
-                      withDeliveredInstructions(event.providerThread),
-                    ),
+                    providerThread:
+                      flavor.outlivingCommandLine === undefined
+                        ? withDeliveredInstructions(event.providerThread)
+                        : withOutlivingCommands(withDeliveredInstructions(event.providerThread)),
                     // The settled run must keep reading until the goal's clear arrives.
                     ...(event.providerThread.goal != null ? { pendingBackgroundWork: true } : {}),
                   }

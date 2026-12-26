@@ -920,15 +920,30 @@ const CLAUDE_AUTO_COMPACT_WINDOW_PATTERN = /^(?:|[1-9]\d{5}|1000000)$/;
 
 export const IDLE_COMPACTION_MODES = [
   { value: "onReturn", label: "When you return" },
-  { value: "beforeCacheExpires", label: "Before the cache expires (beta)" },
   { value: "off", label: "Never" },
 ] as const;
 export const IdleCompactionMode = Schema.Literals(IDLE_COMPACTION_MODES.map((mode) => mode.value));
 export type IdleCompactionMode = typeof IdleCompactionMode.Type;
 
+/** A saved selection from before cache-expiry compaction was removed; falls back to the default. */
+export const normalizeIdleCompactionMode = (
+  mode: IdleCompactionMode | "beforeCacheExpires",
+): IdleCompactionMode => (mode === "beforeCacheExpires" ? "onReturn" : mode);
+
+const LegacyIdleCompactionMode = Schema.Literal("beforeCacheExpires").pipe(
+  Schema.decodeTo(
+    IdleCompactionMode,
+    SchemaTransformation.transform({
+      decode: (): IdleCompactionMode => "onReturn",
+      encode: () => "beforeCacheExpires" as const,
+    }),
+  ),
+);
+const IdleCompactionModeSetting = Schema.Union([IdleCompactionMode, LegacyIdleCompactionMode]);
+
 // Shipped clients reject the whole server config unless `compactIdleThreads` is boolean.
 // Keep the mode in `idleCompaction`, but accept strings from older servers.
-const LegacyCompactIdleThreads = Schema.Union([Schema.Boolean, IdleCompactionMode]);
+const LegacyCompactIdleThreads = Schema.Union([Schema.Boolean, IdleCompactionModeSetting]);
 
 const INSTANCE_IDLE_COMPACTION_MODES = [
   { value: "default", label: "Use default" },
@@ -937,6 +952,20 @@ const INSTANCE_IDLE_COMPACTION_MODES = [
 const InstanceIdleCompaction = Schema.Literals(
   INSTANCE_IDLE_COMPACTION_MODES.map((mode) => mode.value),
 );
+type InstanceIdleCompactionMode = typeof InstanceIdleCompaction.Type;
+const LegacyInstanceIdleCompaction = Schema.Literal("beforeCacheExpires").pipe(
+  Schema.decodeTo(
+    InstanceIdleCompaction,
+    SchemaTransformation.transform({
+      decode: (): InstanceIdleCompactionMode => "onReturn",
+      encode: () => "beforeCacheExpires" as const,
+    }),
+  ),
+);
+const InstanceIdleCompactionSetting = Schema.Union([
+  InstanceIdleCompaction,
+  LegacyInstanceIdleCompaction,
+]);
 
 export const ClaudeSettings = makeProviderSettingsSchema(
   {
@@ -989,7 +1018,7 @@ export const ClaudeSettings = makeProviderSettingsSchema(
         },
       }),
     ),
-    idleCompaction: InstanceIdleCompaction.pipe(
+    idleCompaction: InstanceIdleCompactionSetting.pipe(
       Schema.withDecodingDefault(Effect.succeed("default" as const)),
       Schema.annotateKey({
         title: "Compact idle threads",
@@ -1874,7 +1903,7 @@ export const ServerSettings = Schema.Struct({
   compactIdleThreads: LegacyCompactIdleThreads.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
-  idleCompaction: Schema.optionalKey(IdleCompactionMode),
+  idleCompaction: Schema.optionalKey(IdleCompactionModeSetting),
   snoozeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   autoResumeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   snoozePresets: SnoozePresetSettings.pipe(
@@ -2463,22 +2492,26 @@ export const resolveTextGenerationSelectionEnabled = (
 
 const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettings);
 
-type IdleCompactionSettings = Pick<ServerSettings, "compactIdleThreads" | "idleCompaction">;
+type IdleCompactionSettings = {
+  readonly compactIdleThreads?: boolean | IdleCompactionMode | "beforeCacheExpires" | undefined;
+  readonly idleCompaction?: IdleCompactionMode | "beforeCacheExpires" | undefined;
+};
 
 /** The environment-wide idle compaction mode, from whichever field the settings carry. */
-export const globalIdleCompaction = (settings: IdleCompactionSettings): IdleCompactionMode =>
-  settings.idleCompaction ??
-  (typeof settings.compactIdleThreads === "string"
-    ? settings.compactIdleThreads
-    : settings.compactIdleThreads
-      ? "beforeCacheExpires"
-      : "onReturn");
+export const globalIdleCompaction = (settings: IdleCompactionSettings): IdleCompactionMode => {
+  if (settings.idleCompaction !== undefined) {
+    return normalizeIdleCompactionMode(settings.idleCompaction);
+  }
+  return typeof settings.compactIdleThreads === "string"
+    ? normalizeIdleCompactionMode(settings.compactIdleThreads)
+    : "onReturn";
+};
 
 /** Sets the mode, and the legacy switch shipped clients still read alongside it. */
 export const withIdleCompaction = <S extends IdleCompactionSettings>(
   settings: S,
   mode: IdleCompactionMode,
-): S => ({ ...settings, idleCompaction: mode, compactIdleThreads: mode === "beforeCacheExpires" });
+): S => ({ ...settings, idleCompaction: mode, compactIdleThreads: false });
 
 /** Whether a server reads modes, rather than only the boolean switch from before them. */
 export const readsIdleCompactionModes = (settings: IdleCompactionSettings) =>
@@ -2494,7 +2527,7 @@ export const idleCompactionPatch = (settings: IdleCompactionSettings, mode: Idle
     ? { idleCompaction: mode }
     : readsIdleCompactionModes(settings)
       ? { compactIdleThreads: mode }
-      : { compactIdleThreads: mode === "beforeCacheExpires" };
+      : { compactIdleThreads: false };
 
 export const resolveIdleCompaction = (
   settings: Pick<ServerSettings, "providerInstances" | "compactIdleThreads" | "idleCompaction">,
@@ -2697,7 +2730,7 @@ export const ServerSettingsPatch = Schema.Struct({
   simlockDeviceHostsEnabled: Schema.optionalKey(Schema.Boolean),
   sidebarAutoSettleAfterDays: Schema.optionalKey(Schema.NullOr(SidebarAutoSettleAfterDays)),
   compactIdleThreads: Schema.optionalKey(LegacyCompactIdleThreads),
-  idleCompaction: Schema.optionalKey(IdleCompactionMode),
+  idleCompaction: Schema.optionalKey(IdleCompactionModeSetting),
   sidebarAutoSettleKeepPullRequests: Schema.optionalKey(Schema.Boolean),
   sidebarAutoSettleOnMerge: Schema.optionalKey(Schema.Boolean),
   autoSettleFinishedChildrenAfterHours: Schema.optionalKey(AutoSettleFinishedChildrenAfterHours),

@@ -195,8 +195,6 @@ export function idleCompactionOptions(
   );
 }
 
-/** The mode in few enough words for a phone's row; that one is in beta is said under the list. */
+/** The mode in few enough words for a phone's row. */
 export const idleCompactionShortLabel = (mode: IdleCompactionMode, resolve: M = mSource): string =>
-  mode === "beforeCacheExpires"
-    ? resolve(msg("Before cache expires"))
-    : idleCompactionModeLabel(mode, resolve);
+  idleCompactionModeLabel(mode, resolve);

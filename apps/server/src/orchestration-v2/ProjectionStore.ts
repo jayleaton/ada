@@ -14377,6 +14377,21 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               AND json_extract(t.payload_json, '$.pinnedAt') IS NULL
               AND json_extract(t.payload_json, '$.autoSettleDisabledAt') IS NULL
               AND ${noBlockingWork}
+              -- A task that has not finished, or whose completion is still being delivered, holds its child.
+              AND NOT EXISTS (
+                SELECT 1 FROM orchestration_v2_projection_subagents task
+                WHERE task.child_thread_id = t.thread_id
+                  AND (
+                    (
+                      task.status NOT IN ('completed', 'failed', 'cancelled', 'interrupted')
+                      AND NOT (
+                        task.origin = 'provider_native' AND task.status = 'idle'
+                        AND task.completed_at IS NOT NULL
+                      )
+                    )
+                    OR task.completion_delivery_state IN ('pending', 'claimed')
+                  )
+              )
             ORDER BY t.updated_at ASC, t.thread_id ASC`);
 
     // The first three conditions repeat the partial index predicate from fork migration 016.
@@ -14540,7 +14555,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   'linkedPullRequest', t.payload_json -> '$.linkedPullRequest',
                   'branchPullRequest', t.payload_json -> '$.branchPullRequest',
                   'createdAt', json_extract(t.payload_json, '$.createdAt'),
-                  'updatedAt', json_extract(t.payload_json, '$.updatedAt'),
+                  'updatedAt', t.updated_at,
                   'archivedAt', json_extract(t.payload_json, '$.archivedAt'),
                   'settledOverride', json_extract(t.payload_json, '$.settledOverride'),
                   'settledAt', json_extract(t.payload_json, '$.settledAt')

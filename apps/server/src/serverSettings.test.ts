@@ -3215,7 +3215,7 @@ it.effect(
       );
 
       const loaded = yield* service.getSettings;
-      assert.equal(loaded.idleCompaction, "beforeCacheExpires");
+      assert.equal(loaded.idleCompaction, "onReturn");
       assert.equal(
         loaded.providerInstances[ProviderInstanceId.make("claude_work")]?.displayName,
         "Work Claude",

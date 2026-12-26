@@ -95,7 +95,7 @@ describe("serverSettings helpers", () => {
     const stillOff = applyServerSettingsPatch(off, { compactIdleThreads: false });
     expect(stillOff.idleCompaction).toBe("off");
     const on = applyServerSettingsPatch(off, { compactIdleThreads: true });
-    expect([on.idleCompaction, on.compactIdleThreads]).toEqual(["beforeCacheExpires", true]);
+    expect([on.idleCompaction, on.compactIdleThreads]).toEqual(["onReturn", false]);
   });
 
   it("changes a cleanup rule without replacing the machine's other rules", () => {

@@ -232,7 +232,14 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
           Layer.mock(DesktopComputerHost.DesktopComputerHost, { calls: Stream.empty }),
           Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {}),
           Layer.mock(DesktopBackendConfiguration.DesktopBackendConfiguration, {}),
-          Layer.mock(DesktopCliCommand.DesktopCliCommand, {}),
+          Layer.mock(DesktopCliCommand.DesktopCliCommand, {
+            state: Effect.succeed({
+              supported: false,
+              installedPath: null,
+              onPath: false,
+              launcherPath: null,
+            }),
+          }),
           Layer.mock(DesktopClientSettings.DesktopClientSettings, {}),
           Layer.mock(DesktopConnectionCatalogStore.DesktopConnectionCatalogStore, {}),
           Layer.mock(DesktopIpc.DesktopIpc, {}),

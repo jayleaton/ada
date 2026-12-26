@@ -219,7 +219,7 @@ export const installCli = Effect.fn("cli.install.install")(function* () {
   let cwd = yield* Effect.catchDefect(HostProcess.WorkingDirectory, () => Effect.undefined);
   const recorded = path.join(
     yield* fs.realPath(binDir).pipe(Effect.orElseSucceed(() => binDir)),
-    command,
+    path.basename(link),
   );
   // A command of the same name earlier on PATH runs instead, and an added folder goes last.
   // Runner caches (npx's own .bin) are not installs.
@@ -234,19 +234,22 @@ export const installCli = Effect.fn("cli.install.install")(function* () {
             ? undefined
             : path.resolve(cwd, entry);
       if (dir !== undefined && (isBinDir || detectCliRunner(`${dir}/`) === null)) {
-        for (const name of windows ? [`${command}.cmd`, `${command}.exe`] : [command]) {
-          const candidate = path.join(dir, name);
-          const found = yield* resolveCommandPath(candidate, { env: environment });
-          if (found === null) continue;
-          const resolved = windows
-            ? found
-            : yield* fs.realPath(found).pipe(Effect.orElseSucceed(() => found));
-          if (normalize(resolved) !== normalize(recorded) && normalize(found) !== normalize(link)) {
-            return found;
+        const candidate = yield* resolveCommandPath(path.join(dir, command), {
+          env: environment,
+        });
+        if (candidate !== null) {
+          const resolved = yield* fs
+            .realPath(candidate)
+            .pipe(Effect.orElseSucceed(() => candidate));
+          if (
+            normalize(resolved) !== normalize(recorded) &&
+            normalize(candidate) !== normalize(link)
+          ) {
+            return candidate;
           }
           if (absolute || isBinDir) return null;
           cwd = undefined; // Ours already won in cwd; later relative entries lose.
-          break;
+          continue;
         }
       }
       if (isBinDir) return null;

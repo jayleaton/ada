@@ -393,8 +393,15 @@ describe("DesktopBackendPool", () => {
   it.effect("names the WSL distro's T3 home when a WSL primary finds it owned", () =>
     Effect.gen(function* () {
       const errorBox = yield* Deferred.make<string>();
+      const starts = yield* Queue.unbounded<number>();
+      let spawnCount = 0;
       yield* Effect.gen(function* () {
         yield* (yield* (yield* DesktopBackendPool.DesktopBackendPool).primary).start;
+        assert.equal(yield* Queue.take(starts), 1);
+        for (const [index, delayMs] of [500, 1000, 2000, 4000, 8000, 10000].entries()) {
+          yield* TestClock.adjust(Duration.millis(delayMs));
+          assert.equal(yield* Queue.take(starts), index + 2);
+        }
         const message = yield* Deferred.await(errorBox);
         assert.include(message, '--base-dir "/home/me/.t3"');
         assert.notInclude(message, "/test-home");
@@ -407,8 +414,10 @@ describe("DesktopBackendPool", () => {
               readFileString: (path) => Effect.die(`read the desktop home's ${path}`),
             },
             spawner: ChildProcessSpawner.make(() =>
-              Effect.succeed(
-                ChildProcessSpawner.makeHandle({
+              Effect.gen(function* () {
+                spawnCount += 1;
+                yield* Queue.offer(starts, spawnCount);
+                return ChildProcessSpawner.makeHandle({
                   pid: ChildProcessSpawner.ProcessId(123),
                   stdout: Stream.empty,
                   stderr: Stream.empty,
@@ -426,8 +435,8 @@ describe("DesktopBackendPool", () => {
                   getInputFd: () => Sink.drain,
                   getOutputFd: () => Stream.empty,
                   unref: Effect.succeed(Effect.void),
-                }),
-              ),
+                });
+              }),
             ),
             onErrorBox: (_title, content) =>
               Deferred.succeed(errorBox, content).pipe(Effect.asVoid),

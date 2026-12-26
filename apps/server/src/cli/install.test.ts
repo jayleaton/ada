@@ -262,7 +262,10 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
       assert.isUndefined(viaJunctionCased.shadowedBy);
       const shadowedWin = yield* windowsOnPath(`${otherWinBin};${binJunction}`);
       assert.isFalse(shadowedWin.onPath);
-      assert.equal(shadowedWin.shadowedBy, path.join(otherWinBin, "t3.exe"));
+      assert.equal(
+        shadowedWin.shadowedBy?.toLowerCase(),
+        path.join(otherWinBin, "t3.exe").toLowerCase(),
+      );
       // A higher-precedence t3.exe in binDir (direct or junctioned) still shadows t3.cmd.
       const directBinDir = path.join(root, "bin");
       const sameDirExe = path.join(directBinDir, "t3.exe");
@@ -270,7 +273,10 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
       for (const candidateDir of [binJunction, directBinDir]) {
         const shadowedSameDir = yield* windowsOnPath(`${candidateDir};${otherWinBin}`);
         assert.isFalse(shadowedSameDir.onPath);
-        assert.equal(shadowedSameDir.shadowedBy, path.join(candidateDir, "t3.exe"));
+        assert.equal(
+          shadowedSameDir.shadowedBy?.toLowerCase(),
+          path.join(candidateDir, "t3.exe").toLowerCase(),
+        );
         const cmdFirst = yield* provide(
           installCli().pipe(Effect.provideService(HostProcess.Platform, "win32")),
           { PATH: `${candidateDir};${otherWinBin}`, PATHEXT: ".CMD;.EXE" },
@@ -359,8 +365,10 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
         for (const bad of rejected) {
           yield* fs.remove(link, { force: true });
           yield* fs.symlink(bad, link);
-          const error = yield* provide(installCli()).pipe(Effect.flip);
-          assert.include(error.message, "Another t3 is already at", bad);
+          const result = yield* provide(installCli());
+          assert.deepEqual(result.kept, [link]);
+          assert.equal(result.command, "ada");
+          assert.equal(yield* fs.readLink(link), bad);
         }
 
         // A desktop launcher that is itself a link to a foreign binary is not ours.
@@ -368,8 +376,10 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
         yield* fs.symlink(path.join(outside, "t3"), path.join(root, ".t3/bin/t3"));
         yield* fs.remove(link);
         yield* fs.symlink(desktop, link);
-        const hijacked = yield* provide(installCli()).pipe(Effect.flip);
-        assert.include(hijacked.message, "Another t3 is already at");
+        const hijacked = yield* provide(installCli());
+        assert.deepEqual(hijacked.kept, [link]);
+        assert.equal(hijacked.command, "ada");
+        assert.equal(yield* fs.readLink(link), desktop);
       }),
   );
 

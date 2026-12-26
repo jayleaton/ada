@@ -3437,10 +3437,10 @@ export const layer: Layer.Layer<
             carriedSteerMessageIds.length > 0
               ? withProfile(promptText)
               : withMessageSenderNote(
-                  providerMessage,
+                  promptMessage,
                   yield* userTextForProvider({
-                    text: withProfile(providerMessage.text),
-                    records: providerMessage.context?.records ?? [],
+                    text: withProfile(promptMessage.text),
+                    records: promptMessage.context?.records ?? [],
                   }),
                 ),
           );
