@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { ClientSettings } from "@t3tools/contracts/settings";
-import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts";
+import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
 import {
   agentModelOptions,
   agentThinkingChoices,

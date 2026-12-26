@@ -1,29 +1,29 @@
+import type { AgentSkill } from "@t3tools/contracts/agentSkills";
 import type {
-  AgentSkill,
   OrchestrationV2ParentSettlement,
   OrchestrationV2ParentSettlementResult,
-  ScheduledTask,
-  ScheduledTaskSchedule,
-  Todo,
-  TodoListResult,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ScheduledTask, ScheduledTaskSchedule } from "@t3tools/contracts/scheduledTask";
+import type { Todo, TodoListResult } from "@t3tools/contracts/todo";
+import { GATEWAY_SCOPE_VALUES, type GatewayScope } from "@t3tools/contracts/mcpGatewaySettings";
+import type {
   ThreadSettleAfterTurnInput,
+  ThreadSettleRequest,
+  ThreadTaskAssignInput,
+  ThreadTaskBoard,
+  ThreadTaskBoardInput,
+  ThreadTaskListResult,
+  ThreadTaskProjectSnapshot,
+  ThreadTaskProjectSnapshotInput,
+  ThreadTaskReadInput,
   ThreadTaskRemoteAssignInput,
   ThreadTaskRemoteDeliverInput,
   ThreadTaskRemoteDeliverResult,
-  ThreadTaskBoard,
-  ThreadTaskBoardInput,
-  ThreadTaskProjectSnapshot,
-  ThreadTaskProjectSnapshotInput,
   ThreadTaskRemoteOwnerActionInput,
-  ThreadSettleRequest,
-  ThreadTaskAssignInput,
-  ThreadTaskListResult,
-  ThreadTaskReadInput,
   ThreadTaskUpdateInput,
   ThreadTaskView,
   ThreadTaskWatchInput,
-} from "@t3tools/contracts";
-import { GATEWAY_SCOPE_VALUES, type GatewayScope } from "@t3tools/contracts";
+} from "@t3tools/contracts/threadTask";
 import type { AgentHandoffInput, AgentHandoffResult } from "./handoff.ts";
 
 export { GATEWAY_SCOPE_VALUES, type GatewayScope };

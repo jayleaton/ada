@@ -1,16 +1,18 @@
 import { APP_NAME, CLI_COMMAND } from "@t3tools/shared/branding";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   OrchestratorMcpEnvironmentDeviceAccessResult,
   OrchestratorMcpEnvironmentLinksResult,
-  TailnetDeviceAccess,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
+import { TailnetDeviceAccess } from "@t3tools/contracts/tailnetDevices";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
-import { Argument, Command, GlobalFlag } from "effect/cli";
+import * as Argument from "effect/cli/Argument";
+import * as Command from "effect/cli/Command";
+import * as GlobalFlag from "effect/cli/GlobalFlag";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";

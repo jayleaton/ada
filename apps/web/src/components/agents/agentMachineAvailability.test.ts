@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  EnvironmentId,
-  ProviderInstanceId,
-  ProviderDriverKind,
-  type McpGatewayProfile,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { type ServerProvider } from "@t3tools/contracts/server";
+import { type McpGatewayProfile } from "@t3tools/contracts/settings";
 import { agentMachineUnavailableReason } from "./agentMachineAvailability";
 
 const profile = {

@@ -1,4 +1,5 @@
-import { type DesktopBridge, managedUpdatesDenial } from "@t3tools/contracts";
+import { type DesktopBridge } from "@t3tools/contracts/ipc";
+import { managedUpdatesDenial } from "@t3tools/contracts/managedPolicy";
 import { summarizeUpdateCheck, type UpdateCheckItem } from "@t3tools/client-runtime/update-check";
 import { APP_NAME } from "@t3tools/shared/branding";
 

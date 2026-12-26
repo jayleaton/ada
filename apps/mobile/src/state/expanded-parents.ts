@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { toggleExpandedParentKey } from "@t3tools/client-runtime/state/child-status-counts";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useCallback, useMemo } from "react";
 
 import { mobilePreferencesAtom, saveMobilePreferences } from "./preferences";

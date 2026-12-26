@@ -1,9 +1,5 @@
-import {
-  CommandId,
-  type EnvironmentId,
-  type OrchestrationV2StoredEvent,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { CommandId, type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2StoredEvent } from "@t3tools/contracts/orchestrationV2";
 import {
   threadShellHasActiveWork,
   turnItemUpdateCanEndBackgroundWork,

@@ -1,9 +1,6 @@
-import {
-  EnvironmentId,
-  WS_METHODS,
-  type ServerConfig,
-  type ServerConfigStreamEvent,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { ServerConfig, ServerConfigStreamEvent } from "@t3tools/contracts/server";
 import { describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -3694,4 +3691,117 @@ describe("EnvironmentSupervisor background fibers", () => {
       expect(yield* connectedRouteId(supervisor)).toBe(LAN_TARGET.connectionId);
     }).pipe(Effect.provide(TestClock.layer())),
   );
+
+  it.effect("a resume does not adopt a route withdrawn while its replacement connected", () => {
+    const OLD_TARGET = new BearerConnectionTarget({
+      environmentId: TARGET.environmentId,
+      label: TARGET.label,
+      connectionId: "learned:environment-1:https://old.example.test",
+    });
+    const OLD_ROUTE: ConnectionRoute = {
+      target: OLD_TARGET,
+      profile: Option.some(
+        new BearerConnectionProfile({
+          connectionId: OLD_TARGET.connectionId,
+          environmentId: TARGET.environmentId,
+          label: TARGET.label,
+          httpBaseUrl: "https://old.example.test/",
+          wsBaseUrl: "wss://old.example.test/",
+          learned: true,
+        }),
+      ),
+    };
+    const OLD_THEN_REMOTE_ENTRY: ConnectionCatalogEntry = {
+      target: OLD_ROUTE.target,
+      profile: OLD_ROUTE.profile,
+      alternateRoutes: [REMOTE_ROUTE],
+      enabled: true,
+    };
+    return Effect.gen(function* () {
+      const wakeups = yield* Queue.unbounded<ConnectionWakeups.ConnectionWakeup>();
+      const probed = yield* Deferred.make<void>();
+      const replacementDialing = yield* Deferred.make<void>();
+      const finishReplacement = yield* Deferred.make<void>();
+      let dials = 0;
+
+      const dependencies = Layer.mergeAll(
+        Layer.succeed(
+          Connectivity.Connectivity,
+          Connectivity.Connectivity.of({ status: Effect.succeed("online"), changes: Stream.never }),
+        ),
+        Layer.succeed(
+          ConnectionWakeups.ConnectionWakeups,
+          ConnectionWakeups.ConnectionWakeups.of({ changes: Stream.fromQueue(wakeups) }),
+        ),
+        Layer.succeed(
+          ConnectionDriver.ConnectionDriver,
+          ConnectionDriver.ConnectionDriver.of({
+            connect: () =>
+              Effect.gen(function* () {
+                dials += 1;
+                const dial = dials;
+                // The preferred route stops answering, so the resume's replacement falls back to the other route.
+                const target = dial === 2 ? OLD_TARGET : REMOTE_TARGET;
+                if (dial === 2) {
+                  yield* Deferred.succeed(replacementDialing, undefined);
+                  yield* Deferred.await(finishReplacement);
+                }
+                return {
+                  prepared: {
+                    environmentId: TARGET.environmentId,
+                    label: TARGET.label,
+                    httpBaseUrl:
+                      target === REMOTE_TARGET
+                        ? "http://desk.example.com/"
+                        : "https://old.example.test/",
+                    socketUrl:
+                      target === REMOTE_TARGET
+                        ? "ws://desk.example.com/ws"
+                        : "wss://old.example.test/ws",
+                    httpAuthorization: null,
+                    target,
+                  },
+                  session: {
+                    client: {} as WsRpcProtocolClient,
+                    initialConfig: Effect.never,
+                    subscribeServerConfig: () => Stream.never,
+                    ready: Effect.void,
+                    probe: Deferred.succeed(probed, undefined).pipe(Effect.andThen(Effect.never)),
+                    inboundFrames: Effect.succeed(0),
+                    awaitingReply: Effect.succeed(false),
+                    closed: Effect.never,
+                  },
+                  refusedRouteIds: [],
+                };
+              }),
+            preflight: () => Effect.succeed("silent"),
+            checkHost: () => Effect.succeed("unchecked"),
+          }),
+        ),
+      );
+
+      const supervisor = yield* EnvironmentSupervisor.make(OLD_THEN_REMOTE_ENTRY, {
+        initiallyDesired: true,
+        initialPreferredRouteId: Option.some(connectionRouteId(REMOTE_TARGET)),
+      }).pipe(Effect.provide(dependencies));
+      const connected = (generation: number) =>
+        SubscriptionRef.changes(supervisor.state).pipe(
+          Stream.filter((state) => state.phase === "connected" && state.generation === generation),
+          Stream.runHead,
+        );
+
+      yield* connected(1);
+      yield* Queue.offer(wakeups, "application-active-probe");
+      yield* Deferred.await(probed);
+      yield* TestClock.adjust("150 millis");
+      yield* Deferred.await(replacementDialing);
+
+      yield* supervisor.updateEntry!(REMOTE_ENTRY);
+      yield* Deferred.succeed(finishReplacement, undefined);
+      yield* connected(2);
+
+      const active = Option.getOrThrow(yield* SubscriptionRef.get(supervisor.prepared));
+      expect(connectionRouteId(active.target)).toBe(connectionRouteId(REMOTE_TARGET));
+    });
+  });
 });

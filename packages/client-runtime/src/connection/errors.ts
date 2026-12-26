@@ -1,4 +1,5 @@
-import type { EnvironmentAuthInvalidError, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentAuthInvalidError } from "@t3tools/contracts/environmentHttp";
 import { msg } from "gt-i18n";
 import type { RemoteEnvironmentAuthError } from "../authorization/remote.ts";
 import { translatableDetail } from "../errors/translatable.ts";
@@ -138,6 +139,8 @@ export function mapRemoteEnvironmentError(
         detail: "The environment could not authorize the connection.",
         traceId: error.traceId,
         hop: "server",
+        failureCause: "server_error",
+        httpStatus: 500,
       });
     case "RemoteEnvironmentAuthInvalidJsonError":
     case "RemoteEnvironmentAuthUndeclaredStatusError":

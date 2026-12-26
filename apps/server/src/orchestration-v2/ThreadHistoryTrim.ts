@@ -1,12 +1,14 @@
 import {
   type NodeId,
-  type OrchestrationV2DomainEvent,
   type RunId,
-  type ThreadHistoryTrimReport,
-  type ThreadHistoryTrimStatus,
   type ThreadId,
   type TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
+import {
+  type ThreadHistoryTrimReport,
+  type ThreadHistoryTrimStatus,
+} from "@t3tools/contracts/settings";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";

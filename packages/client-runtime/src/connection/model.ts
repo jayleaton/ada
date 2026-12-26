@@ -1,4 +1,5 @@
-import { EnvironmentId, type ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
 import * as Schema from "effect/Schema";
 
 import { MarkedText } from "../errors/translatable.ts";
@@ -75,6 +76,7 @@ export const ConnectionFailureCause = Schema.Literals([
   "session_expired",
   "session_revoked",
   "missing_credential",
+  "server_error",
 ]);
 export type ConnectionFailureCause = typeof ConnectionFailureCause.Type;
 

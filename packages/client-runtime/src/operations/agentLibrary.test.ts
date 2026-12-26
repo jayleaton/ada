@@ -3,25 +3,31 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import type { RpcSession } from "../rpc/session.ts";
 import type { PreparedConnection, SupervisorConnectionState } from "../connection/model.ts";
 import {
-  DEFAULT_SERVER_SETTINGS,
+  agentSkillDigest,
+  toAgentSkillStub,
+  type AgentSkill,
+} from "@t3tools/contracts/agentSkills";
+import {
   CommandId,
   MessageId,
   ThreadId,
   ProjectId,
-  ProviderInstanceId,
+  EnvironmentId,
+} from "@t3tools/contracts/baseSchemas";
+import {
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2ThreadLaunchInput,
-  EnvironmentId,
-  SecretProviderId,
-  WS_METHODS,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
+import { type ServerConfig } from "@t3tools/contracts/server";
+import {
+  DEFAULT_SERVER_SETTINGS,
   mergeAgentLibraries,
-  agentSkillDigest,
-  toAgentSkillStub,
-  type AgentSkill,
   type McpGatewayProfile,
-  type ServerConfig,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { it, expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

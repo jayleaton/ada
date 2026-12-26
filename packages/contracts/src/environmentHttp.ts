@@ -11,6 +11,7 @@ import {
   SpeechSynthesisTimings,
   SpeechSynthesisTimingsRequest,
 } from "./readAloud.ts";
+import { BrowserLinkTarget } from "./settings.ts";
 import * as Context from "effect/Context";
 import type * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
@@ -145,6 +146,7 @@ export const EnvironmentRequestInvalidReason = Schema.Literals([
   "speech_busy",
   /** Pair again named an app this server no longer lists; pair it as a new app. */
   "unknown_app",
+  "speech_model_unmatched",
   "session_key_required",
 ]);
 export type EnvironmentRequestInvalidReason = typeof EnvironmentRequestInvalidReason.Type;
@@ -193,6 +195,7 @@ export const EnvironmentInternalErrorReason = Schema.Literals([
   "orchestration_thread_snapshot_failed",
   "orchestration_thread_bounded_snapshot_failed",
   "orchestration_thread_history_failed",
+  "preview_open_failed",
   "internal_error",
 ]);
 export type EnvironmentInternalErrorReason = typeof EnvironmentInternalErrorReason.Type;
@@ -289,7 +292,7 @@ export class EnvironmentInternalError extends Schema.TaggedError<EnvironmentInte
   }
 
   override get message(): string {
-    return `The environment failed to answer this request (${this.reason}).`;
+    return this.detail?.trim() || `The environment failed to answer this request (${this.reason}).`;
   }
 }
 
@@ -323,11 +326,6 @@ export const EnvironmentHttpCommonError = Schema.Union([
   EnvironmentInternalError,
 ]);
 export type EnvironmentHttpCommonError = typeof EnvironmentHttpCommonError.Type;
-
-const EnvironmentAuthenticationErrors = [
-  EnvironmentAuthInvalidError,
-  EnvironmentInternalError,
-] as const;
 
 export class EnvironmentHttpBadRequestError extends Schema.TaggedError<EnvironmentHttpBadRequestError>()(
   "EnvironmentHttpBadRequestError",
@@ -388,6 +386,11 @@ export class EnvironmentHttpConflictError extends Schema.TaggedError<Environment
     return HttpServerResponse.schemaJson(EnvironmentHttpConflictError)(this, { status: 409 });
   }
 }
+
+const EnvironmentAuthenticationErrors = [
+  EnvironmentAuthInvalidError,
+  EnvironmentInternalError,
+] as const;
 
 const EnvironmentSessionCreationErrors = [
   EnvironmentAuthInvalidError,
@@ -608,6 +611,8 @@ export const EnvironmentOrchestrationShellSnapshotQuery = Schema.Struct({
    * `resumable` instead of a snapshot when the socket can replay from it.
    */
   resumeFrom: Schema.optionalKey(Schema.String),
+  /** The `eventLogId` that came with the `resumeFrom` cursor. */
+  eventLogId: Schema.optionalKey(Schema.String),
   compactShell: Schema.optionalKey(Schema.String),
   compactIds: Schema.optionalKey(Schema.String),
 });
@@ -730,6 +735,37 @@ class EnvironmentPullRequestsHttpApi extends HttpApiGroup.make("pullRequests").a
   }).middleware(EnvironmentAuthenticatedAuth),
 ) {}
 
+/** A page the thread's browser can show: only http(s), never a scheme that launches an app. */
+export const EnvironmentPreviewOpenUrl = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(2048),
+  Schema.makeFilter((value) => {
+    try {
+      const { protocol } = new URL(value);
+      return protocol === "http:" || protocol === "https:";
+    } catch {
+      return false;
+    }
+  }),
+);
+
+export const EnvironmentPreviewOpenRequest = Schema.Struct({
+  threadId: ThreadId,
+  url: EnvironmentPreviewOpenUrl,
+});
+export type EnvironmentPreviewOpenRequest = typeof EnvironmentPreviewOpenRequest.Type;
+
+/** `"app"`: the page opened as a tab in the thread. `"system"`: no tab, so open it on the host. */
+export const EnvironmentPreviewOpenResult = Schema.Struct({ target: BrowserLinkTarget });
+export type EnvironmentPreviewOpenResult = typeof EnvironmentPreviewOpenResult.Type;
+
+class EnvironmentPreviewHttpApi extends HttpApiGroup.make("preview").add(
+  HttpApiEndpoint.post("open", "/api/preview/open", {
+    headers: OptionalBearerHeaders,
+    payload: EnvironmentPreviewOpenRequest,
+    success: EnvironmentPreviewOpenResult,
+    error: [EnvironmentScopeRequiredError, EnvironmentInternalError],
+  }).middleware(EnvironmentAuthenticatedAuth),
+) {}
 export const ServerPauseForUpdateResult = Schema.Struct({ pausedRuns: Schema.Number });
 
 export class EnvironmentServerHttpApi extends HttpApiGroup.make("server")
@@ -834,6 +870,9 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
   .add(
     HttpApiEndpoint.get("cloudKeys", "/api/voice/cloud/keys", {
       headers: OptionalBearerHeaders,
+      query: Schema.Struct({
+        warm: Schema.optionalKey(CloudSpeechProvider),
+      }),
       success: CloudSpeechKeys,
       error: EnvironmentScopedOperationErrors,
     }).middleware(EnvironmentAuthenticatedAuth),
@@ -1102,6 +1141,7 @@ export class EnvironmentHttpApi extends HttpApi.make("environment")
   .add(EnvironmentOrchestrationHttpApi)
   .add(EnvironmentPullRequestsHttpApi)
   .add(EnvironmentServerHttpApi)
+  .add(EnvironmentPreviewHttpApi)
   .add(EnvironmentProjectsHttpApi)
   .add(EnvironmentVoiceHttpApi)
   .add(EnvironmentWebhooksHttpApi)

@@ -4,7 +4,7 @@ import {
   type ProviderPrivacyCategory,
   type ProviderPrivacyChoice,
   type ProviderPrivacySettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPrivacy";
 import { msg } from "gt-i18n";
 
 type Message = string;

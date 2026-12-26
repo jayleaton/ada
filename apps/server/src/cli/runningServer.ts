@@ -1,4 +1,5 @@
-import { type AuthEnvironmentScope, EnvironmentHttpApi } from "@t3tools/contracts";
+import type { AuthEnvironmentScope } from "@t3tools/contracts/auth";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
 import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -44,7 +45,7 @@ const SESSION_TTL = Duration.minutes(2);
 const REQUEST_TIMEOUT = Duration.seconds(30);
 
 /** A client of the server at `origin`, signed in as a short-lived session for the scope. */
-const serverClient = Effect.fn("RunningServer.serverClient")(function* (
+export const serverClient = Effect.fn("RunningServer.serverClient")(function* (
   origin: string,
   scopes: ReadonlyArray<AuthEnvironmentScope>,
 ) {

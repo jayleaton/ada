@@ -1,9 +1,10 @@
-import type { ComputerHostView, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { View } from "react-native";
 
 import { ListRowLayout } from "../../../components/ui/ListRowLayout";
 import { useComputerHosts } from "../../../state/computer";
+import { ComputerHostView } from "@t3tools/contracts/computer";
 
 /** What a connected computer can do, in the order that decides whether it is usable at all. */
 function hostAbility(host: ComputerHostView, resolve: ReturnType<typeof useMessages>): string {

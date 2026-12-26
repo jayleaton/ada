@@ -1,10 +1,10 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   type NetworkApp,
   type NetworkMember,
   type TailnetDevice,
   TailnetDevicesSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/tailnetDevices";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 

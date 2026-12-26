@@ -26,12 +26,12 @@ See [Install Ada](./install.md#command-line) for installation (`curl -fsSL https
 
 ## Threads, projects, and workflows
 
-| Command        | Description                                                                                                                                                                                                                                                                                           |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ada thread`   | Script threads on the host (`start`, `send`, `show`, `configure`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`; `show` and `list` take `--environment <id>` to read a linked environment). See [Host scripts](./outside-agents.md#host-scripts-ada-thread). |
-| `ada task`     | Read agent tasks for scripts and watchers (`list`, `show <task-or-thread-id>`: status, summary, what it waits on, last update; `--environment <id>`, `--json`).                                                                                                                                       |
-| `ada project`  | Manage projects on the host (e.g. `ada project add <path> --track <folder>`).                                                                                                                                                                                                                         |
-| `ada workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                                                                                                                |
+| Command        | Description                                                                                                                                                                                                                                                                                                                            |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ada thread`   | Script threads on the host (`start`, `send`, `show`, `configure`, `settle`, `unsettle`, `list`; supports `--wait`, `--json`, `--worktree`, `--local`, `--provider`, `--model`, `--option`; `show` and `list` take `--environment <id>` to read a linked environment). See [Host scripts](./outside-agents.md#host-scripts-ada-thread). |
+| `ada task`     | Read agent tasks for scripts and watchers (`list`, `show <task-or-thread-id>`: status, summary, what it waits on, last update; `--environment <id>`, `--json`).                                                                                                                                                                        |
+| `ada project`  | Manage projects on the host (e.g. `ada project add <path> --track <folder>`).                                                                                                                                                                                                                                                          |
+| `ada workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                                                                                                                                                 |
 
 ## Environments, auth, themes, and policy
 
@@ -41,7 +41,7 @@ See [Install Ada](./install.md#command-line) for installation (`curl -fsSL https
 | `ada network`     | Device network from a terminal, for headless machines (`status`, `pause`, `resume`, `access <environment-id> <level>`).                                                                           |
 | `ada auth`        | Manage pairing codes, and sessions (`pairing create`, `session list/revoke/issue`).                                                                                                               |
 | `ada theme`       | Manage server-published themes (`set <id>`, `clear`, `show`). See [Appearance](./appearance.md#environment-themes).                                                                               |
-| `ada policy`      | Validate, inspect, and generate MDM/GPO templates for [managed policies](./managed-policy.md) (`check`, `show`, `settings`, `templates`).                                                         |
+| `ada policy`      | Validate, inspect, sign, and generate MDM/GPO templates for [managed policies](./managed-policy.md) (`check`, `show`, `settings`, `templates`, `sign`).                                           |
 
 ## Diagnostics and maintenance
 
@@ -49,5 +49,6 @@ See [Install Ada](./install.md#command-line) for installation (`curl -fsSL https
 | ------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `ada doctor`        | Inspect database size and reclaim disk space (`--dry-run`, `--fix`); names a settings file it cannot read. |
 | `ada browser setup` | One-time Linux host setup (AppArmor sandbox profile, libraries, fonts) for the headless preview browser.   |
+| `ada browser open`  | Open a URL in the thread's built-in browser or the default browser; Linux terminals use it as `BROWSER`.   |
 | `ada trace summary` | Summarize local server trace latency and errors (`--since 30m`, `--limit 50`).                             |
 | `ada triage`        | Launch Claude Code, Codex, or Antigravity in your terminal with the Ada triage playbook.                   |

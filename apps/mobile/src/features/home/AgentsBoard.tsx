@@ -1,14 +1,14 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { LegendList } from "@legendapp/list/react-native";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   MCP_GATEWAY_RUNTIME_MODE_LABELS,
-  type EnvironmentId,
   type McpGatewayProfile,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import {
   AGENT_CHILD_RESORT_MS,
   agentChildRunParentKeys,

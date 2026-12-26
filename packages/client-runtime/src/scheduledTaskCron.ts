@@ -1,4 +1,4 @@
-import type { ScheduledTaskSchedule } from "@t3tools/contracts";
+import type { ScheduledTaskSchedule } from "@t3tools/contracts/scheduledTask";
 
 /** The repeat patterns the editor offers; anything else is edited as raw cron. */
 export type RepeatPreset = "daily" | "weekdays" | "weekly" | "hourly" | "custom";

@@ -2,9 +2,9 @@ import {
   type AuthMcpApprovalDecision,
   type AuthMcpApprovalDetails,
   type AuthMcpClientAccess,
-  isRuntimeModeAbove,
   parseMcpApprovalCode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { isRuntimeModeAbove } from "@t3tools/contracts/providerPolicy";
 
 /**
  * The picker's access, lowered to a managed ceiling: the user's choice, else Auto for a typed

@@ -2,45 +2,12 @@ import { getLocale, msg } from "gt-i18n";
 
 import type { CustomFrontendSource } from "../app/DesktopCustomFrontend.ts";
 import { m } from "../i18n/messages.ts";
+import { escapeHtml, renderHtml } from "../DesktopHtml.ts";
+import styles from "./frontend.css?raw";
+import unavailableTemplate from "./frontendUnavailable.html?raw";
 
 export const PICKER_ORIGIN = "https://frontend-picker.invalid";
 export const GUIDE = "https://github.com/jayleaton/ada/blob/main/docs/user/custom-frontends.md";
-
-const escapeHtml = (value: string) =>
-  value.replace(
-    /[&<>"']/g,
-    (char) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char,
-  );
-
-const styles = `
-:root {
-  color-scheme: light dark;
-  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --text: light-dark(#18181b, #f5f5f5);
-  --muted: light-dark(#62626b, #a3a3a3);
-  --border: light-dark(#d4d4d8, #393939);
-  --accent: light-dark(oklch(0.488 0.217 264), oklch(0.571 0.21 264));
-  --warning: light-dark(#92400e, #fbbf24);
-}
-* { box-sizing: border-box; }
-body, h1, p { margin: 0; }
-body { color: var(--text); background: light-dark(#fdfdfd, #101010); }
-h1 { font-size: 18px; font-weight: 600; }
-input, button {
-  height: 34px; border: 1px solid var(--border); border-radius: 8px;
-  background: light-dark(white, #1c1c1c); color: inherit; font: inherit;
-  box-shadow: 0 1px 2px #0000000a;
-}
-button { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; font-weight: 500; cursor: pointer; white-space: nowrap; }
-button:hover { background: light-dark(#f4f4f5, #292929); }
-.primary { background: var(--accent); color: white; border-color: transparent; box-shadow: inset 0 1px #ffffff29, 0 1px 2px #0001; }
-.primary:hover { background: color-mix(in srgb, var(--accent) 90%, white); }
-button:active { box-shadow: inset 0 1px 3px #0002; }
-a { color: inherit; text-underline-offset: 3px; }
-a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-`;
 
 export function pickerHtml(source: string, error?: string) {
   return `<!doctype html><html lang="${escapeHtml(getLocale())}"><head><meta charset="utf-8">
@@ -122,27 +89,13 @@ export function unavailableHtml(source: CustomFrontendSource) {
     "targetOrigin" in source
       ? m(msg("Check the dev server, then try again."))
       : m(msg("Build the web app into this folder. The window reloads when index.html appears."));
-  return `<!doctype html>
-<html lang="${escapeHtml(getLocale())}"><head><meta charset="utf-8"><title>${title}</title>
-<style>
-${styles}
-body { min-height: 100vh; display: grid; place-items: center; }
-main { width: min(100%, 480px); padding: 24px; }
-p { margin: 6px 0 16px; color: var(--muted); font-size: 14px; }
-code {
-  display: block; padding: 10px 12px; border-radius: 8px; overflow-wrap: anywhere;
-  font: 12px/1.5 var(--mono); color: var(--muted); background: light-dark(#f4f4f5, #1c1c1c);
-}
-.actions { display: flex; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
-button { white-space: normal; height: auto; min-height: 34px; padding-block: 6px; }
-</style></head>
-<body><main>
-<h1>${title}</h1>
-<p>${escapeHtml(detail)}</p>
-<code>${escapeHtml(location)}</code>
-<div class="actions">
-<button class="primary" onclick="location.reload()">${escapeHtml(m(msg("Try again")))}</button>
-<button onclick="window.desktopBridge.restoreBundledFrontend()">${escapeHtml(m(msg("Use bundled frontend")))}</button>
-</div>
-</main></body></html>`;
+  return renderHtml(unavailableTemplate, {
+    locale: escapeHtml(getLocale()),
+    styles,
+    title,
+    detail: escapeHtml(detail),
+    location: escapeHtml(location),
+    retry: escapeHtml(m(msg("Try again"))),
+    restore: escapeHtml(m(msg("Use bundled frontend"))),
+  });
 }

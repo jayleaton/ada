@@ -1,5 +1,5 @@
-import type { ComputerApprovalBinding } from "@t3tools/contracts";
-import { ComputerApprovalLimitError } from "@t3tools/contracts";
+import type { ComputerApprovalBinding } from "@t3tools/contracts/computer";
+import { ComputerApprovalLimitError } from "@t3tools/contracts/computer";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

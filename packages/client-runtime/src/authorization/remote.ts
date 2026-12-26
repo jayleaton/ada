@@ -3,11 +3,11 @@ import {
   type AuthClientPresentationMetadata,
   AuthEnvironmentBootstrapTokenType,
   AuthTokenExchangeGrantType,
-  type ClientConnectionMethod,
   type AuthEnvironmentScope,
   type AuthWebSocketTicketResult,
   type AuthWebSocketTicketUse,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import type { ClientConnectionMethod } from "@t3tools/contracts/baseSchemas";
 import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -179,7 +179,7 @@ export const issueRemoteWebSocketTicket = Effect.fn(
   );
 });
 
-function rpcSocketUrl(wsBaseUrl: string): URL {
+export function rpcSocketUrl(wsBaseUrl: string): URL {
   const url = new URL(wsBaseUrl);
   if (url.pathname === "" || url.pathname === "/") {
     url.pathname = "/ws";

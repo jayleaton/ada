@@ -5,19 +5,9 @@ import {
   EventId,
   MessageId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ThreadId,
-  ThreadTaskRemoteAssignInput,
-  ThreadTaskRemoteDeliverInput,
-  ThreadTaskRemoteDeliverResult,
-  ThreadTaskRemoteOwnerActionInput,
-  ThreadTaskProjectSnapshot,
-  ThreadTaskProjectSnapshotInput,
-  ThreadTask,
-  ThreadTaskView,
-  ThreadTaskWake,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -28,7 +18,7 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapter.ts";
+import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as EffectOutbox from "../orchestration-v2/EffectOutbox.ts";
 import { EventSinkV2 } from "../orchestration-v2/EventSink.ts";
 import { OrchestratorV2 } from "../orchestration-v2/Orchestrator.ts";
@@ -43,6 +33,17 @@ import * as Sqlite from "../persistence/Sqlite.ts";
 import * as ThreadTaskService from "./ThreadTaskService.ts";
 import * as ThreadTaskStore from "./ThreadTaskStore.ts";
 import { ThreadTaskTransport, type ThreadTaskRemoteRequest } from "./ThreadTaskTransport.ts";
+import {
+  ThreadTask,
+  ThreadTaskProjectSnapshot,
+  ThreadTaskProjectSnapshotInput,
+  ThreadTaskRemoteAssignInput,
+  ThreadTaskRemoteDeliverInput,
+  ThreadTaskRemoteDeliverResult,
+  ThreadTaskRemoteOwnerActionInput,
+  ThreadTaskView,
+  ThreadTaskWake,
+} from "@t3tools/contracts/threadTask";
 
 const instanceId = ProviderInstanceId.make("codex");
 const adapter = {

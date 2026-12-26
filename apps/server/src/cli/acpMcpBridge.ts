@@ -1,6 +1,7 @@
 import { APP_NAME } from "@t3tools/shared/branding";
 import * as Effect from "effect/Effect";
-import { Argument, Command } from "effect/cli";
+import * as Argument from "effect/cli/Argument";
+import * as Command from "effect/cli/Command";
 
 import { runAcpMcpCliFastPath } from "../mcp/AcpMcpStdioBridge.ts";
 

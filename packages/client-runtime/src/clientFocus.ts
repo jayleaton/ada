@@ -1,9 +1,6 @@
-import {
-  WS_METHODS,
-  type ClientFocusHost,
-  type ClientFocusRequest,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { ClientFocusHost, ClientFocusRequest } from "@t3tools/contracts/clientFocus";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";

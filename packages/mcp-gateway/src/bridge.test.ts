@@ -7,7 +7,7 @@ import * as NodePath from "node:path";
 
 import { describe, expect, it, vi } from "@effect/vitest";
 import { connectGatewayBridge, type GatewayBridgeState } from "@t3tools/client-runtime/gateway";
-import { ThreadTaskError } from "@t3tools/contracts";
+import { ThreadTaskError } from "@t3tools/contracts/threadTask";
 import WebSocket, { WebSocketServer } from "ws";
 
 import { createBridgeRuntimePort } from "./bridge.ts";

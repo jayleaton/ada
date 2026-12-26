@@ -1,8 +1,9 @@
-import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
-import { type ProviderPrivacySource, ServerProviderModel } from "@t3tools/contracts";
+import type { ProviderPrivacySource } from "@t3tools/contracts/providerPrivacy";
+import { ServerProviderModel } from "@t3tools/contracts/server";
 import { withProviderPrivacyEnvironment } from "@t3tools/provider-core/server/privacy";
 import { MuseSettings } from "../settings.ts";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -14,6 +15,7 @@ import { parseMuseVersion } from "./maintenance.ts";
 import {
   discoverMuseModels,
   museModelCapabilities,
+  resolveMuseProbeTimeoutMs,
   resolveMuseStartupTimeoutMs,
 } from "./modelCatalog.ts";
 import {
@@ -68,6 +70,7 @@ export const checkMuseProviderStatus = Effect.fn("checkMuseProviderStatus")(func
   privacy?: ProviderPrivacySource,
 ) {
   if (!settings.enabled) return yield* makePendingMuseProvider(settings);
+  const platform = yield* HostProcess.Platform;
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
   const museEnvironment = withProviderPrivacyEnvironment(
     providerProbeEnvironment(environment ?? makeMuseEnvironment()),
@@ -96,9 +99,7 @@ export const checkMuseProviderStatus = Effect.fn("checkMuseProviderStatus")(func
       }),
     );
   }).pipe(
-    Effect.timeoutOption(
-      resolveProviderProbeTimeoutMs("muse", DEFAULT_TIMEOUT_MS, museEnvironment),
-    ),
+    Effect.timeoutOption(resolveMuseProbeTimeoutMs(DEFAULT_TIMEOUT_MS, platform, museEnvironment)),
     Effect.result,
   );
 
@@ -111,7 +112,7 @@ export const checkMuseProviderStatus = Effect.fn("checkMuseProviderStatus")(func
       auth: { status: "unknown" },
       message: missing
         ? `Muse Code CLI (\`muse\`) was not found. Install Muse Code and run \`muse login\` on this ${APP_NAME} server host.`
-        : `Failed to execute Muse Code CLI. Check its binary path on this ${APP_NAME} server host.`,
+        : "Could not start Muse Code CLI. Check Settings → Providers → Muse Code → Command.",
     });
   }
   if (Option.isNone(versionResult.success)) {
@@ -142,7 +143,7 @@ export const checkMuseProviderStatus = Effect.fn("checkMuseProviderStatus")(func
   const catalog = yield* discoverMuseModels(settings, museEnvironment, cwd, createHost).pipe(
     Effect.scoped,
     // Startup shares the override, so the catalog keeps its 4 seconds on top of it.
-    Effect.timeoutOption(resolveMuseStartupTimeoutMs(museEnvironment) + 4_000),
+    Effect.timeoutOption(resolveMuseStartupTimeoutMs(platform, museEnvironment) + 4_000),
     Effect.result,
   );
   if (Result.isFailure(catalog) || Option.isNone(catalog.success)) {

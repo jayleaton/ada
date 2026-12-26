@@ -1,16 +1,13 @@
+import { CommandId, EventId, ProjectId, TodoId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
-  EventId,
-  ProjectId,
   TODO_SETTLED_LIST_LIMIT,
-  TodoId,
   type Todo,
   type TodoCreateInput,
   type TodoListResult,
   type TodoScope,
   type TodoTargetInput,
   type TodoUpdateInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/todo";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -124,7 +121,11 @@ const make = Effect.gen(function* () {
         Effect.mapError((cause) => new TodoOperationError({ operation: "resolve-scope", cause })),
       );
     if (Option.isNone(project)) return yield* new TodoProjectNotFoundError({ projectId });
-    const identity = yield* repositoryIdentities.resolve(project.value.workspaceRoot);
+    const identity = yield* repositoryIdentities
+      .resolve(project.value.workspaceRoot)
+      .pipe(
+        Effect.mapError((cause) => new TodoOperationError({ operation: "resolve-scope", cause })),
+      );
     return identity === null
       ? ({ kind: "project", key: `project:${projectId}`, label: project.value.title } as const)
       : ({

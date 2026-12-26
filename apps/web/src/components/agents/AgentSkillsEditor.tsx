@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { isAgentSkillStub, type AgentSkill } from "@t3tools/contracts";
+import { isAgentSkillStub, type AgentSkill } from "@t3tools/contracts/agentSkills";
 import {
   Dialog,
   DialogDescription,

@@ -3,7 +3,7 @@ import {
   SCHEDULED_TASK_ARCHIVE_RETENTION_DAYS,
   SCHEDULED_TASK_UNUSED_WEBHOOK_ARCHIVE_AFTER_DAYS,
   type ScheduledTask,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scheduledTask";
 
 const DAY_MS = 86_400_000;
 const FAILURES_BEFORE_ARCHIVE = 3;

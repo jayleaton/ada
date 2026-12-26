@@ -1,4 +1,7 @@
-import type { ConnectionDiagnosticsSnapshot, ConnectionTroubleEvent } from "@t3tools/contracts";
+import type {
+  ConnectionDiagnosticsSnapshot,
+  ConnectionTroubleEvent,
+} from "@t3tools/contracts/background";
 import * as DateTime from "effect/DateTime";
 
 import type { NetworkStatus, SupervisorConnectionState } from "./model.ts";

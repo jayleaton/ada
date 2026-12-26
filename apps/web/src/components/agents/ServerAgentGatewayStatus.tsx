@@ -1,5 +1,5 @@
 import { agentGatewayStatusLabel } from "@t3tools/client-runtime/gateway";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import { usePrimaryEnvironment } from "../../state/environments";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";

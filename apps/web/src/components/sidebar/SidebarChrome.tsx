@@ -11,11 +11,12 @@ import {
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
+import { isHomeDraftOpen } from "../../homeDraft";
 import { shortcutLabelForCommand } from "../../keybindings";
 import {
   navigateHistory,
@@ -190,6 +191,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
   });
   const navigateToMainApp = useNavigateToMainApp();
   const gt = useGT();
+  const router = useRouter();
   return (
     <Link
       aria-label={isOnUtilityPage ? gt`Back` : gt`${{ appName: APP_NAME }} home`}
@@ -199,9 +201,15 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
       )}
       to="/"
       onClick={(event) => {
-        if (!isOnUtilityPage || event.metaKey || event.ctrlKey || event.shiftKey) return;
-        event.preventDefault();
-        void navigateToMainApp();
+        // Modified clicks open another tab or window.
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (isOnUtilityPage) {
+          event.preventDefault();
+          void navigateToMainApp();
+          return;
+        }
+        // Home would replace itself with this same draft, leaving a duplicate Back stop.
+        if (isHomeDraftOpen(router)) event.preventDefault();
       }}
     >
       <SidebarBrandMark onBackdrop={onBackdrop} />
@@ -230,7 +238,8 @@ function SidebarUtilityItem({
   onClick: () => void;
 }) {
   return (
-    <SidebarMenuItem className="shrink-0">
+    // Shrinks only when the footer row runs out of room.
+    <SidebarMenuItem className="min-w-0 *:max-w-full">
       <SharedTooltipTrigger
         render={
           <SidebarMenuButton aria-label={label} onClick={onClick} size="icon">
@@ -354,8 +363,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
         </>
       )}
       <SidebarThreadUndoNotice />
-      <SidebarUpdatePill />
       <SidebarHostPressureWarning />
+      <SidebarUpdatePill />
     </SidebarMenu>
   );
 });

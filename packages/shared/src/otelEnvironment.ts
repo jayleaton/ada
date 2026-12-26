@@ -6,7 +6,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
-import type { OtlpEndpointSource } from "@t3tools/contracts";
+import type { OtlpEndpointSource } from "@t3tools/contracts/server";
 
 import { OtlpHeadersFromString, OtlpProtocol, type SignalExport } from "./observability.ts";
 import { APP_NAME } from "./branding.ts";
@@ -92,6 +92,7 @@ const resourceAttributes = Config.Record(
   Schema.StringFromUriComponent,
   Schema.StringFromUriComponent,
   RESOURCE_ATTRIBUTES,
+  { trim: true },
 ).pipe(
   Config.map((value): ResourceAttributes => ({ value })),
   Config.orElse(() =>

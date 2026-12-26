@@ -4,7 +4,7 @@ import type {
   DesktopUpdateActionResult,
   DesktopUpdateCheckResult,
   DesktopUpdateState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import type { UpdateCheckResult } from "@t3tools/client-runtime/update-check";
 import { APP_NAME } from "@t3tools/shared/branding";
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";

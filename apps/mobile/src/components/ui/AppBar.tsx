@@ -105,11 +105,14 @@ export function AppBar(props: AppBarProps) {
       ? props.onBack
       : !layout.usesSplitView && props.onBackToList && navigation?.canGoBack() === false
         ? props.onBackToList
-        : null;
+        : props.guardBack && props.onBack
+          ? props.onBack
+          : null;
   const { themeVariables } = useAppearancePreferences();
   const { colors } = useControlTheme();
   const usesNativeMailSearchToolbar = useNativeMailSearchToolbar();
-  const { search, menus } = props;
+  const { menus } = props;
+  const search = props.search ?? undefined;
   const menu = menus?.[0];
   const searchBarRef = useRef<SearchBarCommands>(null);
   const nativeSearchText = useRef(search?.value ?? "");
@@ -187,7 +190,13 @@ export function AppBar(props: AppBarProps) {
         options={{
           // The Duo needs its bar to dismiss the keyboard, and iPad may place search there.
           headerShown: !(props.hideBarWithBottomSearch && compactSearch && deviceType === "phone"),
-          headerBackVisible: props.onClose === undefined && splitBack === null && !listBeside,
+          headerBackVisible:
+            props.onClose === undefined &&
+            splitBack === null &&
+            !listBeside &&
+            !(props.guardBack && props.onBack),
+          // Header options merge, so a guard that ends must turn swipe-back on again.
+          ...(props.guardBack !== undefined ? { gestureEnabled: !props.guardBack } : undefined),
           title,
           headerTitleMenu: props.titleMenu?.items.length
             ? titleMenu(props.titleMenu.items, headerId)
@@ -243,7 +252,9 @@ export function AppBar(props: AppBarProps) {
                       onSearchButtonPress: search.onSubmit,
                     },
               }
-            : undefined),
+            : props.search === null
+              ? { unstable_headerToolbarItems: () => [], headerSearchBarOptions: undefined }
+              : undefined),
         }}
       />
       {props.onClose ? (
@@ -316,7 +327,7 @@ export function AppBar(props: AppBarProps) {
             </Toolbar.Custom>
           ) : props.confirm ? (
             <Toolbar.Button
-              icon="checkmark"
+              icon={props.confirm.forward ? "arrow.right" : "checkmark"}
               variant="prominent"
               visibilityPriority="high"
               tintColor={colors["--color-prominent-action"]}

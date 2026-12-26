@@ -7,12 +7,8 @@ import {
   type GatewayStatusSnapshot,
   relayGrantsProblem,
 } from "@t3tools/client-runtime/gateway";
-import {
-  EnvironmentId,
-  type McpGatewayRelayPreview,
-  MCP_GATEWAY_RELAY_GRANTS_MAX,
-  WS_METHODS,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { createEnvironmentRpcQueryAtomFamily } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -62,6 +58,10 @@ import {
   subscribeMcpGatewayConfiguration,
 } from "../../mcpGatewayState";
 import { APP_NAME } from "@t3tools/shared/branding";
+import {
+  MCP_GATEWAY_RELAY_GRANTS_MAX,
+  McpGatewayRelayPreview,
+} from "@t3tools/contracts/mcpGateway";
 
 const ADVANCED_SCOPES = MCP_GATEWAY_CONFIGURABLE_SCOPES.filter(
   (scope) => !MCP_GATEWAY_BASELINE_SCOPES.includes(scope),

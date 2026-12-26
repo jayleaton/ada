@@ -6,10 +6,10 @@ import type {
   ComputerHostFrame,
   ComputerHostId,
   ComputerTaskId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/computer";
 import type { ChildMessage, ChildRequest } from "@t3tools/computer-helper/child";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Deferred from "effect/Deferred";

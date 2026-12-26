@@ -1,29 +1,33 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { isWebhookDedupeTemplate, scheduledTaskDeletesAt } from "@t3tools/contracts";
 import { isScheduledTaskArchived } from "@t3tools/client-runtime/scheduled-task-archive";
 import {
   EnvironmentId,
   type ProjectId,
   ScheduledTaskId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { RuntimeMode, ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
+import {
+  isWebhookDedupeTemplate,
   type ScheduledTask,
   type ScheduledTaskSchedule,
-  type ScheduledTaskThreadMode,
   type ScheduledTaskSendMode,
+  type ScheduledTaskThreadMode,
   type ScheduledTaskUpsertSchedule,
+  scheduledTaskDeletesAt,
   scheduledTaskThreadMode,
-  type McpGatewayProfile,
-  type ModelSelection,
-  type RuntimeMode,
-  type ServerProvider,
-  type ProviderInteractionMode,
-  type ServerSettings,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scheduledTask";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { McpGatewayProfile } from "@t3tools/contracts/settings";
 import {
   parseWebhookFilterDrafts,
+  webhookDedupeDraft,
+  webhookDedupeDraftChanged,
   webhookFilterDrafts,
   webhookFilterDraftsChanged,
+  type WebhookDedupeDraft,
   type WebhookFilterDraft,
 } from "@t3tools/client-runtime/scheduled-task-webhook";
 import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-time-zone";
@@ -39,17 +43,9 @@ import { weekdayShortLabel as sharedWeekdayShortLabel } from "@t3tools/client-ru
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { type M, mSource, getLocale, msg, type Msg } from "gt-react";
 
-import {
-  resolveProjectSettings,
-  type LegacyProjectSettingsFields,
-} from "@t3tools/shared/projectSettings";
 import type { MessageResolver } from "../../i18n/messages";
-import type { ProviderInstanceEntry } from "../../providerInstances";
-import {
-  formatDateTimeTimestamp,
-  formatRelativeTime,
-  formatTimeOfDay,
-} from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import { formatDateTimeTimestamp, formatTimeOfDay } from "../../timestampFormat";
 
 import type { ResolvedSettingsScope } from "./settingsScope";
 
@@ -164,7 +160,7 @@ export function validateScheduledTasksSearch(raw: Record<string, unknown>): {
 export type ScheduleMode = "fixed" | "once" | "interval" | "webhook" | "cron";
 export type WorkspaceMode = "root" | "worktree" | "existing_worktree";
 
-export interface DraftState {
+export interface DraftState extends WebhookDedupeDraft {
   readonly editingId: string | null;
   readonly title: string;
   readonly prompt: string;
@@ -298,6 +294,7 @@ export function webhookDeliveryLabel(
 export function scheduleFromDraft(
   draft: DraftState,
   m: M = mSource,
+  sendWebhookSettings = false,
 ): ScheduledTaskUpsertSchedule | null {
   if (scheduleDraftErrors(draft, m).length > 0) return null;
   if (draft.scheduleMode === "cron") {
@@ -331,8 +328,10 @@ export function scheduleFromDraft(
     const coalesceWindowSeconds = draft.coalesceWindowSeconds.trim()
       ? Number(draft.coalesceWindowSeconds)
       : undefined;
-    const parsedFilters = parseWebhookFilterDrafts(draft.filters);
-    if (!("filters" in parsedFilters)) return null;
+    const sendFilters =
+      sendWebhookSettings || webhookFilterDraftsChanged(draft.savedFilters, draft.filters);
+    const parsedFilters = sendFilters ? parseWebhookFilterDrafts(draft.filters) : null;
+    if (parsedFilters !== null && !("filters" in parsedFilters)) return null;
     const secret = draft.signatureSecret.trim();
     return {
       type: "webhook",
@@ -344,7 +343,7 @@ export function scheduleFromDraft(
             ...(secret ? { secret } : {}),
           }
         : null,
-      ...(replayKey || coalesceKey || coalesceWindowSeconds !== undefined
+      ...(sendWebhookSettings || webhookDedupeDraftChanged(draft)
         ? {
             dedupe: {
               ...(replayKey ? { replayKey } : {}),
@@ -352,11 +351,9 @@ export function scheduleFromDraft(
               ...(coalesceWindowSeconds === undefined ? {} : { coalesceWindowSeconds }),
             },
           }
-        : { dedupe: {} }),
-      // Only edited filters are sent; the server keeps the stored ones otherwise.
-      ...(webhookFilterDraftsChanged(draft.savedFilters, draft.filters)
-        ? { filters: parsedFilters.filters }
         : {}),
+      // Only edited filters are sent; the server keeps the stored ones otherwise.
+      ...(parsedFilters !== null ? { filters: parsedFilters.filters } : {}),
     };
   }
   if (draft.scheduleMode === "interval") {
@@ -423,12 +420,7 @@ export function taskToDraft(task: ScheduledTask): DraftState {
         }
       : { signatureEnabled: false, ...WEBHOOK_SIGNATURE_DEFAULTS }),
     signatureSecret: "",
-    replayKey: schedule.type === "webhook" ? (schedule.dedupe?.replayKey ?? "") : "",
-    coalesceKey: schedule.type === "webhook" ? (schedule.dedupe?.coalesceKey ?? "") : "",
-    coalesceWindowSeconds:
-      schedule.type === "webhook" && schedule.dedupe?.coalesceWindowSeconds !== undefined
-        ? String(schedule.dedupe.coalesceWindowSeconds)
-        : "",
+    ...webhookDedupeDraft(schedule.type === "webhook" ? schedule.dedupe : undefined),
     filters,
     savedFilters: filters,
   };
@@ -546,40 +538,6 @@ export function changeDraftProject(
   return { ...unbindDraftFromThread(draft), projectId, baseRef: "", existingWorktreePath: "" };
 }
 
-export function scheduledTaskDefaultModel(
-  settings: ServerSettings,
-  project: (LegacyProjectSettingsFields & { readonly id: ProjectId }) | null,
-  entries: readonly ProviderInstanceEntry[],
-): ModelSelection | null {
-  const available = entries.filter(
-    (entry) =>
-      entry.enabled &&
-      entry.installed &&
-      entry.isAvailable &&
-      entry.snapshot.auth.status !== "unauthenticated",
-  );
-  const configured = resolveProjectSettings(settings, project?.id ?? null, project).settings
-    .defaultModelSelection;
-  for (const selection of [configured, settings.defaultModelSelection]) {
-    if (
-      selection &&
-      available.some(
-        (entry) =>
-          entry.instanceId === selection.instanceId &&
-          entry.models.find((model) => model.slug === selection.model)?.isLegacy !== true,
-      )
-    )
-      return selection;
-  }
-  const models = available.flatMap((entry) =>
-    entry.models
-      .filter((model) => !model.isLegacy)
-      .map((model) => ({ instanceId: entry.instanceId, model })),
-  );
-  const fallback = models.find(({ model }) => model.isDefault) ?? models[0];
-  return fallback ? { instanceId: fallback.instanceId, model: fallback.model.slug } : null;
-}
-
 /**
  * A new task's project: a pinned open project, then any open one. An archived
  * project only when Settings is scoped to it, so that scope can still save.
@@ -602,7 +560,7 @@ export function defaultScheduledTaskProjectId<
   );
 }
 
-/** formatRelativeTime handles only the past; upcoming runs need future labels. */
+/** formatRelativeTimeLabel handles only the past; upcoming runs need future labels. */
 export function scheduledRelativeLabel(
   value: string | null,
   nowMs: number,
@@ -611,9 +569,7 @@ export function scheduledRelativeLabel(
   if (!value) return resolve(msg("Not scheduled"));
   const diffMs = new Date(value).getTime() - nowMs;
   if (diffMs <= 0) {
-    const relative = formatRelativeTime(value, nowMs, resolve);
-    if (!relative) return resolve(msg("Not scheduled"));
-    return relative.label;
+    return formatRelativeTimeLabel(value, resolve, nowMs) || resolve(msg("Not scheduled"));
   }
   const minutes = Math.ceil(diffMs / 60_000);
   if (minutes < 2) return resolve(msg("in under a minute"));

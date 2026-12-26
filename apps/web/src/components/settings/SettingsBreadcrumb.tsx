@@ -1,4 +1,4 @@
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 
 import { Badge } from "../ui/badge";
 
@@ -11,7 +11,7 @@ import { SETTINGS_SECTION_LABELS } from "./settingsSearch";
 
 const SETTINGS_LABEL = msg("Settings");
 
-const SETTINGS_BREADCRUMB_LABELS: Readonly<Record<string, string>> = {
+const SETTINGS_BREADCRUMB_LABELS: Readonly<Record<string, string | Msg>> = {
   ...SETTINGS_SECTION_LABELS,
   "/settings/diagnostics": msg("Diagnostics"),
   "/settings/open-source-licenses": msg("Open source licenses"),

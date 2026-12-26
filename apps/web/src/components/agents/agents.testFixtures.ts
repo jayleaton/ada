@@ -1,9 +1,6 @@
-import {
-  ThreadId,
-  ProjectId,
-  ProviderInstanceId,
-  type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+import { ThreadId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 const v2ThreadId = ThreadId.make("chat");
 const v2ProjectId = ProjectId.make("project");

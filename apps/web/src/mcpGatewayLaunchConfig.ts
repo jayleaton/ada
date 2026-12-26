@@ -1,4 +1,4 @@
-import type { McpGatewayLaunchConfig } from "@t3tools/contracts";
+import type { McpGatewayLaunchConfig } from "@t3tools/contracts/ipc";
 
 /** Host-specific configuration for the desktop's stdio launcher. */
 export function buildMcpGatewayHostConfig(

@@ -1,19 +1,11 @@
+import { AuthStandardClientScopes } from "@t3tools/contracts/auth";
 import {
   AuthSessionId,
-  AuthStandardClientScopes,
   type EnvironmentId,
   EnvironmentId as EnvironmentIdSchema,
   ThreadId,
-  ThreadSettleAfterTurnInput,
-  ThreadTaskError,
-  ThreadTaskBoardInput,
-  ThreadTaskAssignInput,
-  ThreadTaskReadInput,
-  ThreadTaskUpdateInput,
-  ThreadTaskWatchInput,
-  WS_METHODS,
-  WsRpcGroup,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
 import {
   AVAILABLE_CONNECTION_STATE,
   type ConnectionCatalogEntry,
@@ -36,12 +28,21 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { RpcTest } from "effect/rpc";
+import * as RpcTest from "effect/rpc/RpcTest";
 
 import type { AuthenticatedSession } from "../../auth/EnvironmentAuth.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as ThreadTaskService from "../../threadTask/ThreadTaskService.ts";
 import { makeInProcessWsRpcLayer } from "../../ws.ts";
+import {
+  ThreadSettleAfterTurnInput,
+  ThreadTaskAssignInput,
+  ThreadTaskBoardInput,
+  ThreadTaskError,
+  ThreadTaskReadInput,
+  ThreadTaskUpdateInput,
+  ThreadTaskWatchInput,
+} from "@t3tools/contracts/threadTask";
 
 /**
  * The T3 Agents gateway tools for this environment, run against the server's own

@@ -4,7 +4,7 @@ import {
   createComputerEnvironmentAtoms,
   stopComputerTasks,
 } from "@t3tools/client-runtime/state/computer";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { getMessages } from "gt-react-native";
 
 import { connectionAtomRuntime } from "../connection/runtime";

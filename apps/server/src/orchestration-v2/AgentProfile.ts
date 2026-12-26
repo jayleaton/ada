@@ -1,14 +1,16 @@
 import {
-  type McpGatewayProfile,
-  type AgentSkill,
-  type ServerProvider,
   type ThreadProfileSelection,
   type ThreadProfileSnapshot,
+} from "@t3tools/contracts/agentProfile";
+import { type AgentSkill } from "@t3tools/contracts/agentSkills";
+import { OrchestrationDispatchCommandError } from "@t3tools/contracts/orchestrationDispatch";
+import {
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2Run,
   type OrchestrationV2RunAttempt,
-  OrchestrationDispatchCommandError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { type ServerProvider } from "@t3tools/contracts/server";
+import { type McpGatewayProfile } from "@t3tools/contracts/settings";
 
 import {
   type ProfileSnapshotContent,

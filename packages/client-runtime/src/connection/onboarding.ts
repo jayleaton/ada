@@ -1,10 +1,8 @@
 import { msg } from "gt-i18n";
 import { translatableDetail } from "../errors/translatable.ts";
-import type {
-  DesktopSshEnvironmentTarget,
-  EnvironmentId,
-  TailnetDeviceClientCredential,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts/ipc";
+import type { TailnetDeviceClientCredential } from "@t3tools/contracts/tailnetDevices";
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -132,12 +130,6 @@ function differentMachineError(label: string) {
     ),
   });
 }
-
-export const preparePairingRegistration = Effect.fn(
-  "clientRuntime.connection.onboarding.preparePairingRegistration",
-)(function* (input: PairingConnectionInput) {
-  return (yield* preparePairing(input)).registration;
-});
 
 const preparePairing = Effect.fn("clientRuntime.connection.onboarding.preparePairing")(function* (
   input: PairingConnectionInput,
@@ -297,7 +289,7 @@ const updateBearerConnection = Effect.fn(
   yield* registry.register(registration);
 });
 
-export const prepareBearerConnectionUpdate = Effect.fn(
+const prepareBearerConnectionUpdate = Effect.fn(
   "clientRuntime.connection.onboarding.prepareBearerConnectionUpdate",
 )(function* (options: {
   readonly input: BearerConnectionUpdateInput;

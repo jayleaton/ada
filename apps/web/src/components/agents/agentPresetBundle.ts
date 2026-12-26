@@ -1,4 +1,5 @@
-import type { AgentSkill, McpGatewayProfile } from "@t3tools/contracts";
+import type { AgentSkill } from "@t3tools/contracts/agentSkills";
+import type { McpGatewayProfile } from "@t3tools/contracts/settings";
 import { ARCHIVE_ENTRY_MAX_BYTES, boundedZip } from "@t3tools/client-runtime/zip/bounded-zip";
 import {
   agentPresetFilesFromArchive,

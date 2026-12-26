@@ -1,10 +1,11 @@
-import { EnvironmentId, ThreadId, ThreadSettleRequest, ThreadTask } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { ThreadSettleRequest, ThreadTask } from "@t3tools/contracts/threadTask";
 
 /** One side of a cross-environment task. The capability never leaves the servers. */
 export const ThreadTaskLink = Schema.Struct({

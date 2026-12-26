@@ -8,16 +8,16 @@ import {
   AuthSettingsWriteScope,
   AuthSourceControlWriteScope,
   AuthStandardClientScopes,
-  type EnvironmentId,
-  type ExecutionEnvironmentDescriptor,
-  NETWORK_ACCESS_CEILING,
+  type AuthPairingCredentialResult,
+} from "@t3tools/contracts/auth";
+import { type EnvironmentId, type AuthSessionId } from "@t3tools/contracts/baseSchemas";
+import { type ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
+import { type PeerLink } from "@t3tools/contracts/peerLink";
+import {
   NETWORK_APP_SUBJECT_PREFIX,
   type NetworkApp,
   type NetworkAppAccess,
-  type AuthPairingCredentialResult,
-  type AuthSessionId,
   type NetworkMember,
-  type PeerLink,
   type TailnetChallengeConfirm,
   type TailnetDevice,
   type TailnetDeviceClientCredential,
@@ -36,7 +36,7 @@ import {
   type TailnetLinkResult,
   hasLeftNetwork,
   narrowsAccess,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/tailnetDevices";
 import type { Tailnet, TailnetWhois } from "@t3tools/tailscale";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -55,7 +55,7 @@ import * as FiberSet from "effect/FiberSet";
 import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
-import type { SqlError } from "effect/sql/SqlError";
+import type * as SqlError from "effect/sql/SqlError";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -71,6 +71,7 @@ import * as Membership from "./Membership.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import * as TailnetIdentity from "./TailnetIdentity.ts";
 import { APP_NAME } from "@t3tools/shared/branding";
+import { NETWORK_ACCESS_CEILING } from "@t3tools/contracts/mcpGateway";
 
 /** How long a requester waits for the issuer it asked to dial back. */
 const CHALLENGE_TTL = Duration.minutes(2);
@@ -519,7 +520,7 @@ const make = Effect.gen(function* () {
         readonly nodeId: string | null;
         readonly at: DateTime.Utc;
       } | null,
-    ): Effect.fn.Return<void, Schema.SchemaError | SqlError> {
+    ): Effect.fn.Return<void, Schema.SchemaError | SqlError.SqlError> {
       const urlsJson = yield* encodeUrls(device.urls);
       const [known] = yield* sql<DeviceRow>`
         SELECT * FROM tailnet_devices WHERE environment_id = ${device.environmentId}

@@ -9,24 +9,21 @@ import { GatewayError, type GatewayToolContext } from "@t3tools/mcp-gateway";
 import { runGatewayTool } from "@t3tools/mcp-gateway/catalog";
 import {
   EnvironmentId,
-  McpGatewayRelayThread,
-  McpGatewayRelayThreadList,
   MessageId,
-  ModelSelection,
+  ProjectId,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
   OrchestratorMcpFailure,
-  PEER_AGENT_PROFILES_TOOL,
-  type PeerAgentProfilesRequest,
   type OrchestratorMcpRemoteThreadReadResult,
   type OrchestratorMcpThreadReadInput,
   type OrchestratorMcpThreadSendInput,
   type OrchestratorMcpThreadWaitInput,
   type OrchestratorMcpThreadWaitResult,
-  ProjectId,
-  ProviderInteractionMode,
-  RunId,
-  RuntimeMode,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
+import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -48,6 +45,12 @@ import { assertNotLinked } from "../linkOrigin.ts";
 import { loadCaller, newCommandId } from "../threadAccess.ts";
 import { LocalGatewayPort } from "./LocalGatewayPort.ts";
 import { APP_NAME } from "@t3tools/shared/branding";
+import {
+  McpGatewayRelayThread,
+  McpGatewayRelayThreadList,
+  PEER_AGENT_PROFILES_TOOL,
+  PeerAgentProfilesRequest,
+} from "@t3tools/contracts/mcpGateway";
 
 // Agents in a thread act with every scope on their own machine; other machines apply the
 // grants the user set on the T3 app relaying the call.

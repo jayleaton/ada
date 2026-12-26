@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import type { McpGatewayProfile } from "@t3tools/contracts";
+import type { McpGatewayProfile } from "@t3tools/contracts/settings";
 
 /**
  * What the user last picked when creating a chat from the New chat dialog.

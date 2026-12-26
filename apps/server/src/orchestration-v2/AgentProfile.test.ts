@@ -1,12 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
-import {
-  ProviderInstanceId,
-  ProviderThreadId,
-  RunAttemptId,
-  RunId,
-  type McpGatewayProfile,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { ProviderThreadId, RunAttemptId, RunId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type ServerProvider } from "@t3tools/contracts/server";
+import { type McpGatewayProfile } from "@t3tools/contracts/settings";
 import {
   agentInstructionsInContext,
   agentProfilePrompt,

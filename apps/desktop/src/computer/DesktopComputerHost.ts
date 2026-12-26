@@ -1,21 +1,23 @@
 // oxlint-disable effecttsgo/global-timers -- Calls the helper waits on are answered at child-process boundaries.
 
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   COMPUTER_CONTROL_KINDS,
   COMPUTER_LIMITS,
-  type ComputerHostFrame,
-  type ComputerHostReply,
+  type ComputerAction,
+  type ComputerAnswers,
   type ComputerGrant,
   type ComputerHostAccess,
-  type ComputerAnswers,
-  type ComputerObservation,
-  type ComputerAction,
   type ComputerHostEvent,
+  type ComputerHostFrame,
+  type ComputerHostReply,
+  type ComputerObservation,
+} from "@t3tools/contracts/computer";
+import {
   type DesktopComputerAnswer,
   type DesktopComputerCall,
   type DesktopComputerOffer,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

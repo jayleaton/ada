@@ -2,23 +2,21 @@
 // src/tool/systemone.zig), Apache-2.0, Copyright 2026 Jay Leaton.
 // Modified for Ada: the grounder is configured in Ada's settings and fails into the planner instead of a
 // second endpoint.
-import type {
-  ComputerAnswer,
-  ComputerAnswers,
-  ComputerQuestions,
-  SettingsSecretValue,
-} from "@t3tools/contracts";
-import { resolveComputerGrounder } from "@t3tools/contracts";
+import type { SettingsSecretValue } from "@t3tools/contracts/settingsSecretValue";
+import { resolveComputerGrounder } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { ComputerAnswer, ComputerAnswers, ComputerQuestions } from "@t3tools/contracts/computer";
 
 /**
  * Answers a computer-use step's questions in the System One shape: a choice among named options, or a

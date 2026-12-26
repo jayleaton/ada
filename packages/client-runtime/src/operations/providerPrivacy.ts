@@ -1,9 +1,7 @@
-import type {
-  EnvironmentId,
-  ExecutionEnvironmentCapabilities,
-  ProviderPrivacySettings,
-  ServerSettingsPatch,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/environment";
+import type { ProviderPrivacySettings } from "@t3tools/contracts/providerPrivacy";
+import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
 
 import { createSyncGate } from "./agentLibrary.ts";
 

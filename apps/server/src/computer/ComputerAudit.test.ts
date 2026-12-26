@@ -1,5 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { ComputerApprovalBinding } from "@t3tools/contracts";
+import type { ComputerApprovalBinding } from "@t3tools/contracts/computer";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

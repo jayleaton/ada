@@ -7,7 +7,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { ComputerApproval, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useState, type ReactNode } from "react";
@@ -20,6 +20,7 @@ import { useDeadlinePassed } from "../../lib/clock";
 import { computerEnvironment, useCanApproveComputerSteps } from "../../state/computer";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
+import { ComputerApproval } from "@t3tools/contracts/computer";
 
 export interface ComputerApprovalCardProps {
   readonly environmentId: EnvironmentId;

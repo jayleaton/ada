@@ -1,4 +1,5 @@
-import { EnvironmentId, type ServerConfig, ThreadId, TurnItemId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -8,6 +9,8 @@ import type { EnvironmentPresentation } from "./connection/presentation.ts";
 import {
   ANOTHER_ADDRESS,
   linkableMachines,
+  linkedEnvironmentName,
+  linkedEnvironmentNames,
   linkPairing,
   linkRequestAnswerInput,
   linkRequestFailureMessage,
@@ -106,6 +109,30 @@ const presentation = (
   };
 };
 
+describe("linkedEnvironmentName", () => {
+  const vm = EnvironmentId.make("environment-vm");
+  const links = [
+    { environmentId: vm, label: "old name" },
+    { environmentId: EnvironmentId.make("environment-other"), label: "other" },
+    { environmentId: vm, label: "fs-17" },
+  ];
+
+  it("names one machine as the full map does", () => {
+    for (const localLabel of [null, "My VM"]) {
+      const environments = localLabel === null ? [] : [{ environmentId: vm, label: localLabel }];
+      expect(linkedEnvironmentName({ links, environmentId: vm, localLabel })).toBe(
+        linkedEnvironmentNames({ links, environments }).get(vm),
+      );
+    }
+    expect(
+      linkedEnvironmentName({
+        links,
+        environmentId: EnvironmentId.make("environment-unlinked"),
+        localLabel: "Saved",
+      }),
+    ).toBeUndefined();
+  });
+});
 describe("linkableMachines", () => {
   it("lists the other machines with reported addresses before saved ones, once each", () => {
     const here = presentation("environment-here", "Here", { saved: ["http://localhost:3773"] });

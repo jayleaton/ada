@@ -10,10 +10,10 @@ import type {
   ComputerHostFrame,
   ComputerHostId,
   ComputerTaskId,
-} from "@t3tools/contracts";
-import { COMPUTER_CONTROL_KINDS } from "@t3tools/contracts";
+} from "@t3tools/contracts/computer";
+import { COMPUTER_CONTROL_KINDS } from "@t3tools/contracts/computer";
 import type { ChildMessage, ChildRequest } from "@t3tools/computer-helper/child";
-import type { ServerSettings as ServerSettingsValue } from "@t3tools/contracts";
+import type { ServerSettings as ServerSettingsValue } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";

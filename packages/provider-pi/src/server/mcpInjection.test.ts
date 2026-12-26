@@ -2,10 +2,9 @@ import { assert, describe, expect, it } from "@effect/vitest";
 import {
   ALLOW_ALL_PROVIDER_PRIVACY_CHOICE,
   DEFAULT_PROVIDER_PRIVACY_CHOICE,
-  EnvironmentId,
-  ProviderInstanceId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPrivacy";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 import {
   T3_MCP_BEARER_ENV,

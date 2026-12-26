@@ -1,7 +1,7 @@
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import type { RpcServer } from "effect/rpc";
+import type * as RpcServer from "effect/rpc/RpcServer";
 
 // Clients ping every 5 seconds. Hidden browser tabs can be throttled to one
 // timer per minute, so silence has to outlast that before it means "gone".

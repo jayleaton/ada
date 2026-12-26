@@ -1,13 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import {
-  AuthSessionId,
-  RpcClientId,
-  ThreadId,
-  type ClientActivityLease,
-  type ClientFocusHost,
-} from "@t3tools/contracts";
+import { type ClientActivityLease } from "@t3tools/contracts/background";
+import { AuthSessionId, RpcClientId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -17,6 +12,7 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
 import * as ClientFocusBroker from "./ClientFocusBroker.ts";
+import { ClientFocusHost } from "@t3tools/contracts/clientFocus";
 
 const NOW = DateTime.makeUnsafe("2026-09-23T00:00:00.000Z");
 const windowsDesktop: ClientFocusHost = {

@@ -2,7 +2,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
   DESKTOP_UPDATE_IN_PROGRESS_TTL_MS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/desktopBootstrap";
 import * as NetService from "@t3tools/shared/Net";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -21,8 +21,8 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 
 import * as FileSystem from "effect/FileSystem";
-import { HttpClient } from "effect/http";
-import { ChildProcessSpawner } from "effect/process";
+import * as HttpClient from "effect/http/HttpClient";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as DesktopBackendConfiguration from "./DesktopBackendConfiguration.ts";
 import * as DesktopBackendManager from "./DesktopBackendManager.ts";
@@ -225,7 +225,7 @@ export const layer = Layer.effect(
             "WSL backend is still unavailable",
             `${reason}\n\n${APP_NAME} will use the Windows backend for this launch and retry WSL the next time the app starts.`,
           );
-          yield* appSettings.applyWslWindowsFallbackInMemory;
+          yield* appSettings.useWindowsForLaunch;
           return true;
         }
 
@@ -237,7 +237,7 @@ export const layer = Layer.effect(
           `${reason}\n\nFalling back to the Windows backend so ${APP_NAME} can open. Re-enable the WSL backend from Settings > Environments once the WSL distro is fixed.`,
         );
         // Clear wslOnly too so enabling WSL cannot restore a failed mode.
-        // Keep the in-memory fallback if persistence fails.
+        // If this write fails, include the permanent fallback in the next settings save.
         yield* appSettings.applyWslWindowsFallback.pipe(
           Effect.catch((error) =>
             logBackendPoolWarning(
@@ -288,18 +288,26 @@ export const layer = Layer.effect(
           Effect.andThen(desktopWindow.handleBackendNotReady),
         ),
       onPreflightFailed: handlePrimaryPreflightFailure,
-      onStateDirOwned: Effect.fn("DesktopBackendPool.onStateDirOwned")(function* () {
-        const platform = yield* HostProcess.Platform;
-        const command = DesktopCliCommand.runnableCliCommand(yield* cliCommand.state, platform);
-        const owner = yield* DesktopHomeOwner.readLiveHomeOwner().pipe(
-          Effect.provideContext(homeOwnerContext),
-        );
-        yield* electronDialog.showErrorBox(
-          `This ${APP_NAME} home is unavailable`,
-          DesktopHomeOwner.homeOwnedMessage(owner, command, platform),
-        );
-        yield* electronApp.quit;
-      }),
+      onStateDirOwned: (run) =>
+        (run.runningDistro === undefined
+          ? Effect.gen(function* () {
+              const platform = yield* HostProcess.Platform;
+              const command = DesktopCliCommand.runnableCliCommand(
+                yield* cliCommand.state,
+                platform,
+              );
+              const owner = yield* DesktopHomeOwner.readLiveHomeOwner().pipe(
+                Effect.provideContext(homeOwnerContext),
+              );
+              return DesktopHomeOwner.homeOwnedMessage(owner, command, platform);
+            })
+          : Effect.succeed(DesktopHomeOwner.unknownHomeOwnerMessage(run.wslT3Home ?? null))
+        ).pipe(
+          Effect.flatMap((message) =>
+            electronDialog.showErrorBox(`This ${APP_NAME} home is unavailable`, message),
+          ),
+          Effect.andThen(electronApp.quit),
+        ),
       onDatabaseRefused: () =>
         electronDialog
           .showErrorBox(

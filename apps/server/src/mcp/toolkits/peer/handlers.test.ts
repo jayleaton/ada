@@ -1,9 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  ThreadTaskError,
-  type ThreadTaskRemoteAssignInput,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -16,6 +12,7 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import { LocalGatewayPort } from "../../agents/LocalGatewayPort.ts";
 import * as PeerHandlers from "./handlers.ts";
 import { PeerToolkit } from "./tools.ts";
+import { ThreadTaskError, ThreadTaskRemoteAssignInput } from "@t3tools/contracts/threadTask";
 
 const owner = EnvironmentId.make("owner-environment");
 

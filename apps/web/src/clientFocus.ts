@@ -3,12 +3,8 @@ import {
   makeClientFocusLayer,
 } from "@t3tools/client-runtime/client-focus";
 import { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
-import {
-  EnvironmentId,
-  ThreadId,
-  type ClientFocusRequest,
-  type DesktopBridge,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type DesktopBridge } from "@t3tools/contracts/ipc";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 
@@ -16,6 +12,7 @@ import { clientFocusIdentity } from "./connection/clientMetadata";
 import { getClientId } from "./lib/backgroundActivityReporter";
 import { useRightPanelStore } from "./rightPanelStore";
 import type { AppRouter } from "./router";
+import { ClientFocusRequest } from "@t3tools/contracts/clientFocus";
 
 const dispatcher = makeClientFocusDispatcher();
 export const setClientFocusHandler = dispatcher.setHandler;

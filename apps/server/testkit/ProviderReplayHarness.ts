@@ -2,13 +2,10 @@ import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
 import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type {
-  ManagedPolicyDocument,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderReplayTranscript,
-  ResponseStreamingMode,
-} from "@t3tools/contracts";
+import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
+import type { ProviderReplayTranscript } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ResponseStreamingMode } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -17,8 +14,8 @@ import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import type * as Scope from "effect/Scope";
 import type * as SqlClient from "effect/sql/SqlClient";
-import type { MigrationError } from "effect/sql/Migrator";
-import type { SqlError } from "effect/sql/SqlError";
+import type * as Migrator from "effect/sql/Migrator";
+import type * as SqlError from "effect/sql/SqlError";
 
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -67,12 +64,6 @@ import {
   makeProviderReplayGate,
   type ProviderReplayGate,
 } from "@t3tools/provider-testing/replayGate";
-
-type DatabaseLayerError =
-  | MigrationError
-  | SqlitePersistence.DatabaseRefusedError
-  | PlatformError.PlatformError
-  | SqlError;
 
 export function makeReplayServerConfig(
   scenario: string,
@@ -201,6 +192,12 @@ export const enabledInstanceSettings = (variant: {
     [variant.modelSelection.instanceId]: { driver: variant.driver, enabled: true },
   },
 });
+
+type DatabaseLayerError =
+  | Migrator.MigrationError
+  | SqlitePersistence.DatabaseRefusedError
+  | PlatformError.PlatformError
+  | SqlError.SqlError;
 
 export interface ProviderReplayLayerOptions {
   readonly databaseLayer?: Layer.Layer<SqlClient.SqlClient, DatabaseLayerError>;

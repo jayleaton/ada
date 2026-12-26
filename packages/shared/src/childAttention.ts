@@ -1,8 +1,8 @@
 import {
   type OrchestrationV2ChildAttention,
   type OrchestrationV2ThreadShell,
-  ProviderRequestKind,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderRequestKind } from "@t3tools/contracts/providerPolicy";
 import * as Schema from "effect/Schema";
 
 import { threadShellHasActiveWork } from "./orchestrationV2PendingBackgroundWork.ts";

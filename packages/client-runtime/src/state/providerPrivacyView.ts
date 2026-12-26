@@ -1,9 +1,9 @@
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   resolveProviderPrivacy,
-  type EnvironmentId,
   type ProviderPrivacyCategory,
   type ProviderPrivacySettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPrivacy";
 import { PROVIDER_PRIVACY_CATALOG, providerPrivacyBlocked } from "./providerPrivacy.ts";
 
 /** A page-wide switch is on, off, or "custom" when providers differ below. */

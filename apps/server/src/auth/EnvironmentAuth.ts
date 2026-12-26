@@ -4,30 +4,34 @@ import {
   AuthMcpClientAccess,
   AuthOrchestrationOperateScope,
   AuthStandardClientScopes,
+  authScopeResponse,
+  mcpClientScopes,
   type AuthAccessTokenResult,
   type AuthBrowserSessionResult,
   type AuthClientMetadata,
   type AuthClientSession,
   type AuthCreatePairingCredentialInput,
-  NETWORK_ACCESS_CEILING,
-  NETWORK_APP_SUBJECT_PREFIX,
   type AuthEnvironmentScope,
   type AuthPairingLink,
   type AuthPairingCredentialResult,
-  type AuthSessionId,
   type AuthSessionState,
-  authScopeResponse,
   type ServerAuthDescriptor,
   type ServerAuthSessionMethod,
   type AuthWebSocketTicketResult,
   type AuthWebSocketTicketUse,
-  DpopFailureReason,
+} from "@t3tools/contracts/auth";
+import {
+  type AuthSessionId,
   type DpopFailureReason as DpopFailureReasonType,
+  DpopFailureReason,
+  type EnvironmentId,
+} from "@t3tools/contracts/baseSchemas";
+import {
   EnvironmentAuthCredentialFailureReason,
   type EnvironmentAuthCredentialFailureReason as EnvironmentAuthCredentialFailureReasonType,
-  mcpClientScopes,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/environmentHttp";
+import { NETWORK_ACCESS_CEILING } from "@t3tools/contracts/mcpGateway";
+import { NETWORK_APP_SUBJECT_PREFIX } from "@t3tools/contracts/tailnetDevices";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 import { APP_NAME } from "@t3tools/shared/branding";
 import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
@@ -463,6 +467,7 @@ export class EnvironmentAuth extends Context.Service<
       ServerAuthInvalidCredentialError | ServerAuthInternalError
     >;
     readonly createPairingLink: (input?: {
+      readonly callerSessionId?: AuthSessionId;
       readonly ttl?: Duration.Duration;
       readonly label?: string;
       readonly scopes?: ReadonlyArray<AuthEnvironmentScope>;
@@ -474,26 +479,42 @@ export class EnvironmentAuth extends Context.Service<
       readonly replacesAppId?: string;
     }) => Effect.Effect<
       IssuedPairingLink,
-      ServerAuthInternalError | ManagedLimits.ManagedPolicyRefusedError
+      | ServerAuthInvalidCredentialError
+      | ServerAuthInternalError
+      | ManagedLimits.ManagedPolicyRefusedError
     >;
-    readonly issuePairingCredential: (
-      input?: AuthCreatePairingCredentialInput,
-      /**
-       * The redeemed session's subject (an app of the network passes its own), the member that
-       * asked for it on an app's behalf, whose revocation ends the session, the app of the
-       * network it pairs again for, removed when it is redeemed, and the only key whose proof
-       * redeems the code.
-       */
-      options?: {
-        readonly subject?: string;
-        readonly brokeredBy?: EnvironmentId;
-        readonly replacesAppId?: string;
-        readonly proofKeyThumbprint?: string;
-      },
-    ) => Effect.Effect<
-      AuthPairingCredentialResult,
-      ServerAuthInternalError | ManagedLimits.ManagedPolicyRefusedError
-    >;
+    readonly issuePairingCredential: {
+      (
+        input?: AuthCreatePairingCredentialInput,
+        /**
+         * The redeemed session's subject (an app of the network passes its own), the member that
+         * asked for it on an app's behalf, whose revocation ends the session, the app of the
+         * network it pairs again for, removed when it is redeemed, and the only key whose proof
+         * redeems the code.
+         */
+        options?: {
+          readonly subject?: string;
+          readonly brokeredBy?: EnvironmentId;
+          readonly replacesAppId?: string;
+          readonly proofKeyThumbprint?: string;
+        },
+      ): Effect.Effect<
+        AuthPairingCredentialResult,
+        ServerAuthInternalError | ManagedLimits.ManagedPolicyRefusedError
+      >;
+      (
+        input: AuthCreatePairingCredentialInput | undefined,
+        /** Only a proof from this key redeems the code. */
+        proofKeyThumbprint: string | undefined,
+        /** Re-checked so a revoked caller cannot leave a live link. */
+        callerSessionId: AuthSessionId,
+      ): Effect.Effect<
+        AuthPairingCredentialResult,
+        | ServerAuthInvalidCredentialError
+        | ServerAuthInternalError
+        | ManagedLimits.ManagedPolicyRefusedError
+      >;
+    };
     readonly issueStartupPairingCredential: () => Effect.Effect<
       AuthPairingCredentialResult,
       ServerAuthInternalError
@@ -1196,9 +1217,9 @@ export const make = Effect.gen(function* () {
     Effect.mapError((cause) => new ServerAuthPairingLinkCreationError({ cause })),
   );
 
-  const createPairingLink: EnvironmentAuth["Service"]["createPairingLink"] = Effect.fn(
-    "EnvironmentAuth.createPairingLink",
-  )(function* (input) {
+  const createPairingLinkLocked = Effect.fnUntraced(function* (
+    input: Parameters<EnvironmentAuth["Service"]["createPairingLink"]>[0],
+  ) {
     // The startup link is for a browser on this machine; every other link lets a device pair.
     if (input?.purpose !== "startup" && !ManagedLimits.allowsRemoteClients(managedPolicy)) {
       return yield* ManagedLimits.refuseRemoteClients(
@@ -1207,6 +1228,15 @@ export const make = Effect.gen(function* () {
       );
     }
     return yield* issuePairingLink(input);
+  });
+
+  const createPairingLink: EnvironmentAuth["Service"]["createPairingLink"] = Effect.fn(
+    "EnvironmentAuth.createPairingLink",
+  )(function* (input) {
+    if (input?.callerSessionId !== undefined) {
+      yield* sessions.verifyActive(input.callerSessionId).pipe(mapSessionVerificationErrors);
+    }
+    return yield* createPairingLinkLocked(input);
   });
 
   const listPairingLinks: EnvironmentAuth["Service"]["listPairingLinks"] = (input) =>
@@ -1284,12 +1314,27 @@ export const make = Effect.gen(function* () {
       Effect.withSpan("EnvironmentAuth.revokeOtherSessionsExcept"),
     );
 
-  const issuePairingCredential: EnvironmentAuth["Service"]["issuePairingCredential"] = (
-    input,
-    options,
-  ) =>
-    createPairingLink({
-      ...(options?.proofKeyThumbprint ? { proofKeyThumbprint: options.proofKeyThumbprint } : {}),
+  const issuePairingCredential = Effect.fn("EnvironmentAuth.issuePairingCredential")(function* (
+    input?: AuthCreatePairingCredentialInput,
+    optionsOrProofKeyThumbprint?:
+      | string
+      | {
+          readonly subject?: string;
+          readonly brokeredBy?: EnvironmentId;
+          readonly replacesAppId?: string;
+          readonly proofKeyThumbprint?: string;
+        },
+    callerSessionId?: AuthSessionId,
+  ) {
+    const options =
+      typeof optionsOrProofKeyThumbprint === "object" ? optionsOrProofKeyThumbprint : undefined;
+    const proofKeyThumbprint =
+      typeof optionsOrProofKeyThumbprint === "string"
+        ? optionsOrProofKeyThumbprint
+        : options?.proofKeyThumbprint;
+    const issued = yield* createPairingLink({
+      ...(callerSessionId !== undefined ? { callerSessionId } : {}),
+      ...(proofKeyThumbprint ? { proofKeyThumbprint } : {}),
       scopes: input?.access
         ? mcpClientScopes(input.access)
         : (input?.scopes ?? AuthStandardClientScopes),
@@ -1302,14 +1347,13 @@ export const make = Effect.gen(function* () {
       ...(input?.access && input.purpose !== "peer-link" ? { mcpApproval: input.access } : {}),
       ...(options?.brokeredBy ? { brokeredBy: options.brokeredBy } : {}),
       ...(options?.replacesAppId ? { replacesAppId: options.replacesAppId } : {}),
-    }).pipe(
-      Effect.map((issued) => ({
-        ...toPairingCredential(issued),
-        ...(input?.access ? { access: input.access } : {}),
-        ...(input?.access && input.purpose === "peer-link" ? { purpose: input.purpose } : {}),
-      })),
-      Effect.withSpan("EnvironmentAuth.issuePairingCredential"),
-    );
+    });
+    return {
+      ...toPairingCredential(issued),
+      ...(input?.access ? { access: input.access } : {}),
+      ...(input?.access && input.purpose === "peer-link" ? { purpose: input.purpose } : {}),
+    };
+  }) as EnvironmentAuth["Service"]["issuePairingCredential"];
 
   const issueStartupPairingCredential: EnvironmentAuth["Service"]["issueStartupPairingCredential"] =
     () => {

@@ -1,11 +1,9 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import {
-  type AuthMcpClientAccess,
-  EnvironmentId,
-  type PeerLink,
-  type TailnetDeviceAccess,
-} from "@t3tools/contracts";
+import { type AuthMcpClientAccess } from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type PeerLink } from "@t3tools/contracts/peerLink";
+import { type TailnetDeviceAccess } from "@t3tools/contracts/tailnetDevices";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

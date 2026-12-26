@@ -1,4 +1,4 @@
-import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts";
+import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
 
 // Boot code loads before any package resolves, so it repeats APP_NAME, the CLI names and CLI_RELEASE_REPOSITORY from @t3tools/shared.
 const APP_NAME = "Ada";
@@ -38,8 +38,9 @@ export async function resolveTriageCommand(
     const state = await bridge?.cliCommand.getState();
     // Windows reports onPath from its PATH entry alone; only an existing launcher proves it runs.
     if (state?.launcherPath) {
+      // In WSL-only mode onPath describes the distro, not the host shell this command is pasted into.
       // `command` is absent from desktop builds that link only `t3`.
-      return state.onPath
+      return state.onPath && state.wslDistro === undefined
         ? `${state.command ?? LEGACY_CLI_COMMAND} triage`
         : `${launcherCommand(state.launcherPath)} triage`;
     }

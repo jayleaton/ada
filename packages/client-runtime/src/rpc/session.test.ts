@@ -1,21 +1,22 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { DEFLATED_RPC_FRAMES_QUERY_PARAM } from "@t3tools/contracts/environment";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import {
-  DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  SERVER_SETTINGS_DEFAULTS_DIGEST,
   ServerConfig,
   type ServerConfig as ServerConfigType,
   ServerConfigStreamEvent,
   type ServerConfigStreamEvent as ServerConfigStreamEventType,
-  DEFLATED_RPC_FRAMES_QUERY_PARAM,
   ServerProvider,
-  WS_METHODS,
-  UsageLimitSourceId,
   compactProviderModelCapabilities,
+} from "@t3tools/contracts/server";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  SERVER_SETTINGS_DEFAULTS_DIGEST,
   diffServerSettingsWire,
   encodeSparseServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import {
   DEFAULT_RESOLVED_KEYBINDINGS,
   KEYBINDINGS_DEFAULTS_DIGEST,
@@ -40,23 +41,16 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Socket from "effect/socket/Socket";
 import * as TestClock from "effect/testing/TestClock";
 
 import {
-  AVAILABLE_CONNECTION_STATE,
-  ConnectionBlockedError,
   ConnectionTransientError,
-  BearerConnectionTarget,
   PrimaryConnectionTarget,
   type PreparedConnection,
 } from "../connection/model.ts";
 import { ConnectionDiagnostics, makeConnectionDiagnostics } from "../connection/diagnostics.ts";
-import * as EnvironmentSupervisor from "../connection/supervisor.ts";
-import * as Persistence from "../platform/persistence.ts";
 import * as RpcSession from "./session.ts";
-import { makeEnvironmentServerConfigState } from "../state/server.ts";
 import { applyServerConfigProjection } from "../state/serverConfigProjection.ts";
 
 type SocketEventType = "open" | "message" | "close" | "error";
@@ -196,7 +190,6 @@ const encodeJson = Schema.encodeUnknownSync(Schema.fromJsonString(Schema.Unknown
 const isPing = Schema.is(Schema.TaggedStruct("Ping", {}));
 const encodeServerConfig = Schema.encodeSync(ServerConfig);
 const encodeServerConfigStreamEvent = Schema.encodeSync(ServerConfigStreamEvent);
-const encodeDefect = Schema.encodeSync(Schema.Defect());
 const ENCODED_SERVER_CONFIG = encodeServerConfig(SERVER_CONFIG);
 const THEME_SERVER_CONFIG: ServerConfigType = {
   ...SERVER_CONFIG,
@@ -208,7 +201,6 @@ const THEME_SERVER_CONFIG: ServerConfigType = {
     },
   },
 };
-const ENCODED_THEME_SERVER_CONFIG = encodeServerConfig(THEME_SERVER_CONFIG);
 const SOURCE_SERVER_CONFIG: ServerConfigType = {
   ...THEME_SERVER_CONFIG,
   environment: {
@@ -811,159 +803,6 @@ describe("RpcSessionFactory", () => {
         detail: "Test environment config subscription ended.",
       });
     }),
-  );
-
-  it.effect.each([{ failure: "defect" as const }, { failure: "typed" as const }])(
-    "keeps durable config state alive after an owned $failure failure",
-    ({ failure }) =>
-      Effect.gen(function* () {
-        const { factory, sockets } = yield* makeFactory({ environmentThemes: true });
-        const firstSession = yield* factory.connect(PREPARED);
-        const firstReady = yield* Effect.forkChild(firstSession.ready);
-        const firstSocket = yield* awaitSocket(sockets);
-        firstSocket.open();
-        yield* completeInitialConfig(firstSocket, ENCODED_THEME_SERVER_CONFIG, {
-          environmentThemes: true,
-        });
-        yield* Fiber.join(firstReady);
-
-        const activeSession = yield* SubscriptionRef.make(Option.some(firstSession));
-        const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
-          target: TARGET,
-          state: yield* SubscriptionRef.make(AVAILABLE_CONNECTION_STATE),
-          session: activeSession,
-          prepared: yield* SubscriptionRef.make(Option.some(PREPARED)),
-          connect: Effect.void,
-          disconnect: Effect.void,
-          retryNow: Effect.void,
-        } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
-        const cache = Persistence.EnvironmentCacheStore.of({
-          loadShell: () => Effect.succeedNone,
-          saveShell: () => Effect.void,
-          loadThread: () => Effect.succeedNone,
-          saveThread: () => Effect.void,
-          removeThread: () => Effect.void,
-          loadServerConfig: () => Effect.succeedNone,
-          saveServerConfig: () => Effect.void,
-          loadVcsRefs: () => Effect.succeedNone,
-          saveVcsRefs: () => Effect.void,
-          removeVcsRefs: () => Effect.void,
-          clearVcsRefs: () => Effect.void,
-          clear: () => Effect.void,
-        });
-        const configState = yield* makeEnvironmentServerConfigState({
-          environmentThemes: true,
-        }).pipe(
-          Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
-          Effect.provideService(Persistence.EnvironmentCacheStore, cache),
-        );
-        const awaitConfig = (predicate: (config: ServerConfigType) => boolean) =>
-          SubscriptionRef.changes(configState).pipe(
-            Stream.filter(Option.isSome),
-            Stream.map((projection) => projection.value.config),
-            Stream.filter(predicate),
-            Stream.runHead,
-            Effect.map(Option.getOrThrow),
-          );
-
-        const firstThemes = [
-          {
-            id: "first-theme",
-            name: "First theme",
-            appearance: "dark" as const,
-            canvas: "#111111",
-            accent: "#ffffff",
-          },
-        ];
-        const firstThemeState = yield* awaitConfig(
-          (config) => config.environmentThemes?.[0]?.id === "first-theme",
-        ).pipe(Effect.forkChild);
-        yield* publishConfigEvents(firstSocket, [
-          {
-            version: 1,
-            type: "environmentThemesUpdated",
-            payload: { themes: firstThemes },
-          },
-        ]);
-        expect((yield* Fiber.join(firstThemeState)).environmentThemes).toEqual(firstThemes);
-
-        const firstClosed = yield* firstSession.closed.pipe(Effect.exit, Effect.forkChild);
-        const firstRequest = yield* awaitRequest(firstSocket);
-        firstSocket.serverMessage(
-          failure === "defect"
-            ? encodeJson({
-                _tag: "Defect",
-                defect: encodeDefect(new Error("config stream died")),
-              })
-            : encodeJson({
-                _tag: "Exit",
-                requestId: firstRequest.id,
-                exit: {
-                  _tag: "Failure",
-                  cause: [
-                    {
-                      _tag: "Fail",
-                      error: {
-                        _tag: "EnvironmentAuthorizationError",
-                        message: "config subscription rejected",
-                        requiredScope: "orchestration:read",
-                      },
-                    },
-                  ],
-                },
-              }),
-        );
-        const firstClosedExit = yield* Fiber.join(firstClosed);
-        expect(Exit.isFailure(firstClosedExit)).toBe(true);
-        if (failure === "typed" && Exit.isFailure(firstClosedExit)) {
-          expect(Cause.squash(firstClosedExit.cause)).toBeInstanceOf(ConnectionBlockedError);
-          expect(Cause.squash(firstClosedExit.cause)).toMatchObject({ reason: "permission" });
-        }
-        yield* SubscriptionRef.set(activeSession, Option.none());
-
-        const recoveredConfig = {
-          ...THEME_SERVER_CONFIG,
-          environment: {
-            ...THEME_SERVER_CONFIG.environment,
-            label: "Recovered environment",
-          },
-        } satisfies ServerConfigType;
-        const secondSession = yield* factory.connect(PREPARED);
-        const secondReady = yield* Effect.forkChild(secondSession.ready);
-        const secondSocket = yield* awaitSocket(sockets, 1);
-        secondSocket.open();
-        yield* completeInitialConfig(secondSocket, encodeServerConfig(recoveredConfig), {
-          environmentThemes: true,
-        });
-        yield* Fiber.join(secondReady);
-
-        const recoveredState = yield* awaitConfig(
-          (config) => config.environment.label === "Recovered environment",
-        ).pipe(Effect.forkChild);
-        yield* SubscriptionRef.set(activeSession, Option.some(secondSession));
-        expect((yield* Fiber.join(recoveredState)).environmentThemes).toEqual(firstThemes);
-
-        const recoveredThemes = [
-          {
-            id: "recovered-theme",
-            name: "Recovered theme",
-            appearance: "dark" as const,
-            canvas: "#000000",
-            accent: "#eeeeee",
-          },
-        ];
-        const liveRecoveredState = yield* awaitConfig(
-          (config) => config.environmentThemes?.[0]?.id === "recovered-theme",
-        ).pipe(Effect.forkChild);
-        yield* publishConfigEvents(secondSocket, [
-          {
-            version: 1,
-            type: "environmentThemesUpdated",
-            payload: { themes: recoveredThemes },
-          },
-        ]);
-        expect((yield* Fiber.join(liveRecoveredState)).environmentThemes).toEqual(recoveredThemes);
-      }),
   );
 
   it.effect("rejects a server config for a different environment", () =>
@@ -1849,111 +1688,6 @@ describe("RpcSessionFactory", () => {
           },
         },
       });
-    }),
-  );
-
-  it.effect("scopes environmentThemes per target without opening a second config stream", () =>
-    Effect.gen(function* () {
-      const environmentThemes = (target: PreparedConnection["target"]) =>
-        target._tag === "PrimaryConnectionTarget";
-      const { factory, sockets } = yield* makeFactory({ environmentThemes });
-
-      const primarySession = yield* factory.connect(PREPARED);
-      const primaryReady = yield* Effect.forkChild(primarySession.ready);
-      const primarySocket = yield* awaitSocket(sockets, 0);
-      primarySocket.open();
-      yield* completeInitialConfig(primarySocket, ENCODED_SERVER_CONFIG, {
-        environmentThemes: true,
-        workspaceSnapshotsOnDemand: true,
-        discoveryDeltas: true,
-        checkStampDeltas: true,
-      });
-      yield* Fiber.join(primaryReady);
-
-      const remoteTarget = new BearerConnectionTarget({
-        environmentId: EnvironmentId.make("environment-remote"),
-        label: "Remote host",
-        connectionId: "remote-1",
-      });
-      const remotePrepared: PreparedConnection = {
-        ...PREPARED,
-        environmentId: remoteTarget.environmentId,
-        label: remoteTarget.label,
-        target: remoteTarget,
-      };
-      const remoteSession = yield* factory.connect(remotePrepared);
-      const remoteReady = yield* Effect.forkChild(remoteSession.ready);
-      const remoteSocket = yield* awaitSocket(sockets, 1);
-      remoteSocket.open();
-      const remoteRequest = yield* awaitRequest(remoteSocket);
-      expect(remoteRequest).toMatchObject({
-        _tag: "Request",
-        tag: WS_METHODS.subscribeServerConfig,
-        payload: {
-          workspaceSnapshotsOnDemand: true,
-          discoveryDeltas: true,
-          checkStampDeltas: true,
-        },
-      });
-      expect(
-        Object.hasOwn(remoteRequest.payload as Record<string, unknown>, "environmentThemes"),
-      ).toBe(false);
-      remoteSocket.serverMessage(
-        encodeJson({
-          _tag: "Chunk",
-          requestId: remoteRequest.id,
-          values: [
-            {
-              version: 1,
-              type: "snapshot",
-              config: {
-                ...ENCODED_SERVER_CONFIG,
-                environment: {
-                  ...ENCODED_SERVER_CONFIG.environment,
-                  environmentId: remoteTarget.environmentId,
-                },
-              },
-            },
-          ],
-        }),
-      );
-      yield* Fiber.join(remoteReady);
-
-      const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
-        target: remoteTarget,
-        state: yield* SubscriptionRef.make(AVAILABLE_CONNECTION_STATE),
-        session: yield* SubscriptionRef.make(Option.some(remoteSession)),
-        prepared: yield* SubscriptionRef.make(Option.some(remotePrepared)),
-        connect: Effect.void,
-        disconnect: Effect.void,
-        retryNow: Effect.void,
-      } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
-      const cache = Persistence.EnvironmentCacheStore.of({
-        loadShell: () => Effect.succeedNone,
-        saveShell: () => Effect.void,
-        loadThread: () => Effect.succeedNone,
-        saveThread: () => Effect.void,
-        removeThread: () => Effect.void,
-        loadServerConfig: () => Effect.succeedNone,
-        saveServerConfig: () => Effect.void,
-        loadVcsRefs: () => Effect.succeedNone,
-        saveVcsRefs: () => Effect.void,
-        removeVcsRefs: () => Effect.void,
-        clearVcsRefs: () => Effect.void,
-        clear: () => Effect.void,
-      });
-      const state = yield* makeEnvironmentServerConfigState({ environmentThemes }).pipe(
-        Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
-        Effect.provideService(Persistence.EnvironmentCacheStore, cache),
-      );
-      const loaded = yield* SubscriptionRef.changes(state).pipe(
-        Stream.filter(Option.isSome),
-        Stream.runHead,
-      );
-      expect(Option.isSome(loaded)).toBe(true);
-      expect(
-        remoteSocket.sent.map((message) => decodeJson(message)).filter(isRpcRequest),
-      ).toHaveLength(1);
     }),
   );
 

@@ -5,7 +5,7 @@ import {
   serveGatewayPortRelays,
 } from "@t3tools/client-runtime/gateway";
 import * as Option from "effect/Option";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { AppRouter } from "./router";

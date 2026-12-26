@@ -1,12 +1,12 @@
 // oxlint-disable effecttsgo/global-timers -- Promise-based checks for React handlers, outside an Effect runtime.
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import { type ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
-  type EnvironmentId,
-  PROVIDER_DISPLAY_NAMES,
-  type ProviderDriverKind,
   type ServerConfig,
   type ServerNpmRelease,
   type ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/server";
 import { APP_NAME } from "@t3tools/shared/branding";
 import { cliReleaseChannelOf } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";

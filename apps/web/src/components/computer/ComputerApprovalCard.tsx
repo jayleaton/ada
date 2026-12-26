@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { ComputerApproval, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   computerActionSentence,
   computerApprovalSurface,
@@ -18,6 +18,7 @@ import { tickTextContent } from "../../lib/tickTextContent";
 import { computerEnvironment, useCanApproveComputerSteps } from "../../state/computer";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
+import { ComputerApproval } from "@t3tools/contracts/computer";
 
 export interface ComputerApprovalCardProps {
   readonly environmentId: EnvironmentId;

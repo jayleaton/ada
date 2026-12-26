@@ -1,4 +1,5 @@
-import type { McpGatewayProfile, ServerConfig } from "@t3tools/contracts";
+import type { ServerConfig } from "@t3tools/contracts/server";
+import type { McpGatewayProfile } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 import {
   AGENT_ICON_IDS,

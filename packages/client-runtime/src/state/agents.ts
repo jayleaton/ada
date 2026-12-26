@@ -1,8 +1,9 @@
 import { planPinnedReorder, sortActiveThreadsByOrderKey } from "./threadSort.ts";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import type { EnvironmentThreadShell } from "./shell.ts";
-import { isSubagentThread } from "@t3tools/contracts";
-import type { EnvironmentId, McpGatewayProfile, ThreadId } from "@t3tools/contracts";
+import { isSubagentThread } from "@t3tools/contracts/orchestrationV2";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { McpGatewayProfile } from "@t3tools/contracts/settings";
 
 /** Palette an agent without its own color cycles through, matching the agent editor's swatches. */
 export const agentColors = ["#f5b775", "#7bb5ff", "#b797ff", "#71d8bc", "#f293b7"];

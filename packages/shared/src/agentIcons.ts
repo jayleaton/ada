@@ -1,4 +1,4 @@
-import type { McpGatewayProfile } from "@t3tools/contracts";
+import type { McpGatewayProfile } from "@t3tools/contracts/settings";
 
 export type AgentLegacyIcon = NonNullable<McpGatewayProfile["icon"]>;
 

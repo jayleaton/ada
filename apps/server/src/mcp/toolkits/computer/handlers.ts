@@ -3,8 +3,8 @@ import type {
   ComputerControl,
   ComputerSnapshot,
   ComputerTaskView,
-} from "@t3tools/contracts";
-import { ComputerError } from "@t3tools/contracts";
+} from "@t3tools/contracts/computer";
+import { ComputerError } from "@t3tools/contracts/computer";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as ComputerService from "../../../computer/ComputerService.ts";

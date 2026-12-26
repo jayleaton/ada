@@ -6,12 +6,9 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { DeviceNetwork, DeviceNetworkMachine } from "@t3tools/client-runtime/tailnet-devices";
-import {
-  AuthAccessWriteScope,
-  type AuthMcpClientAccess,
-  type EnvironmentId,
-  isManagedSettingPath,
-} from "@t3tools/contracts";
+import { AuthAccessWriteScope, type AuthMcpClientAccess } from "@t3tools/contracts/auth";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import { EllipsisIcon } from "lucide-react";

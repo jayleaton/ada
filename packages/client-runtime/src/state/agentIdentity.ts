@@ -1,15 +1,12 @@
-import {
-  mergeAgentLibraries,
-  type AgentContextRecord,
-  type EnvironmentId,
-  type McpGatewayProfile,
-  type ServerConfig,
-} from "@t3tools/contracts";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type AgentContextRecord } from "@t3tools/contracts/composerContext";
+import { type ServerConfig } from "@t3tools/contracts/server";
+import { mergeAgentLibraries, type McpGatewayProfile } from "@t3tools/contracts/settings";
 import {
   agentReferenceState,
   type AgentReferenceState,
 } from "@t3tools/shared/composerContextReferences";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import {
   AGENT_ICON_CATEGORY_LABELS,
   AGENT_ICONS,

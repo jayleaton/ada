@@ -1,13 +1,7 @@
-import {
-  AuthComputerHostScope,
-  type ComputerHostConnectInput,
-  type ComputerHostFrame,
-  type ComputerHostReply,
-  type DesktopBridge,
-  type DesktopComputerCall,
-  type EnvironmentId,
-  WS_METHODS,
-} from "@t3tools/contracts";
+import { AuthComputerHostScope } from "@t3tools/contracts/auth";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type DesktopBridge, type DesktopComputerCall } from "@t3tools/contracts/ipc";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { EnvironmentRegistry, EnvironmentSupervisor } from "@t3tools/client-runtime/connection";
 import { request } from "@t3tools/client-runtime/rpc";
 import type { RpcSession } from "@t3tools/client-runtime/rpc";
@@ -16,7 +10,7 @@ import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { mSource, msg } from "gt-react";
 import { useSyncExternalStore } from "react";
 
@@ -30,6 +24,11 @@ import {
 } from "~/hooks/useSettings";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentSession, readEnvironmentScope } from "~/state/session";
+import {
+  ComputerHostConnectInput,
+  ComputerHostFrame,
+  ComputerHostReply,
+} from "@t3tools/contracts/computer";
 
 type ComputerBridge = NonNullable<DesktopBridge["computerHost"]>;
 

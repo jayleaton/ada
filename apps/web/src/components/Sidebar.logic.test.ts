@@ -6,7 +6,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-inbox";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   hasUnseenCompletion,
   resolveThreadListStatus,
@@ -24,6 +24,7 @@ import {
   sidebarMarkerId,
   planSidebarGroupMove,
   planSidebarThreadDrop,
+  applySidebarThreadDrop,
   resolveSidebarReorderableThreadKeys,
   sortPinnedThreadsForSidebar,
   shouldNavigateAfterThreadPark,
@@ -36,7 +37,6 @@ import {
   nestSidebarChildThreads,
   resolveSidebarShownChildren,
   flattenSidebarThreadTree,
-  threadGroupDestinations,
   withoutRemovedCheckout,
 } from "./Sidebar.logic";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -49,7 +49,8 @@ import {
   adjacentGroupMembers,
   placePinnedGroups,
 } from "@t3tools/client-runtime/state/thread-groups";
-import { EnvironmentId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 import { DEFAULT_INTERACTION_MODE, DEFAULT_RUNTIME_MODE, type Thread } from "../types";
 import { makeThreadFixture, type ThreadFixtureOverrides } from "../test-fixtures";
@@ -709,46 +710,6 @@ describe("Working shelf (beta)", () => {
         });
       });
 
-      it("offers a new thread only where one can start, and names machines when they differ", () => {
-        const local = EnvironmentId.make("local");
-        const remote = EnvironmentId.make("remote");
-        const offline = EnvironmentId.make("offline");
-        const web = ProjectId.make("web");
-        const destinations = (members: ReadonlyArray<readonly [EnvironmentId, string]>) =>
-          threadGroupDestinations({
-            members: members.map(([environmentId, projectId]) => ({
-              environmentId,
-              projectId: ProjectId.make(projectId),
-            })),
-            // The offline machine and the archived project take no new thread.
-            projectLabel: ({ environmentId, projectId }) =>
-              environmentId === offline || projectId === "archived" ? null : `Project ${projectId}`,
-            environmentLabel: (environmentId) => `Machine ${environmentId}`,
-          });
-
-        // One place to start: the menu item opens its draft with no submenu.
-        expect(
-          destinations([
-            [local, "web"],
-            [local, "web"],
-            [offline, "web"],
-            [local, "archived"],
-          ]),
-        ).toEqual([
-          {
-            projectRef: { environmentId: local, projectId: web },
-            projectLabel: "Project web",
-            environmentLabel: null,
-          },
-        ]);
-        expect(
-          destinations([
-            [local, "web"],
-            [remote, "web"],
-          ]).map((destination) => `${destination.projectLabel} on ${destination.environmentLabel}`),
-        ).toEqual(["Project web on Machine local", "Project web on Machine remote"]);
-      });
-
       it("moves a group as one block, past another group and never into it", () => {
         expect(resolveSidebarDropTarget(grouped, "heading:G", "s1")).toBeNull();
         expect(resolveSidebarDropTarget(grouped, "heading:G", "b")).toBeNull();
@@ -880,25 +841,7 @@ describe("Working shelf (beta)", () => {
     describe("reordering with cached offline configuration", () => {
       const onlineEnvironmentId = EnvironmentId.make("online");
       const offlineEnvironmentId = EnvironmentId.make("offline");
-      const capabilities = {
-        repositoryIdentity: true,
-        threadPinning: true,
-        threadPinReorder: true,
-        threadActiveReorder: true,
-      };
-      const config = (environmentId: EnvironmentId) => ({
-        environment: {
-          environmentId,
-          label: environmentId,
-          platform: { os: "linux" as const, arch: "x64" as const },
-          serverVersion: "0.1.1",
-          capabilities,
-        },
-      });
-      const serverConfigs = new Map([
-        [onlineEnvironmentId, config(onlineEnvironmentId)],
-        [offlineEnvironmentId, config(offlineEnvironmentId)],
-      ]);
+      const serverConfigs = new Set([onlineEnvironmentId, offlineEnvironmentId]);
       const thread = (
         id: string,
         environmentId = onlineEnvironmentId,
@@ -1001,32 +944,20 @@ describe("resolveSidebarRouteReveal", () => {
   const scopedProjectKeys = new Set(["environment-test:project-scoped"]);
   const hidden = makeThreadFixture({ projectId: ProjectId.make("project-other") });
   const hiddenKey = "environment-test:thread-test";
+  const findThread = (key: string) => (key === hiddenKey ? hidden : undefined);
 
   it("widens the scope for a newly opened thread the scope hides", () => {
-    const parentId = ThreadId.make("parent-agent");
-    const child = {
-      ...hidden,
-      parentThreadId: parentId,
-      parentRelationship: "child" as const,
-      lineage: {
-        rootThreadId: parentId,
-        parentThreadId: parentId,
-        relationshipToParent: "subagent" as const,
-      },
-    };
-    for (const thread of [hidden, child]) {
-      expect(
-        resolveSidebarRouteReveal({
-          reveal: { observedKey: "environment-test:other", pendingKey: null },
-          routeKey: hiddenKey,
-          routeKeyInPlace: false,
-          isSearching: false,
-          scopedProjectKeys,
-          delegatedUnderParent: new Set(),
-          findThread: (key) => (key === hiddenKey ? thread : undefined),
-        }),
-      ).toEqual({ pendingKey: hiddenKey, widensScope: true });
-    }
+    expect(
+      resolveSidebarRouteReveal({
+        reveal: { observedKey: "environment-test:other", pendingKey: null },
+        routeKey: hiddenKey,
+        routeKeyInPlace: false,
+        isSearching: false,
+        scopedProjectKeys,
+        delegatedUnderParent: new Set(),
+        findThread,
+      }),
+    ).toEqual({ pendingKey: hiddenKey, hiddenThread: hidden });
   });
 });
 
@@ -1092,7 +1023,7 @@ describe("shouldCreateNewThreadInCurrentProject", () => {
     expect(shouldCreateNewThreadInCurrentProject(false, 0, 2)).toBe(false);
     expect(shouldCreateNewThreadInCurrentProject(false, 1, 3)).toBe(true);
     expect(shouldCreateNewThreadInCurrentProject(false, 0, 0)).toBe(true);
-    expect(shouldCreateNewThreadInCurrentProject(true, 2, 2)).toBe(true);
+    expect(shouldCreateNewThreadInCurrentProject(true, 0, 0)).toBe(false);
   });
 });
 
@@ -1249,5 +1180,47 @@ describe("resolveScopedNewThreadProjectRef", () => {
         viewed: { environmentId: "env-remote", projectId: "api-remote" },
       }),
     ).toBe(remote);
+  });
+});
+
+describe("applySidebarThreadDrop", () => {
+  it("settling a group origin dragged below another group keeps the group below it", () => {
+    const groupA = { id: "a", name: "A" };
+    const groupB = { id: "b", name: "B" };
+    const lifecycle = {
+      pinnedAt: null,
+      pinOrderKey: null,
+      activeOrderKey: null,
+      snoozedAt: null,
+      snoozedUntil: null,
+      settledAt: null,
+      settledOverride: null,
+      unsettledAt: null,
+    };
+    const b1 = { ...lifecycle, id: "b1", createdAt: "2026-06-02T09:00:00.000Z", group: groupB };
+    // Reopened after B formed, then its heading was dragged below B.
+    const a1 = {
+      ...lifecycle,
+      id: "a1",
+      createdAt: "2026-06-01T09:00:00.000Z",
+      settledOverride: "active" as const,
+      unsettledAt: "2026-06-03T09:00:00.000Z",
+      activeOrderKey: pinOrderKeyBetween(activeThreadSortKey(b1), null)!,
+      activeOrderAt: "2026-06-04T09:00:00.000Z",
+      group: groupA,
+    };
+    const a2 = { ...lifecycle, id: "a2", createdAt: "2026-06-05T09:00:00.000Z", group: groupA };
+    expect(sortActiveThreadsByOrderKey([a1, b1, a2]).map((thread) => thread.id)).toEqual([
+      "b1",
+      "a1",
+      "a2",
+    ]);
+
+    const settled = applySidebarThreadDrop(a1, "settled", "2026-06-06T09:00:00.000Z");
+    expect(
+      sortActiveThreadsByOrderKey([b1, a2], undefined, [settled, b1, a2]).map(
+        (thread) => thread.id,
+      ),
+    ).toEqual(["b1", "a2"]);
   });
 });

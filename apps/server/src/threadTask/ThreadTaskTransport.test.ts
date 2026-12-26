@@ -1,11 +1,8 @@
 import { expect, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  type ExecutionEnvironmentDescriptor,
-  OrchestratorMcpFailure,
-  PEER_THREAD_TASK_TOOL,
-  type PeerLink,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { type PeerLink } from "@t3tools/contracts/peerLink";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -15,6 +12,7 @@ import { McpGatewayBroker } from "../mcp/McpGatewayBroker.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as ThreadTaskTransport from "./ThreadTaskTransport.ts";
+import { PEER_THREAD_TASK_TOOL } from "@t3tools/contracts/mcpGateway";
 
 const linked = EnvironmentId.make("linked-environment");
 const relayed = EnvironmentId.make("relayed-environment");

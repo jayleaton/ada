@@ -1,7 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- stored events are hashed synchronously while they decode
 import * as NodeCrypto from "node:crypto";
 
-import { AgentSkill } from "@t3tools/contracts";
+import { AgentSkill } from "@t3tools/contracts/agentSkills";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

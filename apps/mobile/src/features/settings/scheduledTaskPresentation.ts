@@ -1,5 +1,5 @@
 import { scheduledTaskArchiveLabel } from "@t3tools/client-runtime/scheduled-task-archive";
-import { scheduledTaskDeletesAt, type ScheduledTask } from "@t3tools/contracts";
+import { scheduledTaskDeletesAt, type ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { mSource, msg, plural, part } from "gt-react-native";
 
 import type { MessageResolver } from "../../i18n/messages";

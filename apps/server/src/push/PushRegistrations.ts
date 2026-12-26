@@ -1,13 +1,13 @@
-import {
-  PushRegistrationError,
-  type AuthSessionId,
-  type PushRegistrationsRegisterInput,
-} from "@t3tools/contracts";
+import { type AuthSessionId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
+import {
+  PushRegistrationError,
+  PushRegistrationsRegisterInput,
+} from "@t3tools/contracts/pushRegistrations";
 
 export interface PushTarget {
   readonly installId: string;

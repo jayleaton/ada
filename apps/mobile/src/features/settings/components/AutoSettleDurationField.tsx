@@ -4,7 +4,7 @@ import {
   MAX_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   MAX_THREAD_HISTORY_TRIM_AFTER_DAYS,
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import type { ComponentProps } from "react";
 import { NumberField } from "../../../components/ui/NumberField";
 

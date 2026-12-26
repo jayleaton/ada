@@ -1,11 +1,12 @@
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   isOrchestrationV2WorkActive,
-  type EnvironmentId,
   orchestrationV2SubagentDisplayStatus,
   type OrchestrationV2ThreadShell,
-  type ThreadId,
-} from "@t3tools/contracts";
-import { isSubagentThread, threadParentRelationship } from "@t3tools/contracts";
+  isSubagentThread,
+  threadParentRelationship,
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 
 import { agentRunParentKey } from "./agents.ts";

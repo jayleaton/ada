@@ -3,8 +3,8 @@
  * machine any host lists as a live member is a member, and every other Ada machine a host found
  * on the tailnet is offered once, to allow. Writes go through one chosen authority.
  */
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   NetworkApp,
   NetworkAppAccess,
   NetworkMember,
@@ -12,8 +12,8 @@ import type {
   TailnetDeviceAccess,
   TailnetDeviceStatus,
   TailnetDevicesSnapshot,
-} from "@t3tools/contracts";
-import { compareNetworkApps, compareNetworkMembers } from "@t3tools/contracts";
+} from "@t3tools/contracts/tailnetDevices";
+import { compareNetworkApps, compareNetworkMembers } from "@t3tools/contracts/tailnetDevices";
 import * as DateTime from "effect/DateTime";
 
 import {

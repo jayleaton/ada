@@ -2,7 +2,11 @@
 // src/computer/gate.zig), Apache-2.0, Copyright 2026 Jay Leaton. Modified for Ada: Effect services and
 // Ada's RPC in place of a locked hub and a socket protocol, plan steps answered by an agent or a
 // configured grounder, and a setting that grants consequential steps without a tap.
-import type {
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  COMPUTER_LIMITS,
+  ComputerError,
+  computerChord,
   ComputerAct,
   ComputerAnswers,
   ComputerApprovalBinding,
@@ -21,19 +25,16 @@ import type {
   ComputerHostView,
   ComputerLook,
   ComputerObservation,
-  ComputerRect,
   ComputerPlannerAnswers,
   ComputerQuestion,
   ComputerQuestions,
+  ComputerRect,
   ComputerSnapshot,
   ComputerTaskId,
   ComputerTaskKind,
   ComputerTaskStatus,
   ComputerTaskView,
-  ProjectId,
-  ThreadId,
-} from "@t3tools/contracts";
-import { COMPUTER_LIMITS, ComputerError, computerChord } from "@t3tools/contracts";
+} from "@t3tools/contracts/computer";
 import { navigationText } from "@t3tools/computer-helper/navigation";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Clock from "effect/Clock";

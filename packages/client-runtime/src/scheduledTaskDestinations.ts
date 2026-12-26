@@ -1,4 +1,5 @@
-import { isListedThread, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isListedThread } from "@t3tools/contracts/orchestrationV2";
 
 import type { EnvironmentThreadShell } from "./state/models.ts";
 

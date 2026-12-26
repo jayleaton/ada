@@ -6,7 +6,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { type AgentGatewayStatus, type EnvironmentId } from "@t3tools/contracts";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
@@ -23,6 +23,7 @@ import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { SettingsRow } from "./settingsLayout";
 import { APP_NAME } from "@t3tools/shared/branding";
+import { AgentGatewayStatus } from "@t3tools/contracts/mcpGateway";
 
 /** Each connected server's own gateway, which runs there without a desktop app. */
 export function ServerAgentGatewaySettings({

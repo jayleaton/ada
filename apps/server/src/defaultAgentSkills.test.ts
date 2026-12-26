@@ -1,4 +1,4 @@
-import { agentSkillDigest, type AgentSkill } from "@t3tools/contracts";
+import { agentSkillDigest, type AgentSkill } from "@t3tools/contracts/agentSkills";
 import { DEFAULT_AGENT_SKILL_NAMES } from "@t3tools/shared/agentPresets";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";

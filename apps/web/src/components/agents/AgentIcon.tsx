@@ -63,7 +63,7 @@ import {
   ZapIcon,
   type LucideIcon,
 } from "lucide-react";
-import type { McpGatewayProfile } from "@t3tools/contracts";
+import type { McpGatewayProfile } from "@t3tools/contracts/settings";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { resolveAgentIconId, type AgentIconId } from "@t3tools/client-runtime/state/agentIdentity";
 

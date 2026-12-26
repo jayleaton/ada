@@ -1,18 +1,20 @@
+import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
   OrchestrationV2TurnItemJson,
   type OrchestrationV2ProjectedTurnItem,
   OrchestrationV2SearchThreadInput,
   type OrchestrationV2SearchThreadResult,
   type OrchestrationV2TurnItem,
-  ThreadId,
-} from "@t3tools/contracts";
-import { searchableMessageSegments, searchablePlanSegments } from "@t3tools/shared/threadFindText";
+} from "@t3tools/contracts/orchestrationV2";
+import { claudeResumeCompactionAge } from "@t3tools/shared/claudeCompaction";
+import { questionAnswerEntries } from "@t3tools/shared/questionAnswers";
 import {
   countThreadSearchOccurrences,
   findThreadSearchOccurrences,
 } from "@t3tools/shared/threadSearch";
 import { htmlRenderFromToolItem, mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -20,6 +22,9 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { extractedTextPath } from "../attachmentPaths.ts";
+import { resolveAttachmentPathById } from "../attachmentStore.ts";
+import * as ServerConfig from "../config.ts";
 import { JAVASCRIPT_TRIM_WHITESPACE } from "./deferredCommandMessage.ts";
 import { opensWindowsDrivePaths } from "../workspace/hostDrivePath.ts";
 import {
@@ -60,6 +65,8 @@ interface ItemFacts extends ItemInfo {
   readonly foldsEntryId: string | undefined;
   /** A tool result the timeline embeds in place of its run's empty reply. */
   readonly embedsResult: boolean;
+  /** Text extracted from an HTML visual, searched in place of the tool payload. */
+  readonly visual?: boolean;
   readonly chars: number;
 }
 /** Parsed items of one thread at one revision; items keep their facts until an event names them. */
@@ -106,7 +113,13 @@ const CORPUS_LIMIT = 8;
 const CORPUS_CHAR_BUDGET = 32 * 1024 * 1024;
 const SCAN_LIMIT = 8;
 
+type ThreadFindTextModule = typeof import("@t3tools/shared/threadFindText");
+
+// The Markdown pipeline is a large import graph that most boots never search.
+const loadThreadFindText = Effect.promise(() => import("@t3tools/shared/threadFindText"));
+
 function parseItem(
+  threadFindText: ThreadFindTextModule,
   item: OrchestrationV2TurnItem,
   cwd: string | undefined,
   skills: NonNullable<OrchestrationV2SearchThreadInput["skills"]>,
@@ -115,10 +128,16 @@ function parseItem(
   homeDirectory: string,
 ): readonly string[] {
   if (item.type === "proposed_plan")
-    return searchablePlanSegments(item.markdown, cwd, theme, windowsDrivePaths, homeDirectory);
+    return threadFindText.searchablePlanSegments(
+      item.markdown,
+      cwd,
+      theme,
+      windowsDrivePaths,
+      homeDirectory,
+    );
   if (item.type !== "user_message" && item.type !== "assistant_message") return [];
   return (
-    searchableMessageSegments(
+    threadFindText.searchableMessageSegments(
       {
         role: item.type === "user_message" ? "user" : "assistant",
         text: item.text,
@@ -170,8 +189,9 @@ function sharedRun(a: string, aAt: number, b: string, bAt: number, step: 1 | -1)
   let shared = 0;
   for (;;) {
     while (a[aAt] !== undefined && !WORD_CHARACTER.test(a[aAt]!)) aAt += step;
+    if (a[aAt] === undefined) return shared;
     while (b[bAt] !== undefined && !WORD_CHARACTER.test(b[bAt]!)) bAt += step;
-    if (a[aAt] === undefined || a[aAt] !== b[bAt]) return shared;
+    if (a[aAt] !== b[bAt]) return shared;
     shared++;
     aAt += step;
     bAt += step;
@@ -193,6 +213,8 @@ function startOccurrence(
   if (!near) return start.occurrence;
   // Hits are numbered per segment, but a snippet reads on past a paragraph or heading.
   const whole = segments.join("\n");
+  const symbolsOnly = !WORD_CHARACTER.test(query);
+  let previousEnd = 0;
   let best = { occurrence: 0, shared: 0 };
   let occurrence = 0;
   let base = 0;
@@ -201,11 +223,19 @@ function startOccurrence(
     const offsets = findThreadSearchOccurrences(text, query, lengths);
     for (const [index, offset] of offsets.entries()) {
       const at = base + offset;
+      const end = at + lengths[index]!;
+      const current = occurrence++;
+      // Consecutive symbol hits with no letters or digits between them see the
+      // same context on both sides. Score only the first, which wins the tie.
+      if (symbolsOnly) {
+        const sameContext = current > 0 && !WORD_CHARACTER.test(whole.slice(previousEnd, at));
+        previousEnd = end;
+        if (sameContext) continue;
+      }
       const shared =
         sharedRun(near.before, near.before.length - 1, whole, at - 1, -1) +
-        sharedRun(near.after, 0, whole, at + lengths[index]!, 1);
-      if (shared > best.shared) best = { occurrence, shared };
-      occurrence++;
+        sharedRun(near.after, 0, whole, end, 1);
+      if (shared > best.shared) best = { occurrence: current, shared };
     }
     base += text.length + 1;
   }
@@ -245,11 +275,12 @@ function resultForSelection(
   snapshotSequence: number,
 ): OrchestrationV2SearchThreadResult {
   let startIndex = 0;
-  const entries = documents.flatMap(({ entryId, runId, count }) => {
-    const entry = { entryId, runId, count, startIndex };
+  const entries: Array<NonNullable<OrchestrationV2SearchThreadResult["navigation"]>[number]> = [];
+  for (const { entryId, runId, count } of documents) {
+    if (count === 0) continue;
+    entries.push({ entryId, runId, count, startIndex });
     startIndex += count;
-    return count > 0 ? [entry] : [];
-  });
+  }
   const selectedEntry = entries.findIndex((entry) => entry.entryId === selected.document?.entryId);
   const navigation =
     entries.length <= 17
@@ -279,6 +310,8 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
   corpusCharBudget = CORPUS_CHAR_BUDGET,
 ) {
   const sql = yield* SqlClient.SqlClient;
+  const fileSystem = Option.getOrUndefined(yield* Effect.serviceOption(FileSystem.FileSystem));
+  const config = Option.getOrUndefined(yield* Effect.serviceOption(ServerConfig.ServerConfig));
   // Chat shows inline `C:\x` as code where this host cannot open drive paths; find matches that.
   // Without a spawner the capability is unknown, and chat links drive paths when it is unknown.
   const spawner = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
@@ -300,11 +333,13 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
         cwd: Schema.optional(Schema.String),
         skills: OrchestrationV2SearchThreadInput.fields.skills,
         theme: OrchestrationV2SearchThreadInput.fields.theme,
+        noneSelectedLabel: OrchestrationV2SearchThreadInput.fields.noneSelectedLabel,
       }),
     ),
   );
   const encodeStrings = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
   const decodeItem = Schema.decodeUnknownEffect(Schema.fromJsonString(OrchestrationV2TurnItemJson));
+  const decodeOutput = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
   const isSnapshotError = Schema.is(
     Schema.Union([ProjectionStoreReadError, ProjectionStoreThreadNotFoundError]),
   );
@@ -442,6 +477,9 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
         cwd,
         skills,
         ...(theme === undefined ? {} : { theme }),
+        ...(input.noneSelectedLabel === undefined
+          ? {}
+          : { noneSelectedLabel: input.noneSelectedLabel }),
       });
       const scanKey = `${corpusKey}\u0000${input.query}`;
       // Completed scans keep counts only; a snippet's hit is found in the rendered text.
@@ -516,7 +554,43 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
         tools.flatMap((row) => (facts.has(row.sourceItemId) ? [] : [row.sourceItemId])),
       );
       for (const [id, row] of loadedTools) loaded.set(id, row);
-      return { searched, tools, facts, loaded, cwd, sequence, sourceThreadIds, index, corpusKey };
+      const renders = yield* sql<{
+        thread_id: ThreadId;
+        turn_item_id: TurnItemId;
+        run_id: FindDocument["runId"];
+        toolName: string;
+        output: string | null;
+      }>`
+        SELECT thread_id, turn_item_id, run_id,
+          json_extract(payload_json, '$.toolName') AS toolName,
+          payload_json -> '$.output' AS output
+        FROM orchestration_v2_projection_turn_items
+        WHERE thread_id IN (SELECT value FROM json_each(${yield* encodeStrings(sourceThreadIds)}))
+          AND type = 'dynamic_tool' AND status = 'completed'
+          AND inline_work_output = 1
+          AND (instr(toolName, 'html_render') > 0 OR toolName = 'execute')
+      `;
+      const rendersById = new Map(renders.map((render) => [render.turn_item_id, render]));
+      const visuals = renders.length
+        ? index.flatMap((row, position) => {
+            const render = rendersById.get(TurnItemId.make(row.sourceItemId));
+            return render?.thread_id === row.sourceThreadId
+              ? [{ ...render, position, visibility: row.visibility }]
+              : [];
+          })
+        : [];
+      return {
+        searched,
+        tools,
+        facts,
+        loaded,
+        cwd,
+        sequence,
+        sourceThreadIds,
+        index,
+        corpusKey,
+        visuals,
+      };
     },
     (effect) => sql.withTransaction(effect).pipe(NodeSqliteClient.readOnly),
     (effect, input) =>
@@ -550,8 +624,49 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
         // Release SQLite before decoding and parsing. Both frames describe one snapshot.
         const data = yield* snapshot(input);
         if (data.result) return Stream.succeed(data.result);
-        const { searched, tools, facts, loaded, cwd, sequence, sourceThreadIds, index } = data;
+        const { searched, tools, facts, loaded, cwd, sequence, sourceThreadIds, index, visuals } =
+          data;
         const skills = input.skills ?? [];
+        const compactedRunIds = new Set(
+          index.flatMap((row) =>
+            row.item.type === "compaction" && row.item.runId !== null ? [row.item.runId] : [],
+          ),
+        );
+        // HTML visuals are searched from their extracted text instead of the tool payload.
+        const visualRowIds = new Set<string>();
+        for (const visual of visuals) {
+          const cached = facts.get(visual.turn_item_id);
+          if (cached?.visual) {
+            visualRowIds.add(visual.turn_item_id);
+            continue;
+          }
+          if (!fileSystem || !config) continue;
+          const output = Option.getOrUndefined(decodeOutput(visual.output));
+          const toolItem = { toolName: visual.toolName, output };
+          const page = htmlRenderFromToolItem(toolItem);
+          if (!page) continue;
+          const path = resolveAttachmentPathById({
+            attachmentsDir: config.attachmentsDir,
+            attachmentId: page.attachmentId,
+          });
+          if (!path?.endsWith(".html")) continue;
+          const text = yield* fileSystem
+            .readFileString(extractedTextPath(path))
+            .pipe(Effect.orElseSucceed(() => ""));
+          if (!text) continue;
+          facts.set(visual.turn_item_id, {
+            type: "dynamic_tool",
+            entryId: visual.turn_item_id,
+            runId: visual.run_id,
+            emptyText: true,
+            segments: [text],
+            foldsEntryId: undefined,
+            embedsResult: Boolean(page || mcpAppFromToolItem(toolItem)),
+            visual: true,
+            chars: text.length,
+          });
+          visualRowIds.add(visual.turn_item_id);
+        }
         const info = (id: string): ItemInfo => loaded.get(id) ?? facts.get(id)!;
         const factsFor = Effect.fnUntraced(function* (id: string) {
           const cached = facts.get(id);
@@ -562,14 +677,46 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
               (cause) => new ProjectionStoreReadError({ threadId: input.threadId, cause }),
             ),
           );
-          const segments = parseItem(
-            item,
-            cwd,
-            skills,
-            input.theme,
-            yield* windowsDrivePaths,
-            homeDirectory,
-          );
+          let segments: readonly string[];
+          if (item.type === "user_input_request") {
+            segments = [];
+            if (item.questionAnswer) {
+              // The timeline replaces an answered Claude resume prompt with its run's compaction.
+              const replacedByCompaction =
+                item.runId !== null &&
+                compactedRunIds.has(item.runId) &&
+                claudeResumeCompactionAge(item.questionAnswer) !== null;
+              if (!replacedByCompaction) {
+                const questionTextById = item.questionAnswer.questionTextById;
+                segments = questionAnswerEntries(item.questionAnswer, item.questions).flatMap(
+                  (entry) =>
+                    [
+                      questionTextById?.[entry.id],
+                      entry.noneSelected
+                        ? (input.noneSelectedLabel ?? "None selected")
+                        : entry.text,
+                    ].filter((text): text is string => Boolean(text)),
+                );
+              }
+            }
+          } else if (
+            item.type === "proposed_plan" ||
+            item.type === "user_message" ||
+            item.type === "assistant_message"
+          ) {
+            const threadFindText = yield* loadThreadFindText;
+            segments = parseItem(
+              threadFindText,
+              item,
+              cwd,
+              skills,
+              input.theme,
+              yield* windowsDrivePaths,
+              homeDirectory,
+            );
+          } else {
+            segments = [];
+          }
           const next: ItemFacts = {
             type: row.type,
             entryId: row.entryId,
@@ -605,13 +752,30 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
           const item = yield* factsFor(row.sourceItemId);
           if (item.embedsResult) embeddedResultRunIds.add(item.runId);
         }
-        const rows = searched.filter(({ sourceItemId }) => {
+        const searchedRows = searched.filter(({ sourceItemId }) => {
           const row = info(sourceItemId);
-          return (
-            row.type !== "user_input_request" &&
-            !(row.type === "user_message" && foldedAnswerRunIds.get(row.entryId) === row.runId)
+          return !(
+            row.type === "user_message" && foldedAnswerRunIds.get(row.entryId) === row.runId
           );
         });
+        const visualRows = visuals.flatMap((visual) => {
+          if (!visualRowIds.has(visual.turn_item_id) && !facts.get(visual.turn_item_id)?.visual)
+            return [];
+          return [
+            {
+              position: visual.position,
+              sourceThreadId: visual.thread_id,
+              sourceItemId: visual.turn_item_id,
+              item: {
+                type: "dynamic_tool" as const,
+                runId: visual.run_id,
+                nodeId: null,
+                ordinal: 0,
+              },
+            },
+          ];
+        });
+        const rows = [...searchedRows, ...visualRows].sort((a, b) => a.position - b.position);
         const scanKey = `${data.corpusKey}\u0000${input.query}`;
         const counts = scans.get(scanKey)?.counts ?? new WeakMap<ItemFacts, number>();
         const documents = new Map<number, FindDocument>();
@@ -630,11 +794,13 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
             entryId: item.entryId,
             runId: item.runId,
             count:
-              item.type === "assistant_message" &&
-              item.emptyText &&
-              embeddedResultRunIds.has(item.runId)
-                ? 0
-                : occurrences,
+              item.visual === true
+                ? Math.min(1, occurrences)
+                : item.type === "assistant_message" &&
+                    item.emptyText &&
+                    embeddedResultRunIds.has(item.runId)
+                  ? 0
+                  : occurrences,
           };
           documents.set(row.position, document);
           if (fresh) yield* Effect.yieldNow;

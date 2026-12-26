@@ -1,9 +1,9 @@
-import {
-  type ProviderPrivacySource,
-  type ServerProviderAuth,
-  type ServerProviderModel,
-  type ServerProviderSubProvider,
-} from "@t3tools/contracts";
+import type { ProviderPrivacySource } from "@t3tools/contracts/providerPrivacy";
+import type {
+  ServerProviderAuth,
+  ServerProviderModel,
+  ServerProviderSubProvider,
+} from "@t3tools/contracts/server";
 import type { FxSettings } from "../settings.ts";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
@@ -22,12 +22,12 @@ import {
   FX_DEFAULT_MODEL_SLUG,
   FX_DRIVER_KIND,
   FX_FULL_ACCESS_MODE_ID,
-  FX_PRIVACY_ENVIRONMENT,
   FX_SUPPORTED_RUNTIME_MODES,
   type FxModelChoice,
   fxEffortOptionDescriptor,
   fxModelSlug,
-} from "./acpSupport.ts";
+} from "./constants.ts";
+import { FX_PRIVACY_ENVIRONMENT } from "./acpSupport.ts";
 import { withProviderPrivacyEnvironment } from "@t3tools/provider-core/server/privacy";
 import {
   AUTH_PROBE_TIMEOUT_MS,
@@ -157,7 +157,7 @@ export const buildInitialFxProviderSnapshot = (
 ): Effect.Effect<ServerProviderDraft> =>
   Effect.map(DateTime.now, (now) =>
     snapshot(settings, DateTime.formatIso(now), {
-      installed: settings.enabled,
+      installed: false,
       version: null,
       status: "warning",
       auth: { status: "unknown" },

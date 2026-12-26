@@ -2,7 +2,7 @@ import {
   PROVIDER_PRIVACY_CATEGORIES,
   type ProviderPrivacyCategory,
   type ProviderPrivacyChoice,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPrivacy";
 import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 

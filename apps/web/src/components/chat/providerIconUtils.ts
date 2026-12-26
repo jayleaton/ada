@@ -1,5 +1,5 @@
 import { TerminalIcon } from "lucide-react";
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { AntigravityIcon, ClaudeAI, Icon, OpenAI } from "../Icons";
 
 /** Drivers without a provider package glyph; packaged drivers draw `providerClients` icons. */
@@ -20,6 +20,7 @@ export type ModelEsque = {
   isDefault?: boolean | undefined;
   badge?: "new" | undefined;
   isLegacy?: boolean | undefined;
+  notice?: string | undefined;
   isUnavailable?: boolean | undefined;
 };
 

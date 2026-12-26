@@ -1,4 +1,4 @@
-import { AgentSkillResources } from "@t3tools/contracts";
+import { AgentSkillResources } from "@t3tools/contracts/agentSkills";
 import * as Schema from "effect/Schema";
 import { z } from "zod";
 

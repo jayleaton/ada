@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import type { RpcServer } from "effect/rpc";
+import type * as RpcServer from "effect/rpc/RpcServer";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as WsClientLiveness from "./wsClientLiveness.ts";

@@ -4,7 +4,7 @@ import {
   MCP_GATEWAY_BASELINE_SCOPES,
   MCP_GATEWAY_CONFIGURABLE_SCOPES,
 } from "../../mcpGatewayState";
-import type { McpGatewayRelayPreview } from "@t3tools/contracts";
+import type { McpGatewayRelayPreview } from "@t3tools/contracts/mcpGateway";
 
 import {
   mcpGrantCeilings,

@@ -1,22 +1,17 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import {
-  CommandId,
-  MessageId,
-  type PullRequestDetail,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  SourceControlProviderKind,
-  type ThreadProfileSnapshot,
-  ThreadId,
-} from "@t3tools/contracts";
+import { type ThreadProfileSnapshot } from "@t3tools/contracts/agentProfile";
+import { CommandId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type PullRequestDetail } from "@t3tools/contracts/pullRequest";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
-import { CodexProviderCapabilities } from "./Adapters/CodexAdapter.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
+import * as AgentPullRequestEnds from "./AgentPullRequestEnds.ts";
 import { OrchestratorV2 } from "./Orchestrator.ts";
 import { ProjectionStoreV2, layer as projectionLayer } from "./ProjectionStore.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -198,7 +193,9 @@ it.effect(
           Layer.mergeAll(
             NodeServices.layer,
             NodeCrypto.layer,
+            AgentPullRequestEnds.layer,
             Layer.mock(PullRequestService.PullRequestService)({
+              pollsChecks: () => false,
               watchFingerprint: () => Effect.sync(() => ({ status: lint, remarks: "" })),
               invalidate: () => Effect.void,
               detail: () =>

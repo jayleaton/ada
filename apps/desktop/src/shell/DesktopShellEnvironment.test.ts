@@ -182,83 +182,73 @@ function runShellEnvironment(input: {
 }
 
 describe("DesktopShellEnvironment", () => {
-  it.effect.each([
-    { platform: "linux" as const, runtime: { APPDIR: "/opt/t3.AppDir/" }, scrub: true },
-  ])(
-    "keeps AppImage mounts out of cached and discovered PATH: %j",
-    ({ platform, runtime, scrub }) =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const stateDir = yield* fs.makeTempDirectoryScoped();
-        const cachePath = `${stateDir}/shell-environment-cache.json`;
-        const inheritedPath =
-          "/tmp/.mount_T3-Codold123/usr/bin:/launcher/bin:/opt/t3.AppDir/usr/bin";
-        const cachedPath = "/cached/bin:/tmp/.mount_T3-Codcache1/usr/bin";
-        const discoveredPath = "/fresh/bin:/tmp/.mount_T3-Codprobe1/usr/bin";
-        const retainedPath = "/tmp/tools:/tmp/.mount_Other123/usr/bin:/opt/t3.AppDir-backup/bin";
-        const cleanInherited = scrub
-          ? `/launcher/bin${runtime.APPDIR ? "" : ":/opt/t3.AppDir/usr/bin"}`
-          : inheritedPath;
-        const cleanCached = scrub ? "/cached/bin" : cachedPath;
-        const cleanDiscovered = scrub ? "/fresh/bin" : discoveredPath;
-        const env: NodeJS.ProcessEnv = {
-          ...runtime,
-          SHELL: "/bin/bash",
-          PATH: `${inheritedPath}:${retainedPath}`,
-        };
-        yield* fs.writeFileString(
-          cachePath,
-          encodeCache({
-            version: 1,
-            key: JSON.stringify([platform, "/test-home", "/bin/bash", ""]),
-            environment: { PATH: cachedPath, __MISE_DIFF: "cached-mise" },
+  it.effect("keeps AppImage mounts out of cached and discovered PATH", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const stateDir = yield* fs.makeTempDirectoryScoped();
+      const cachePath = `${stateDir}/shell-environment-cache.json`;
+      const inheritedPath = "/tmp/.mount_T3-Codold123/usr/bin:/launcher/bin:/opt/t3.AppDir/usr/bin";
+      const cachedPath = "/cached/bin:/tmp/.mount_T3-Codcache1/usr/bin";
+      const discoveredPath = "/fresh/bin:/tmp/.mount_T3-Codprobe1/usr/bin";
+      const retainedPath = "/tmp/tools:/tmp/.mount_Other123/usr/bin:/opt/t3.AppDir-backup/bin";
+      const env: NodeJS.ProcessEnv = {
+        APPDIR: "/opt/t3.AppDir/",
+        SHELL: "/bin/bash",
+        PATH: `${inheritedPath}:${retainedPath}`,
+      };
+      yield* fs.writeFileString(
+        cachePath,
+        encodeCache({
+          version: 1,
+          key: JSON.stringify(["linux", "/test-home", "/bin/bash", ""]),
+          environment: { PATH: cachedPath, __MISE_DIFF: "cached-mise" },
+        }),
+      );
+      const started = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const probePath = yield* Deferred.make<string | undefined>();
+      yield* runShellEnvironment({
+        env,
+        platform: "linux",
+        stateDir,
+        handler: () => "",
+        processSpawner: ChildProcessSpawner.make((command) =>
+          Effect.gen(function* () {
+            const value =
+              command._tag === "StandardCommand" ? command.options.env?.PATH : undefined;
+            const path = typeof value === "string" ? value : undefined;
+            yield* Deferred.succeed(probePath, path);
+            yield* Deferred.succeed(started, undefined);
+            yield* Deferred.await(release);
+            return makeProcess(
+              envOutput({ PATH: `${discoveredPath}:${path}`, __MISE_DIFF: "fresh-mise" }),
+            );
           }),
-        );
-        const started = yield* Deferred.make<void>();
-        const release = yield* Deferred.make<void>();
-        const probePath = yield* Deferred.make<string | undefined>();
-        yield* runShellEnvironment({
-          env,
-          platform,
-          stateDir,
-          handler: () => "",
-          processSpawner: ChildProcessSpawner.make((command) =>
-            Effect.gen(function* () {
-              const value =
-                command._tag === "StandardCommand" ? command.options.env?.PATH : undefined;
-              const path = typeof value === "string" ? value : undefined;
-              yield* Deferred.succeed(probePath, path);
-              yield* Deferred.succeed(started, undefined);
-              yield* Deferred.await(release);
-              return makeProcess(
-                envOutput({ PATH: `${discoveredPath}:${path}`, __MISE_DIFF: "fresh-mise" }),
-              );
-            }),
-          ),
-          use: (service) =>
-            Effect.gen(function* () {
-              yield* service.installIntoProcess;
-              const expectedCached = `${cleanCached}:${cleanInherited}:${retainedPath}`;
-              assert.equal(env.PATH, expectedCached);
-              assert.equal(env.__MISE_DIFF, "cached-mise");
-              const cached = yield* Stream.runHead(service.updates);
-              assert.equal(Option.getOrThrow(cached).environment.PATH, expectedCached);
-              yield* Deferred.await(started);
-              assert.equal(yield* Deferred.await(probePath), `${cleanInherited}:${retainedPath}`);
-              yield* Deferred.succeed(release, undefined);
-              yield* service.awaitDiscovery;
-              const expectedFresh = `${cleanDiscovered}:${cleanInherited}:${retainedPath}`;
-              assert.equal(env.PATH, expectedFresh);
-              assert.equal(env.__MISE_DIFF, "fresh-mise");
-              const fresh = yield* Stream.runHead(service.updates);
-              assert.equal(Option.getOrThrow(fresh).environment.PATH, expectedFresh);
-              return true;
-            }),
-        });
-        const cached = yield* fs.readFileString(cachePath).pipe(Effect.flatMap(decodeCache));
-        assert.equal(cached.environment.PATH, env.PATH);
-        assert.equal(cached.environment.__MISE_DIFF, "fresh-mise");
-      }).pipe(Effect.provide(NodeServices.layer)),
+        ),
+        use: (service) =>
+          Effect.gen(function* () {
+            yield* service.installIntoProcess;
+            const expectedCached = `/cached/bin:/launcher/bin:${retainedPath}`;
+            assert.equal(env.PATH, expectedCached);
+            assert.equal(env.__MISE_DIFF, "cached-mise");
+            const cached = yield* Stream.runHead(service.updates);
+            assert.equal(Option.getOrThrow(cached).environment.PATH, expectedCached);
+            yield* Deferred.await(started);
+            assert.equal(yield* Deferred.await(probePath), `/launcher/bin:${retainedPath}`);
+            yield* Deferred.succeed(release, undefined);
+            yield* service.awaitDiscovery;
+            const expectedFresh = `/fresh/bin:/launcher/bin:${retainedPath}`;
+            assert.equal(env.PATH, expectedFresh);
+            assert.equal(env.__MISE_DIFF, "fresh-mise");
+            const fresh = yield* Stream.runHead(service.updates);
+            assert.equal(Option.getOrThrow(fresh).environment.PATH, expectedFresh);
+            return true;
+          }),
+      });
+      const cached = yield* fs.readFileString(cachePath).pipe(Effect.flatMap(decodeCache));
+      assert.equal(cached.environment.PATH, env.PATH);
+      assert.equal(cached.environment.__MISE_DIFF, "fresh-mise");
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect.each([
@@ -514,7 +504,10 @@ describe("DesktopShellEnvironment", () => {
         env,
         platform: "linux",
         userShell: "/usr/local/bin/fish",
-        use: (service) => discovery(service).pipe(Effect.map(([, fromUserShell]) => fromUserShell)),
+        use: (service) =>
+          Effect.all([discovery(service), service.discoveryFinished]).pipe(
+            Effect.map(([[, fromUserShell], profileKnown]) => fromUserShell && !profileKnown),
+          ),
         handler: (command) => {
           if (command._tag !== "StandardCommand") return "";
           commands.push(command.command);
@@ -526,7 +519,8 @@ describe("DesktopShellEnvironment", () => {
 
       assert.deepEqual(commands, ["/bin/failing", "/usr/local/bin/fish"]);
       assert.equal(env.PATH, "/home/test/.local/bin:/usr/bin");
-      // The account's own login shell answered.
+      // The account's own login shell answered, which is enough for PATH. SHELL is where the user
+      // can have set a telemetry opt-out, and it failed, so telemetry stays paused.
       assert.isTrue(answered);
 
       // Only the platform fallback answered: its PATH can miss folders the user's shell adds.
@@ -643,6 +637,7 @@ describe("DesktopShellEnvironment", () => {
             assert.equal(env.PATH, "/usr/bin");
             // The user's shell may still opt out of telemetry, so discovery has not settled.
             assert.isFalse(yield* service.discoveryFinished);
+            assert.isFalse(Option.getOrThrow(yield* Stream.runHead(service.updates)).discovered);
             // The Linux probe checks the D-Bus socket on the real filesystem, which the clock does not await.
             const published = yield* service.updates.pipe(
               Stream.filter((snapshot) => snapshot.environment.PATH === "/fish/bin:/usr/bin"),
@@ -652,7 +647,7 @@ describe("DesktopShellEnvironment", () => {
 
             fishReady = true;
             yield* TestClock.adjust("30 seconds");
-            assert.isTrue(Option.isSome(yield* Fiber.join(published)));
+            assert.isTrue(Option.getOrThrow(yield* Fiber.join(published)).discovered);
             assert.equal(env.PATH, "/fish/bin:/usr/bin");
             return true;
           }),
@@ -671,6 +666,7 @@ describe("DesktopShellEnvironment", () => {
         use: (service) =>
           Effect.gen(function* () {
             assert.isTrue(yield* service.awaitDiscovery);
+            assert.isTrue(Option.getOrThrow(yield* Stream.runHead(service.updates)).discovered);
             yield* TestClock.adjust("5 minutes");
             return true;
           }),

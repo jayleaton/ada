@@ -1,5 +1,6 @@
-import type { EnvironmentId, ProjectId, Todo } from "@t3tools/contracts";
-import { TODO_TEXT_MAX_CHARS } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { Todo } from "@t3tools/contracts/todo";
+import { TODO_TEXT_MAX_CHARS } from "@t3tools/contracts/todo";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,

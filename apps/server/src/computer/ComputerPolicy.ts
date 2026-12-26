@@ -1,7 +1,7 @@
 // Ported from LocalRouter (github.com/jayleaton/localrouter @fe24726, apps/companion/src/executor/policy.ts),
 // Apache-2.0, Copyright 2026 Jay Leaton. Modified for Ada.
-import type { ComputerAction, ComputerDecision } from "@t3tools/contracts";
-import { COMPUTER_CONTROL_KINDS, computerChord } from "@t3tools/contracts";
+import type { ComputerAction, ComputerDecision } from "@t3tools/contracts/computer";
+import { COMPUTER_CONTROL_KINDS, computerChord } from "@t3tools/contracts/computer";
 
 /**
  * What a computer action needs before the helper may do it. The server is the authority: the helper asks before

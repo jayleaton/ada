@@ -1,32 +1,35 @@
 import { legacyAgentIcon } from "@t3tools/shared/agentIcons";
 import { EnvironmentRpcUnavailableError } from "../rpc/client.ts";
-import { AgentSkill, type ServerSettings, type ServerSettingsPatch } from "@t3tools/contracts";
+import { AgentSkill } from "@t3tools/contracts/agentSkills";
+import { type ServerSettings, type ServerSettingsPatch } from "@t3tools/contracts/settings";
 import {
   agentLibraryOperationsFromPatch,
   syncAgentLibraryBeforeUse,
 } from "../operations/agentLibrary.ts";
 import { performAgentHandoff } from "./handoff.ts";
+import { type BackgroundPolicySnapshot } from "@t3tools/contracts/background";
 import {
   RuntimeRequestId,
   CommandId,
   EnvironmentId,
   MessageId,
-  ORCHESTRATION_V2_WS_METHODS,
   ProjectId,
-  ScheduledTaskError,
   ScheduledTaskId,
-  ProviderInstanceId,
   ThreadId,
   TodoId,
-  WS_METHODS,
-  McpGatewayProfile,
-  type BackgroundPolicySnapshot,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ShellStreamItem,
-  type ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { ScheduledTaskError } from "@t3tools/contracts/scheduledTask";
+import { type ServerProvider } from "@t3tools/contracts/server";
+import { McpGatewayProfile } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";

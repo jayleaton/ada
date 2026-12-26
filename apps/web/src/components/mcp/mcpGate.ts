@@ -1,4 +1,4 @@
-import type { ServerConfig } from "@t3tools/contracts";
+import type { ServerConfig } from "@t3tools/contracts/server";
 
 /** What stands between the user and the wizard's steps. Only `open` lets them go on. */
 export type McpGate =

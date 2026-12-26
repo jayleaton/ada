@@ -10,11 +10,12 @@ import {
 } from "@t3tools/client-runtime/connection";
 import { networkMemberActivityLabel } from "@t3tools/client-runtime/connection";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
-import { type EnvironmentId, resolveEnvironmentMachineKind } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 
@@ -97,7 +98,7 @@ export function ConnectionEnvironmentRow(props: {
     ),
   );
   const removable = member === undefined ? !listed : member.record.left === true;
-  const { diagnosis: connectionDiagnosis, state: connectionState } = useConnectionDiagnosis(
+  const { diagnosis: connectionDiagnosis } = useConnectionDiagnosis(
     props.environment.environmentId,
     presentation,
   );
@@ -178,9 +179,9 @@ export function ConnectionEnvironmentRow(props: {
           {diagnosis ? (
             <>
               <Text className="text-xs text-danger-foreground">{diagnosis.headline}</Text>
-              {connectionState.attempt > 0 ? (
+              {diagnosis.retryAttempt !== null ? (
                 <Text className="text-xs text-foreground-muted">
-                  {gt`Retrying · attempt ${{ attempt: connectionState.attempt }}`}
+                  {gt`Retrying · attempt ${{ attempt: diagnosis.retryAttempt }}`}
                 </Text>
               ) : null}
             </>
@@ -336,7 +337,7 @@ export function ConnectionEnvironmentRow(props: {
                   type="monochrome"
                 />
                 <Text className="text-xs font-t3-bold tracking-[0.8px] uppercase text-primary-foreground">
-                  Save
+                  {gt`Save`.toUpperCase()}
                 </Text>
               </Pressable>
 

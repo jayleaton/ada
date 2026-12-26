@@ -10,7 +10,8 @@ import {
 } from "../../hooks/useFoldedAgentChildRows";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
-import { formatRelativeTime } from "../../timestampFormat";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
+import { useMessages } from "gt-react";
 import { ProviderPackageIcon } from "../chat/ProviderPackageIcon";
 import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
 import { providerClients } from "../settings/providerDriverMeta";
@@ -44,7 +45,8 @@ import { PreviewCard, PreviewCardTrigger } from "../ui/preview-card";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { useProject } from "../../state/entities";
-import { resolveEnvironmentMachineKind, type McpGatewayProfile } from "@t3tools/contracts";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import { type McpGatewayProfile } from "@t3tools/contracts/settings";
 import { AgentIcon } from "./AgentIcon";
 import {
   AgentChildAvatarStack,
@@ -529,10 +531,11 @@ export const ThreadCard = memo(function ThreadCard({
   const isCurrent = useLocation({
     select: (location) => isRunPath(location.pathname, thread),
   });
+  const m = useMessages();
   const environment = useEnvironment(thread.environmentId);
   useNowMinute();
   const timestamp = thread.latestUserMessageAt ?? thread.updatedAt;
-  const relativeTime = formatRelativeTime(timestamp)?.value;
+  const relativeTime = formatCompactRelativeTime(timestamp, m) || undefined;
   const providers = useEnvironmentProviders().get(thread.environmentId);
   const provider = providers?.find(
     (candidate) => candidate.instanceId === thread.modelSelection.instanceId,

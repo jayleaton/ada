@@ -1,4 +1,4 @@
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 /** One selection survives phone/tablet layout changes and thread navigation. */
 export const agentsBoardSelectionAtom = Atom.make<{

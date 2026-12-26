@@ -1,12 +1,5 @@
-import {
-  type OrchestrationV2ThreadShell,
-  type ProjectId,
-  type ThreadId,
-  WorktreeReclaimError,
-  type WorktreeReclaimInput,
-  type WorktreeReclaimRefusal,
-  type WorktreeReclaimResult,
-} from "@t3tools/contracts";
+import { type ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { threadShellHasActiveWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as Clock from "effect/Clock";
@@ -34,6 +27,12 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { makeIsSharedPathLink } from "../vcs/worktreeLightPaths.ts";
 import { withWorkspaceLease } from "./workspaceLease.ts";
 import { APP_NAME } from "@t3tools/shared/branding";
+import {
+  WorktreeReclaimError,
+  WorktreeReclaimInput,
+  WorktreeReclaimRefusal,
+  WorktreeReclaimResult,
+} from "@t3tools/contracts/worktreeReclamation";
 
 /** Live state the eligibility checks read. Production reads projections, sessions and terminals. */
 export interface ReclamationState {

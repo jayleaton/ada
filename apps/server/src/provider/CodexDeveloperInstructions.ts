@@ -1,4 +1,4 @@
-import type { V2TurnStartParams__AdditionalContextEntry } from "effect-codex-app-server/schema";
+import type { V2AdditionalContextEntry } from "effect-codex-app-server/schema";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 
 import {
@@ -54,8 +54,8 @@ const fitCodexContextValue = (text: string): string => {
  */
 export function buildCodexAppContext(
   entries: ReadonlyArray<{ readonly key: string; readonly text: string }>,
-): Record<string, V2TurnStartParams__AdditionalContextEntry> {
-  const kept: Array<readonly [string, V2TurnStartParams__AdditionalContextEntry]> = [];
+): Record<string, V2AdditionalContextEntry> {
+  const kept: Array<readonly [string, V2AdditionalContextEntry]> = [];
   let bytes = 0;
   for (const entry of entries.toReversed()) {
     const value = fitCodexContextValue(entry.text);
@@ -71,6 +71,7 @@ export interface T3CodeToolAvailability {
   readonly device: boolean;
   readonly computer?: boolean;
   readonly nativeSubagents?: boolean;
+  readonly homeWidgets?: boolean;
 }
 
 const normalizeAvailability = (
@@ -100,18 +101,19 @@ export interface CodexRuntimeInfo {
 export function buildCodexAdditionalContext(
   runtime: CodexRuntimeInfo,
   toolsAvailable: boolean | T3CodeToolAvailability = true,
-): Record<string, V2TurnStartParams__AdditionalContextEntry> {
+): Record<string, V2AdditionalContextEntry> {
   const availability = normalizeAvailability(toolsAvailable);
   const tools = toolInstructions(availability);
   // Split values to fit per-entry caps; number keys because Codex emits them in key order.
   return {
     ...Object.fromEntries(
-      t3CodeOrchestrationSections(availability.nativeSubagents, { themeRouting: true }).map(
-        (section, index) => [
-          `t3_code_orchestration_${String(index + 1).padStart(2, "0")}`,
-          { kind: "application" as const, value: section },
-        ],
-      ),
+      t3CodeOrchestrationSections(availability.nativeSubagents, {
+        themeRouting: true,
+        widgetRouting: availability.homeWidgets === true,
+      }).map((section, index) => [
+        `t3_code_orchestration_${String(index + 1).padStart(2, "0")}`,
+        { kind: "application" as const, value: section },
+      ]),
     ),
     t3_code_runtime: {
       kind: "application",

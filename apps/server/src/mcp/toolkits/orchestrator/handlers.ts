@@ -1,12 +1,11 @@
 import * as RemoteThreads from "../../agents/remoteThreads.ts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ChildAttention } from "@t3tools/contracts/orchestrationV2";
 import {
-  type EnvironmentId,
-  type OrchestrationV2ChildAttention,
-  type OrchestratorMcpThreadReadResult,
-  type OrchestratorMcpLocalThreadReadResult,
   OrchestratorMcpFailure,
-  type ThreadId,
-} from "@t3tools/contracts";
+  type OrchestratorMcpRemoteThreadReadResult,
+  type OrchestratorMcpThreadReadPage,
+} from "@t3tools/contracts/orchestratorMcp";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -26,14 +25,12 @@ import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
 
 // A linked machine with Thread groups on answers with groups; this machine's setting still decides.
-const groupsHidden = Effect.map(
-  McpInvocationContext.McpInvocationContext,
-  (scope) => scope.threadGroups !== true,
-);
-const isLocalRead = (
-  read: OrchestratorMcpThreadReadResult,
-): read is OrchestratorMcpLocalThreadReadResult => "itemCount" in read.thread;
 const withoutGroup = <T extends { readonly group?: unknown }>({ group: _, ...thread }: T) => thread;
+
+const isRemoteReadResult = (
+  read: OrchestratorMcpThreadReadPage | OrchestratorMcpRemoteThreadReadResult,
+): read is OrchestratorMcpRemoteThreadReadResult =>
+  (read.thread as { readonly parentEnvironmentId?: unknown }).parentEnvironmentId !== undefined;
 
 /**
  * Revoking cuts a machine off everywhere, so it comes from the user or a chat on this machine:
@@ -152,19 +149,20 @@ export const layer = McpToolAccess.toLayer(
               needsUserAction: input.needsUserAction === true,
             })
             .pipe(
-              Effect.mapError(
-                (cause) =>
-                  new OrchestratorMcpFailure({
-                    code:
-                      cause.reason === "unmatched"
-                        ? "task_not_found"
-                        : cause.reason === "unsupported" ||
-                            cause.reason === "user_action_unsupported"
-                          ? "invalid_request"
-                          : "orchestration_error",
-                    message: cause.message,
-                  }),
-              ),
+              Effect.mapError((cause) => {
+                const code =
+                  cause.reason === "unmatched" && cause.unmatchedKind !== "foreground_subagent"
+                    ? "task_not_found"
+                    : cause.reason === "unmatched" ||
+                        cause.reason === "unsupported" ||
+                        cause.reason === "user_action_unsupported"
+                      ? "invalid_request"
+                      : "orchestration_error";
+                return new OrchestratorMcpFailure({
+                  code,
+                  message: cause.message,
+                });
+              }),
             );
         }),
       ),
@@ -254,9 +252,13 @@ export const layer = McpToolAccess.toLayer(
           }),
         ),
         (_input, _environmentId, listed) =>
-          Effect.map(groupsHidden, (hidden) =>
-            hidden ? { ...listed, threads: listed.threads.map(withoutGroup) } : listed,
-          ),
+          Effect.map(McpInvocationContext.McpInvocationContext, (scope) => ({
+            ...listed,
+            threads: listed.threads.map((thread) => {
+              const row = OrchestratorMcpService.threadListRowFor(scope, listed.projectId, thread);
+              return scope.threadGroups === true ? row : withoutGroup(row);
+            }),
+          })),
       ),
       t3_thread_read: McpToolAccess.afterForwarding(
         McpToolAccess.readsHistory((input) =>
@@ -283,10 +285,14 @@ export const layer = McpToolAccess.toLayer(
             input.threadId,
             "childAttention" in read.thread ? read.thread.childAttention : undefined,
           ).pipe(
-            Effect.andThen(groupsHidden),
-            Effect.map((hidden) =>
-              hidden && isLocalRead(read) ? { ...read, thread: withoutGroup(read.thread) } : read,
-            ),
+            Effect.andThen(McpInvocationContext.McpInvocationContext),
+            Effect.map((scope) => {
+              if (isRemoteReadResult(read)) return read;
+              const page = OrchestratorMcpService.threadReadPageFor(scope, input, read);
+              return scope.threadGroups === true
+                ? page
+                : { ...page, thread: withoutGroup(page.thread) };
+            }),
           ),
       ),
       t3_thread_update: McpToolAccess.writesThreads(

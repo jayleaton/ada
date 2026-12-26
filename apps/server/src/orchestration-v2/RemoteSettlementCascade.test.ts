@@ -1,17 +1,14 @@
 import { expect, it } from "@effect/vitest";
+import { type AuthMcpClientAccess } from "@t3tools/contracts/auth";
+import { CommandId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  type AuthMcpClientAccess,
-  CommandId,
-  EnvironmentId,
-  type GatewayScope,
-  OrchestratorMcpFailure,
   type OrchestrationV2AppThread,
   type OrchestrationV2ParentSettlement,
   type OrchestrationV2ParentSettlementResult,
   PEER_FOLLOW_PARENT_SETTLEMENT_TOOL,
-  type TailnetDeviceAccess,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { type TailnetDeviceAccess } from "@t3tools/contracts/tailnetDevices";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -37,6 +34,7 @@ import * as EffectWorker from "./EffectWorker.ts";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
 import * as RemoteSettlementCascade from "./RemoteSettlementCascade.ts";
 import { RemoteSettlementRelay, type RemoteSettlementRequest } from "./SettlementCascade.ts";
+import { GatewayScope } from "@t3tools/contracts/mcpGateway";
 
 const devBox = EnvironmentId.make("environment-dev-box");
 const macBook = EnvironmentId.make("environment-macbook");

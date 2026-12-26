@@ -1,12 +1,12 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { type TailnetDevicesSnapshot } from "@t3tools/contracts/tailnetDevices";
 import {
-  EnvironmentId,
-  type GatewayScope,
   MCP_GATEWAY_RELAY_GRANTS_MAX,
   NETWORK_ACCESS_CEILING,
-  type TailnetDevicesSnapshot,
   toMcpGatewayRelayJson,
-  WS_METHODS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/mcpGateway";
+import type { GatewayScope } from "@t3tools/contracts/mcpGatewaySettings";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";

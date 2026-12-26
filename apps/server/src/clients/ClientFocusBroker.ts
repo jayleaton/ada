@@ -1,14 +1,13 @@
-import type {
-  AuthSessionId,
-  ClientActivityLease,
+import type { ClientActivityLease } from "@t3tools/contracts/background";
+import type { AuthSessionId, RpcClientId } from "@t3tools/contracts/baseSchemas";
+import {
+  ClientNotConnectedError,
   ClientFocusHost,
   ClientFocusInput,
   ClientFocusRequest,
   ClientFocusResult,
   ConnectedClient,
-  RpcClientId,
-} from "@t3tools/contracts";
-import { ClientNotConnectedError } from "@t3tools/contracts";
+} from "@t3tools/contracts/clientFocus";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";

@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowDownIcon, ArrowUpIcon, Trash2Icon } from "lucide-react";
-import type { McpGatewayProfile } from "@t3tools/contracts";
+import type { McpGatewayProfile } from "@t3tools/contracts/settings";
 import { normalizeAgentTags } from "@t3tools/client-runtime/state/agentIdentity";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Badge } from "../ui/badge";
