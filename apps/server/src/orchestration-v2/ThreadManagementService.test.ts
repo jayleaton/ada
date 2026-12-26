@@ -2142,6 +2142,7 @@ it.effect("waitForThread can wait past an ended run for the thread's delegated w
           getThreadEventSequence: () => Effect.succeed(0),
           restartContinuationPending: () => Effect.succeed(false),
           delegatedTaskResultPending: () => Effect.succeed(false),
+          recoveredQuestionPending: () => Effect.succeed(false),
           streamStoredEventsFrom: (input) =>
             input?.eventType === "subagent.updated"
               ? Stream.fromEffect(Deferred.succeed(subscribed, undefined)).pipe(

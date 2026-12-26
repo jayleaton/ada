@@ -625,7 +625,7 @@ export function resolveT3McpToolDefinition(
     name === "schedule_task" &&
     (fields?.scheduledTaskId ?? asSummaryInput(fields?.args)?.scheduledTaskId) != null
   ) {
-    return T3_MCP_TOOLS.update_scheduled_task!;
+    return T3_MCP_TOOLS.t3_update_scheduled_task!;
   }
   const action = fields?.action;
   const actionTool = typeof action === "string" ? ACTION_TOOLS[name]?.(action) : undefined;

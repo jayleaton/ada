@@ -195,6 +195,7 @@ it.effect(
             NodeCrypto.layer,
             AgentPullRequestEnds.layer,
             Layer.mock(PullRequestService.PullRequestService)({
+              withSharedProjectReads: (effect) => effect,
               pollsChecks: () => false,
               watchFingerprint: () => Effect.sync(() => ({ status: lint, remarks: "" })),
               invalidate: () => Effect.void,
