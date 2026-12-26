@@ -13573,8 +13573,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           if (carryover !== null && carryover.subagents.some(acpSubagentHasPendingBackgroundWork)) {
             return true;
           }
-          // Releasing the idle session would end these commands with the agent.
-          return outlivingCommands.values().some((commands) => commands.size > 0);
+          // Releasing the idle session would end these commands with the agent. Commands
+          // detached after their post-settle hold expired stay listed but no longer hold it.
+          return [...outlivingCommands.values()].some((commands) =>
+            [...commands.keys()].some((toolCallId) => !holdExpiredCommandIds.has(toolCallId)),
+          );
         });
         const sessionRuntime: ProviderAdapter.ProviderAdapterSessionRuntime = {
           instanceId: options.instanceId,

@@ -10732,8 +10732,13 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
       yield* h.claude.emitAndWait(wakeTurnInit);
       yield* h.awaitContinuation(2);
 
-      // Its run drains the output the held continuation never claimed.
+      // Its run drains the output the held continuation never claimed and settles on the
+      // newer wake's own reply.
       yield* h.startWakeTurn();
+      yield* h.claude.emitAndWait(wakeAssistant);
+      yield* h.claude.emitAndWait(
+        F.result({ result: WAKE_ASSISTANT_TEXT, origin: { kind: "task-notification" } }),
+      );
       assert.equal((yield* h.awaitTerminal(3)).status, "completed");
       assert.isTrue(
         h.harness

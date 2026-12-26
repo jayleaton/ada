@@ -251,9 +251,17 @@ export function setRoutesInCatalog(
       ? others.length
       : document.targets.slice(0, firstIndex).filter((t) => t.environmentId !== environmentId)
           .length;
+  const keptRouteIds = new Set(routes.map(connectionRouteId));
+  const lastConnectedRoutes =
+    document.lastConnectedRoutes === undefined
+      ? undefined
+      : document.lastConnectedRoutes.filter(
+          (entry) => entry.environmentId !== environmentId || keptRouteIds.has(entry.routeId),
+        );
   return {
     ...removeRouteMetadata(document, dropped),
     targets: [...others.slice(0, insertAt), ...routes, ...others.slice(insertAt)],
+    ...(lastConnectedRoutes === undefined ? {} : { lastConnectedRoutes }),
   };
 }
 

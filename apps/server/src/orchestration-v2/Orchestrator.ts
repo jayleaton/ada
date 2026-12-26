@@ -20080,11 +20080,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           // parent stays as it is.
           yield* dispatchThreadMutation(settle, events, effects, {
             settlementReason: "finished-child",
+            origin: "auto-settle",
           });
           yield* planSettlementCascade(settle, null, events, effects);
         } else {
           yield* dispatchThreadMutation(settle, events, effects, {
             settlementSource: "inactivity",
+            origin: "auto-settle",
           });
         }
         break;

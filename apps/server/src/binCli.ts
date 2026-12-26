@@ -1,4 +1,4 @@
-import { APP_NAME, CLI_COMMAND } from "@t3tools/shared/branding";
+import { APP_NAME, CLI_COMMAND, LEGACY_CLI_COMMAND } from "@t3tools/shared/branding";
 import { serverBuildVersion } from "./buildVersion.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
@@ -225,7 +225,7 @@ function makeSubcommandEntries(): ReadonlyArray<CliSubcommand | LazySubcommandDe
     {
       name: "up",
       shortDescription: `Set up remote access and the ${APP_NAME} background service.`,
-      description: `Set up remote access and the ${APP_NAME} background service. Access flags skip the question, and routes not named keep their settings. Without a terminal, a needed restart runs without asking and stops running agent turns.`,
+      description: `Set up remote access and the ${APP_NAME} background service. An access flag skips the question. Without a terminal, a needed restart runs without asking and stops running agent turns.`,
       load: () => import("./cli/up.ts").then((m) => m.upCommand),
     },
     {
@@ -240,17 +240,17 @@ function makeSubcommandEntries(): ReadonlyArray<CliSubcommand | LazySubcommandDe
     },
     {
       name: "update",
-      description: `Download a newer ${CLI_COMMAND} and switch this machine to it, including the background service when one is installed.`,
+      description: `Download a newer ${APP_NAME} and switch this machine to it, including the background service when one is installed.`,
       load: () => import("./cli/update.ts").then((m) => m.updateCommand),
     },
     {
       name: "install",
-      description: `Install this version as the \`${CLI_COMMAND}\` command.`,
+      description: `Install this version as the \`${CLI_COMMAND}\` command, with \`${LEGACY_CLI_COMMAND}\` beside it.`,
       load: () => import("./cli/install.ts").then((m) => m.installCommand),
     },
     {
       name: "uninstall",
-      description: `Remove ${CLI_COMMAND} from this machine: the background service, the launcher, and every downloaded version. Your projects and threads are kept.`,
+      description: `Remove ${APP_NAME} from this machine: the background service, the launcher, and every downloaded version. Your projects and threads are kept.`,
       load: () => import("./cli/uninstall.ts").then((m) => m.uninstallCommand),
     },
     serviceLauncherCommand,
@@ -302,7 +302,7 @@ function makeSubcommandEntries(): ReadonlyArray<CliSubcommand | LazySubcommandDe
     },
     {
       name: "triage",
-      description: `Investigate a ${APP_NAME} problem on this machine with Claude Code, Codex, or Antigravity, and help file a good issue.`,
+      description: `Investigate an ${APP_NAME} problem on this machine with Claude Code, Codex, or Antigravity, and help file a good issue.`,
       load: () => import("./cli/triage.ts").then((m) => m.triageCommand),
     },
   ];
