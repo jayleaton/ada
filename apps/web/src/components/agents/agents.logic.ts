@@ -1,6 +1,7 @@
 export * from "@t3tools/client-runtime/state/agents";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { ContextMenuItem, McpGatewayProfile } from "@t3tools/contracts";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
+import type { McpGatewayProfile } from "@t3tools/contracts/settings";
 import {
   agentColorFor,
   agentColors,

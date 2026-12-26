@@ -2,16 +2,14 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { answerGatewayPortCall, type GatewayRuntimePort } from "@t3tools/client-runtime/gateway";
+import { type AuthMcpClientAccess } from "@t3tools/contracts/auth";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  type AuthMcpClientAccess,
-  EnvironmentId,
   type OrchestrationV2RunStatus,
   type OrchestrationV2ThreadShell,
-  ProjectId,
-  ProviderInstanceId,
-  type TailnetDeviceAccess,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type TailnetDeviceAccess } from "@t3tools/contracts/tailnetDevices";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -20,7 +18,8 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import { McpSchema, McpServer } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as McpServer from "effect/ai/McpServer";
 
 import * as ServerConfig from "../../config.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";

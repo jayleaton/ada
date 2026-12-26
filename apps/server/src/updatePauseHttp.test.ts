@@ -4,12 +4,14 @@ import { it } from "@effect/vitest";
 import {
   AuthEnvironmentMaintainScope,
   AuthOrchestrationOperateScope,
-  AuthSessionId,
   type AuthEnvironmentScope,
+} from "@t3tools/contracts/auth";
+import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
+import {
   EnvironmentAuthenticatedAuth,
   EnvironmentAuthenticatedPrincipal,
   EnvironmentServerHttpApi,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/environmentHttp";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";

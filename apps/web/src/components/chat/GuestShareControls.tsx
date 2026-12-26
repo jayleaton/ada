@@ -1,17 +1,17 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { T, useGT, plural, part } from "gt-react";
-import {
-  AuthOrchestrationOperateScope,
-  type ChatAttachment,
-  type GuestMessageId,
-  type ScopedThreadRef,
-  type ThreadGuestShare,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { GuestMessageId } from "@t3tools/contracts/baseSchemas";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ThreadGuestShare } from "@t3tools/contracts/guestShare";
 import { UserIcon } from "lucide-react";
 import { useState } from "react";
+import * as Atom from "effect/reactivity/Atom";
 
-import { useQuietThreadProjection } from "~/state/entities";
 import { useEnvironmentScope } from "~/state/session";
-import { threadEnvironment } from "~/state/threads";
+import { environmentThreadDetails, threadEnvironment } from "~/state/threads";
 import { cn } from "~/lib/utils";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { Button } from "../ui/button";
@@ -21,8 +21,15 @@ import { buildExpandedImagePreview, type ExpandedImagePreview } from "./Expanded
 import { GuestMessageAttachments } from "./GuestMessageAttachments";
 import { GuestMessageName, guestBubbleClassName } from "./guestMessageStyle";
 
+const NO_THREAD = Atom.make(null);
+const selectGuestShare = (thread: EnvironmentThreadStructure | null) =>
+  thread?.projection.thread.guestShare ?? null;
+
 function useThreadGuestShare(threadRef: ScopedThreadRef | null): ThreadGuestShare | null {
-  return useQuietThreadProjection(threadRef)?.projection.thread.guestShare ?? null;
+  return useAtomValue(
+    threadRef === null ? NO_THREAD : environmentThreadDetails.quietThreadAtom(threadRef),
+    selectGuestShare,
+  );
 }
 
 /** A stored guest link. Guest links were removed, so the owner can only clear it. */

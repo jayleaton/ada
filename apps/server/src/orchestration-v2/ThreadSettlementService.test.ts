@@ -1,20 +1,24 @@
 import { assert, describe, expect, it } from "@effect/vitest";
-import * as DateTime from "effect/DateTime";
 import {
-  DEFAULT_SERVER_SETTINGS,
   EventId,
-  ProjectId,
-  ProviderInstanceId,
   ProviderSessionId,
+  ProjectId,
   RuntimeRequestId,
   ThreadId,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2ServerCommand,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2DomainEvent,
+  OrchestrationV2ServerCommand,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
+  DEFAULT_SERVER_SETTINGS,
   type ServerSettings as ContractServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -24,7 +28,7 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
-import { TestClock } from "effect/testing";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
@@ -103,7 +107,7 @@ function shell(overrides: Partial<SettlementShell> = {}): SettlementShell {
 }
 
 function persistedLink(
-  state: "open" | null,
+  state: "open" | "merged" | null,
   linkedAt: DateTime.Utc,
 ): NonNullable<SettlementShell["pullRequests"]>[number] {
   return {
@@ -124,6 +128,7 @@ function persistedLink(
             isDraft: false,
             updatedAt: DateTime.formatIso(linkedAt),
             syncedAt: DateTime.formatIso(linkedAt),
+            ...(state === "merged" && { mergedAt: DateTime.formatIso(at(-1_000)) }),
           },
     stack: null,
   };
@@ -260,6 +265,239 @@ describe("threadHasQueuedTurnStart", () => {
         NOW_MS,
       ),
     ).toBe(false);
+  });
+});
+
+describe("resolveAutoSettlementAt", () => {
+  it("keeps a planning thread active when the agent merges a PR from another checkout", () => {
+    const link = { ...persistedLink("merged", at(-5 * 60_000)), source: "agent" as const };
+    const thread = shell({
+      branch: "planning",
+      latestUserMessageAt: at(-6 * 60_000),
+      latestRunCompletedAt: at(-100),
+      pullRequests: [link],
+    });
+    const input = {
+      thread,
+      pullRequest: null,
+      nowMs: NOW_MS,
+      autoSettleAfterDays: 7,
+      autoSettleOnMerge: true,
+    };
+    expect(ThreadSettlementService.resolveAutoSettlementAt(input)).toBeNull();
+
+    const review = { ...link, reviewTarget: true };
+    const worktree = {
+      ...thread,
+      branch: "review/pr-42",
+      worktreePath: "/reviews/pr-42",
+      branchPullRequest: null,
+    };
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({
+        ...input,
+        thread: { ...worktree, pullRequests: [review] },
+      }),
+    ).toEqual(thread.latestRunCompletedAt);
+    const open = { ...persistedLink("open", at(-60_000)), number: 43 };
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({
+        ...input,
+        thread: { ...worktree, pullRequests: [review, open] },
+      }),
+    ).toBeNull();
+
+    // A checked-out fork can have a different local branch name.
+    const branchPullRequest = { ...link, projectId: thread.projectId };
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({
+        ...input,
+        thread: { ...thread, branchPullRequest },
+      }),
+    ).toEqual(thread.latestRunCompletedAt);
+  });
+
+  it("keeps threads with a PR from inactivity settlement only when asked", () => {
+    const input = {
+      thread: shell({
+        latestUserMessageAt: at(-4 * DAY_MS),
+        linkedPullRequest: {
+          projectId: ProjectId.make("project-1"),
+          repository: "owner/repo",
+          number: 1,
+          url: "https://example.test/owner/repo/pull/1",
+        },
+      }),
+      pullRequest: null,
+      nowMs: NOW_MS,
+      autoSettleAfterDays: 3,
+      autoSettleOnMerge: true,
+      autoSettleKeepPullRequests: true,
+    };
+    expect(ThreadSettlementService.resolveAutoSettlementAt(input)).toBeNull();
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({
+        ...input,
+        autoSettleKeepPullRequests: false,
+      }),
+    ).toEqual(at(-4 * DAY_MS));
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({
+        ...input,
+        pullRequest: { state: "merged", mergedAt: DateTime.formatIso(at(-1)) },
+      }),
+    ).toEqual(at(-4 * DAY_MS));
+  });
+
+  it("settles an idle thread with an open persisted link only while retention is off", () => {
+    const input = {
+      thread: shell({
+        latestUserMessageAt: at(-4 * DAY_MS),
+        pullRequests: [{ ...persistedLink("open", at(-5 * DAY_MS)), source: "agent" }],
+      }),
+      pullRequest: null,
+      nowMs: NOW_MS,
+      autoSettleAfterDays: 3,
+      autoSettleOnMerge: true,
+      autoSettleKeepPullRequests: false,
+    };
+    expect(ThreadSettlementService.resolveAutoSettlementAt(input)).toEqual(at(-4 * DAY_MS));
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({
+        ...input,
+        autoSettleKeepPullRequests: true,
+      }),
+    ).toBeNull();
+    // Even a PR from another checkout keeps the thread's own merge from settling it.
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({
+        ...input,
+        pullRequest: { state: "merged", mergedAt: DateTime.formatIso(at(-1)) },
+        autoSettleAfterDays: null,
+      }),
+    ).toBeNull();
+  });
+
+  it("settles an idle thread whose link was never synced only while retention is off", () => {
+    const input = {
+      thread: shell({
+        latestUserMessageAt: at(-4 * DAY_MS),
+        pullRequests: [persistedLink(null, at(-5 * DAY_MS))],
+      }),
+      pullRequest: null,
+      nowMs: NOW_MS,
+      autoSettleAfterDays: 3,
+      autoSettleOnMerge: true,
+      autoSettleKeepPullRequests: false,
+    };
+    expect(ThreadSettlementService.resolveAutoSettlementAt(input)).toEqual(at(-4 * DAY_MS));
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({
+        ...input,
+        autoSettleKeepPullRequests: true,
+      }),
+    ).toBeNull();
+  });
+
+  it("uses the latest activity time when the inactivity window elapses", () => {
+    const idle = shell({
+      latestUserMessageAt: at(-4 * DAY_MS),
+      latestRunRequestedAt: at(-4 * DAY_MS),
+      latestRunStartedAt: at(-4 * DAY_MS),
+      latestRunCompletedAt: at(-3 * DAY_MS),
+    });
+    const input = {
+      thread: idle,
+      pullRequest: null,
+      nowMs: NOW_MS,
+      autoSettleAfterDays: 2,
+      autoSettleOnMerge: true,
+    };
+    expect(ThreadSettlementService.resolveAutoSettlementAt(input)).toEqual(at(-3 * DAY_MS));
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({ ...input, autoSettleAfterDays: 5 }),
+    ).toBeNull();
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({ ...input, autoSettleAfterDays: null }),
+    ).toBeNull();
+  });
+
+  it("anchors an empty thread's inactivity at its creation time", () => {
+    const input = {
+      thread: shell({ createdAt: at(-3 * DAY_MS) }),
+      pullRequest: null,
+      nowMs: NOW_MS,
+      autoSettleAfterDays: 2,
+      autoSettleOnMerge: false,
+    };
+    expect(ThreadSettlementService.resolveAutoSettlementAt(input)).toEqual(at(-3 * DAY_MS));
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({
+        ...input,
+        thread: shell({ createdAt: at(-DAY_MS) }),
+      }),
+    ).toBeNull();
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({
+        ...input,
+        thread: { ...input.thread, lastSnoozeWakeAt: at(-DAY_MS) },
+      }),
+    ).toBeNull();
+  });
+
+  it.each(["manual", "timer"])("restarts inactivity on a %s snooze wake", (wake) => {
+    const thread = {
+      ...shell({ latestRunCompletedAt: at(-4 * DAY_MS) }),
+      ...(wake === "manual"
+        ? { lastSnoozeWakeAt: at(-1_000) }
+        : { snoozedAt: at(-3 * DAY_MS), snoozedUntil: at(-1_000) }),
+    };
+    const input = {
+      thread,
+      pullRequest: null,
+      nowMs: NOW_MS,
+      autoSettleAfterDays: 1,
+      autoSettleOnMerge: false,
+    };
+    expect(ThreadSettlementService.resolveAutoSettlementAt(input)).toBeNull();
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({ ...input, nowMs: NOW_MS + DAY_MS }),
+    ).toEqual(at(-1_000));
+  });
+
+  it("settles on merge only after the user's last action and preserves the activity time", () => {
+    const thread = shell({
+      latestUserMessageAt: at(-2 * 60 * 60 * 1_000),
+      latestRunCompletedAt: at(-90 * 60 * 1_000),
+    });
+    const input = {
+      thread,
+      pullRequest: {
+        state: "merged" as const,
+        mergedAt: DateTime.formatIso(at(-60 * 60 * 1_000)),
+      },
+      nowMs: NOW_MS,
+      autoSettleAfterDays: null,
+      autoSettleOnMerge: true,
+    };
+    expect(ThreadSettlementService.resolveAutoSettlementAt(input)).toEqual(at(-90 * 60 * 1_000));
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({ ...input, autoSettleOnMerge: false }),
+    ).toBeNull();
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({
+        ...input,
+        pullRequest: { state: "merged", mergedAt: DateTime.formatIso(at(-3 * 60 * 60 * 1_000)) },
+      }),
+    ).toBeNull();
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({
+        ...input,
+        thread: shell(),
+        pullRequest: { state: "closed", closedAt: DateTime.formatIso(at(-1)) },
+        autoSettleOnMerge: false,
+      }),
+    ).toEqual(shell().createdAt);
   });
 });
 
@@ -1254,6 +1492,39 @@ describe("isSnoozed", () => {
         NOW_MS,
       ),
     ).toBe(false);
+  });
+  it("keeps a run completed after snoozing parked until the timer or a merge", () => {
+    const thread = shell({
+      ...snoozed,
+      status: "completed",
+      latestRunRequestedAt: at(-2 * DAY_MS + 1),
+      latestRunStartedAt: at(-DAY_MS - 1),
+      latestRunCompletedAt: at(-DAY_MS),
+    });
+
+    const input = {
+      thread,
+      pullRequest: { state: "merged" as const, mergedAt: DateTime.formatIso(at(-1)) },
+      nowMs: NOW_MS,
+      autoSettleAfterDays: 0,
+      autoSettleOnMerge: true,
+    };
+    expect(ThreadSettlementService.isSnoozed(thread, NOW_MS)).toBe(true);
+    expect(ThreadSettlementService.resolveAutoSettlementAt(input)).toEqual(at(-DAY_MS));
+    const reopened = { ...thread, settledOverride: "active" as const };
+    expect(ThreadSettlementService.resolveAutoSettlementAt({ ...input, thread: reopened })).toEqual(
+      at(-DAY_MS),
+    );
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({
+        ...input,
+        thread: reopened,
+        pullRequest: { state: "merged", mergedAt: DateTime.formatIso(at(-3 * DAY_MS)) },
+      }),
+    ).toBeNull();
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({ ...input, pullRequest: null }),
+    ).toBeNull();
   });
 });
 

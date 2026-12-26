@@ -2,7 +2,7 @@ import {
   resolveProviderPrivacy,
   type ProviderPrivacyCategory,
   type ProviderPrivacySettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPrivacy";
 import {
   planProviderPrivacySync,
   providerPrivacySources,

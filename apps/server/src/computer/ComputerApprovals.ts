@@ -9,8 +9,8 @@ import type {
   ComputerApprovalState,
   ComputerApprovalTakeResult,
   ComputerTaskId,
-} from "@t3tools/contracts";
-import { ComputerApprovalLimitError } from "@t3tools/contracts";
+} from "@t3tools/contracts/computer";
+import { ComputerApprovalLimitError } from "@t3tools/contracts/computer";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

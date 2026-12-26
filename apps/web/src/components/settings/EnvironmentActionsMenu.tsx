@@ -1,4 +1,5 @@
-import type { EnvironmentId, ServerConfig } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { EllipsisIcon, PencilIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { serverEnvironment } from "../../state/server";

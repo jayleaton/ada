@@ -22,7 +22,7 @@ vi.mock(import("@effect/atom-react"), async (original) => ({
 vi.mock("../../hooks/useThreadVisitedMigration", () => ({ useThreadVisitedMigration: () => {} }));
 vi.mock("../../state/server", () => ({ primaryServerKeybindingsAtom: {}, serverEnvironment: {} }));
 vi.mock("../../hooks/useSettings", async () => {
-  const { DEFAULT_CLIENT_SETTINGS } = await import("@t3tools/contracts");
+  const { DEFAULT_CLIENT_SETTINGS } = await import("@t3tools/contracts/settings");
   return {
     useLegacySidebarEnabled: () => false,
     useEnvironmentIdentificationMode: () => "none",

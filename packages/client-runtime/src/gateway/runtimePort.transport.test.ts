@@ -1,8 +1,8 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2ShellStreamItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -14,7 +14,10 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { Rpc, RpcClient, RpcGroup, RpcMessage } from "effect/rpc";
+import * as Rpc from "effect/rpc/Rpc";
+import * as RpcClient from "effect/rpc/RpcClient";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import type * as RpcMessage from "effect/rpc/RpcMessage";
 import { gatewayEventFromV2 } from "./runtimePort.ts";
 import { v2ThreadShell } from "../state/orchestrationV2TestFixtures.ts";
 import { subscribe } from "../rpc/client.ts";

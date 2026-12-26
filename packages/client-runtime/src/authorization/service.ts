@@ -1,8 +1,6 @@
-import {
-  type ClientConnectionMethod,
-  EnvironmentId,
-  type ExecutionEnvironmentDescriptor,
-} from "@t3tools/contracts";
+import type { ClientConnectionMethod } from "@t3tools/contracts/baseSchemas";
+import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   resolveDirectBearerWebSocketConnection,
   resolveRemoteWebSocketConnectionUrl,
@@ -185,5 +183,3 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
 
 export const layerWithOptions = (options: RemoteEnvironmentAuthorizationOptions = {}) =>
   Layer.effect(RemoteEnvironmentAuthorization, makeWithOptions(options));
-
-export const layer = layerWithOptions();

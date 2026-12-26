@@ -25,12 +25,14 @@ import {
   AuthAccessReadScope,
   AuthOrchestrationOperateScope,
   AuthSettingsWriteScope,
-  type EnvironmentId,
-  isManagedSettingPath,
+} from "@t3tools/contracts/auth";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
+import {
   type NetworkApp,
   type NetworkAppAccess,
   type TailnetDeviceAccess,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/tailnetDevices";
 import * as DateTime from "effect/DateTime";
 import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";

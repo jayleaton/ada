@@ -6,6 +6,12 @@ import { msg } from "gt-react-native";
 import { markedTextEnglish, type MarkedText } from "@t3tools/client-runtime/errors";
 
 const MOBILE_PAIRING_URL_PARAM = "pairingUrl";
+const MOBILE_PAIRING_DEEP_LINK_PROTOCOLS = new Set([
+  "t3code:",
+  "t3code-personal:",
+  "t3code-personal-dev:",
+  "t3code-personal-preview:",
+]);
 
 function isIpLiteral(host: string): boolean {
   try {
@@ -88,11 +94,7 @@ export function extractPairingUrlFromQrPayload(payload: string): string {
 
   try {
     const url = new URL(trimmed);
-    if (
-      ["t3code:", "t3code-personal:", "t3code-personal-dev:", "t3code-personal-preview:"].includes(
-        url.protocol,
-      )
-    ) {
+    if (MOBILE_PAIRING_DEEP_LINK_PROTOCOLS.has(url.protocol)) {
       const pairingUrl = url.searchParams.get(MOBILE_PAIRING_URL_PARAM)?.trim() ?? "";
       if (pairingUrl.length > 0) {
         return pairingUrl;

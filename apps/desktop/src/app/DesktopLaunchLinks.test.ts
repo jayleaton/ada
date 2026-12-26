@@ -5,11 +5,13 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodePathLayer from "@effect/platform-node/NodePath";
 import { codexAuthHandoffUrl, readCodexAuthDelivery } from "@t3tools/shared/codexAuthHandoff";
-import { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Ref from "effect/Ref";
 import { afterAll, beforeEach, vi } from "vite-plus/test";
 
 const stateDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-desktop-launch-links-"));
@@ -25,6 +27,7 @@ import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as DesktopLaunchLinks from "./DesktopLaunchLinks.ts";
+import * as DesktopState from "./DesktopState.ts";
 import * as DesktopWebLinks from "./DesktopWebLinks.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopPreReadyFileSystem from "./DesktopPreReadyFileSystem.ts";
@@ -165,6 +168,7 @@ describe("DesktopLaunchLinks", () => {
         "requestSingleInstanceLock",
         "on:second-instance",
         "on:open-url",
+        "on:open-file",
       ]);
     },
   );
@@ -202,10 +206,61 @@ describe("DesktopLaunchLinks", () => {
         Effect.provideService(ElectronApp.ElectronApp, electronApp),
         Effect.provideService(ElectronDialog.ElectronDialog, ignoreDialog),
         Effect.provideService(ElectronWindow.ElectronWindow, electronWindow),
+        Effect.provide(DesktopState.layer),
         Effect.provideService(DesktopWebLinks.DesktopWebLinks, ignoreWebLinks),
       );
     },
   );
+
+  it.effect("reopens a launch that arrives while shutdown has closed every window", () => {
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const relaunches: Array<unknown> = [];
+    const reveal = vi.fn();
+    const revealed = Promise.withResolvers<void>();
+    const electronApp = {
+      on: (eventName: string, listener: (...args: unknown[]) => void) =>
+        Effect.sync(() => {
+          listeners.set(eventName, listener);
+        }),
+      relaunch: (options: unknown) => Effect.sync(() => relaunches.push(options)),
+    } as unknown as ElectronApp.ElectronApp["Service"];
+    const electronWindow = {
+      currentMainOrFirst: Effect.succeedSome({ id: 1 }),
+      reveal: () =>
+        Effect.sync(() => {
+          reveal();
+          revealed.resolve();
+        }),
+    } as unknown as ElectronWindow.ElectronWindow["Service"];
+    const launcher = { stageLabel: "Dev", execPath: "/opt/T3 Code/t3code" };
+
+    return Effect.gen(function* () {
+      const launchLinks = yield* DesktopLaunchLinks.DesktopLaunchLinks;
+      const state = yield* DesktopState.DesktopState;
+      yield* launchLinks.configure();
+      // A restart or update install also sets quitting, but keeps the window and owns the exit.
+      yield* Ref.set(state.quitting, true);
+      listeners.get("second-instance")!({}, ["t3code"], "/tmp", launcher);
+      yield* Effect.promise(() => revealed.promise);
+      assert.deepEqual(relaunches, []);
+      assert.equal(reveal.mock.calls.length, 1);
+
+      yield* Ref.set(state.quitClosedWindows, true);
+      listeners.get("second-instance")!({}, ["t3code", "--flag"], "/tmp", launcher);
+      listeners.get("second-instance")!({}, ["t3code", "--again"], "/tmp", launcher);
+
+      assert.deepEqual(relaunches, [{ execPath: launcher.execPath, args: ["--flag"] }]);
+      assert.equal(reveal.mock.calls.length, 1);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(layerLaunchLinks(true, [], "darwin", undefined, undefined, listeners)),
+      Effect.provideService(ElectronApp.ElectronApp, electronApp),
+      Effect.provideService(ElectronDialog.ElectronDialog, ignoreDialog),
+      Effect.provideService(ElectronWindow.ElectronWindow, electronWindow),
+      Effect.provide(DesktopState.layer),
+      Effect.provideService(DesktopWebLinks.DesktopWebLinks, ignoreWebLinks),
+    );
+  });
 
   it.effect("delivers each queued startup link once, before later links", () => {
     const listeners = new Map<string, (...args: unknown[]) => void>();
@@ -227,13 +282,14 @@ describe("DesktopLaunchLinks", () => {
       listeners.get("second-instance")?.({}, ["t3", first]);
       listeners.get("second-instance")?.({}, ["t3", second]);
       listeners.get("open-url")?.({ preventDefault: () => undefined }, launchPair);
+      listeners.get("open-file")?.({ preventDefault: () => undefined }, "/tmp/page.html");
       assert.deepEqual(received, []);
 
       yield* launchLinks.configure();
       listeners.get("second-instance")!({}, ["t3", later]);
       yield* Effect.promise(() => delivered.promise);
 
-      assert.deepEqual(received, [launchPair, first, second, later]);
+      assert.deepEqual(received, [launchPair, "file:///tmp/page.html", first, second, later]);
     }).pipe(
       Effect.scoped,
       Effect.provide(layerLaunchLinks(true, [], "darwin", undefined, undefined, listeners)),
@@ -243,6 +299,7 @@ describe("DesktopLaunchLinks", () => {
         ElectronWindow.ElectronWindow,
         {} as ElectronWindow.ElectronWindow["Service"],
       ),
+      Effect.provide(DesktopState.layer),
       Effect.provideService(
         DesktopWebLinks.DesktopWebLinks,
         DesktopWebLinks.DesktopWebLinks.of({
@@ -393,6 +450,7 @@ describe("DesktopLaunchLinks", () => {
       Effect.provideService(ElectronApp.ElectronApp, electronApp),
       Effect.provideService(ElectronDialog.ElectronDialog, electronDialog),
       Effect.provideService(ElectronWindow.ElectronWindow, electronWindow),
+      Effect.provide(DesktopState.layer),
       Effect.provideService(DesktopWebLinks.DesktopWebLinks, ignoreWebLinks),
     );
   });
@@ -439,6 +497,7 @@ it.effect(
       Effect.provideService(ElectronApp.ElectronApp, electronApp),
       Effect.provideService(ElectronDialog.ElectronDialog, ignoreDialog),
       Effect.provideService(ElectronWindow.ElectronWindow, electronWindow),
+      Effect.provide(DesktopState.layer),
       Effect.provideService(DesktopWebLinks.DesktopWebLinks, ignoreWebLinks),
     );
   },
@@ -525,6 +584,7 @@ it.effect.each(["startup", "open-url", "early-second-instance"] as const)(
           ElectronWindow.ElectronWindow,
           {} as ElectronWindow.ElectronWindow["Service"],
         ),
+        Effect.provide(DesktopState.layer),
         Effect.provideService(DesktopWebLinks.DesktopWebLinks, ignoreWebLinks),
       );
     }),
@@ -575,6 +635,7 @@ it.effect("hands web and app links to the renderer and leaves other links alone"
         ElectronWindow.ElectronWindow,
         {} as ElectronWindow.ElectronWindow["Service"],
       ),
+      Effect.provide(DesktopState.layer),
       Effect.provideService(
         DesktopWebLinks.DesktopWebLinks,
         DesktopWebLinks.DesktopWebLinks.of({

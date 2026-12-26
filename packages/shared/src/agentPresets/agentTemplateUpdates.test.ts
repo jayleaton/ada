@@ -1,7 +1,8 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Reads the fixture preset folder the way a bundler sees it.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { toAgentSkillStub, agentSkillDigest, type McpGatewayProfile } from "@t3tools/contracts";
+import { toAgentSkillStub, agentSkillDigest } from "@t3tools/contracts/agentSkills";
+import { type McpGatewayProfile } from "@t3tools/contracts/settings";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 

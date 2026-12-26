@@ -1,4 +1,4 @@
-import type { AgentGatewayStatus } from "@t3tools/contracts";
+import type { AgentGatewayStatus } from "@t3tools/contracts/mcpGateway";
 
 /** One word or two for the server-hosted gateway, as web and mobile show it. */
 export function agentGatewayStatusLabel(status: AgentGatewayStatus): string {

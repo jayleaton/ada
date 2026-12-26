@@ -5,13 +5,15 @@ import {
   AgentSkillResources,
   isAgentSkillStub,
   withoutAgentSkillTransportFields,
-  McpGatewayProfile,
-  type McpGatewayProfile as McpGatewayProfileType,
-  TrimmedNonEmptyString,
   type AgentSkill,
   type AgentSkillResource,
   type AgentTemplateRecord,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentSkills";
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import {
+  McpGatewayProfile,
+  type McpGatewayProfile as McpGatewayProfileType,
+} from "@t3tools/contracts/settings";
 import * as Schema from "effect/Schema";
 import { parse as parseYaml } from "yaml";
 import { legacyAgentIcon } from "../agentIcons.ts";

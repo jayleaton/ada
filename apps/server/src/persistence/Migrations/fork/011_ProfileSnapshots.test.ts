@@ -1,8 +1,7 @@
 import { assert, it } from "@effect/vitest";
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -10,11 +9,7 @@ import { profileSnapshotContentHash } from "../../../orchestration-v2/ProfileSna
 import { runMigrations } from "../../Migrations.ts";
 import * as OrchestrationEventStore from "../../OrchestrationEventStore.ts";
 
-const layer = it.layer(
-  OrchestrationEventStore.layer.pipe(
-    Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
-  ),
-);
+const layer = it.layer(NodeSqliteClient.layer({ filename: ":memory:" }));
 
 const at = "2026-10-24T00:00:00.000Z";
 const skill = (name: string) => ({
@@ -70,7 +65,6 @@ layer("fork/011_ProfileSnapshots", (it) => {
   it.effect("moves inline profile content into hashed rows that legacy events resolve to", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const events = yield* OrchestrationEventStore.OrchestrationEventStore;
       yield* runMigrations({ toForkMigrationInclusive: 10 });
 
       // A projected thread, and a created thread whose projection was never written.
@@ -128,26 +122,29 @@ layer("fork/011_ProfileSnapshots", (it) => {
       assert.deepEqual(slimTables, []);
 
       // Stored events keep their inline copies and decode to the stored rows' hashes.
-      for (const [threadId, content] of [
-        ["thread-projected", reviewer],
-        ["thread-unprojected", writer],
-      ] as const) {
-        const decoded = yield* Stream.runCollect(
-          events.readAgentEvents({ threadId: ThreadId.make(threadId) }),
-        );
-        assert.isNotEmpty(decoded);
-        for (const { event } of decoded) {
-          assert.deepInclude(event.payload, {
-            profileSnapshot: {
-              profileId: "agent",
-              profileName: "Agent",
-              revision: 1,
-              effectiveSource,
-              contentHash: profileSnapshotContentHash(content),
-            },
-          });
+      yield* Effect.gen(function* () {
+        const events = yield* OrchestrationEventStore.OrchestrationEventStore;
+        for (const [threadId, content] of [
+          ["thread-projected", reviewer],
+          ["thread-unprojected", writer],
+        ] as const) {
+          const decoded = yield* Stream.runCollect(
+            events.readAgentEvents({ threadId: ThreadId.make(threadId) }),
+          );
+          assert.isNotEmpty(decoded);
+          for (const { event } of decoded) {
+            assert.deepInclude(event.payload, {
+              profileSnapshot: {
+                profileId: "agent",
+                profileName: "Agent",
+                revision: 1,
+                effectiveSource,
+                contentHash: profileSnapshotContentHash(content),
+              },
+            });
+          }
         }
-      }
+      }).pipe(Effect.provide(OrchestrationEventStore.layer), Effect.scoped);
     }),
   );
 });

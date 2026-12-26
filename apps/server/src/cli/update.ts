@@ -1,4 +1,5 @@
-import { AuthEnvironmentMaintainScope, EnvironmentHttpApi } from "@t3tools/contracts";
+import { AuthEnvironmentMaintainScope } from "@t3tools/contracts/auth";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
 import { APP_NAME, CLI_COMMAND, LEGACY_CLI_COMMAND } from "@t3tools/shared/branding";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { powerShellOnly, shellCommandPath } from "@t3tools/shared/shell";
@@ -13,7 +14,6 @@ import {
   updateFeedFileName,
   type CliReleaseChannel,
 } from "@t3tools/shared/cliRelease";
-import { fromYaml } from "@t3tools/shared/schemaYaml";
 import * as Console from "effect/Console";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -22,14 +22,16 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { Argument, Command, Flag, GlobalFlag, Prompt } from "effect/cli";
-import {
-  FetchHttpClient,
-  HttpClient,
-  HttpClientError,
-  HttpClientRequest,
-  HttpClientResponse,
-} from "effect/http";
+import * as Argument from "effect/cli/Argument";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
+import * as GlobalFlag from "effect/cli/GlobalFlag";
+import * as Prompt from "effect/cli/Prompt";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientError from "effect/http/HttpClientError";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 
 import packageJson from "../../package.json" with { type: "json" };
@@ -69,6 +71,7 @@ import {
   readPersistedServerRuntimeState,
 } from "../serverRuntimeState.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
+import { followLauncherSymlinks } from "./invocation.ts";
 import { createUpdateProgress } from "./updateProgress.ts";
 import * as CliService from "./service.ts";
 
@@ -220,6 +223,7 @@ export const resolveMirrorVersion = Effect.fn("cli.update.resolve_mirror")(funct
       orElse: () => Effect.fail(unreadable),
     }),
   );
+  const { fromYaml } = yield* Effect.promise(() => import("@t3tools/shared/schemaYaml"));
   const { version } = yield* Schema.decodeEffect(
     fromYaml(Schema.Struct({ version: Schema.String })),
   )(body).pipe(Effect.mapError(() => unreadable));
@@ -404,8 +408,12 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
         ),
       ),
     );
-  // argv0 names the runtime, not the script that ran it, so repoint every one that runs it.
-  const launchers = yield* findPosixLaunchers({ launchedAs: input.launchedAs, versionsDir });
+  // Keep outer aliases intact. A legacy launcher is the link that points into runtime/versions.
+  const legacy = yield* followLauncherSymlinks(input.launchedAs);
+  const launchers = yield* findPosixLaunchers({
+    launchedAs: legacy?.launcher ?? input.launchedAs,
+    versionsDir,
+  });
   for (const launcher of launchers) yield* repoint(launcher);
   yield* repointSiblings(
     launchers,

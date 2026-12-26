@@ -7,11 +7,9 @@ import {
   resolveGatewayProfileModelSelection,
 } from "@t3tools/client-runtime/gateway";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import {
-  ProviderInstanceId,
-  type McpGatewayProfile,
-  type ThreadProfileSelection,
-} from "@t3tools/contracts";
+import { type ThreadProfileSelection } from "@t3tools/contracts/agentProfile";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type McpGatewayProfile } from "@t3tools/contracts/settings";
 import { withReasoningEffortOption } from "@t3tools/shared/model";
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { useEnvironmentProviders, useEnvironments } from "../../state/environments";

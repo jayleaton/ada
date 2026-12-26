@@ -1,10 +1,7 @@
 import { useEffect, useRef } from "react";
-import {
-  mergeAgentLibraries,
-  type AgentSkill,
-  type EnvironmentId,
-  type ServerSettingsPatch,
-} from "@t3tools/contracts";
+import { type AgentSkill } from "@t3tools/contracts/agentSkills";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { mergeAgentLibraries, type ServerSettingsPatch } from "@t3tools/contracts/settings";
 import {
   agentLibrarySources,
   loadAgentSkills,

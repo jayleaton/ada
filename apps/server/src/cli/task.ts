@@ -1,10 +1,11 @@
 import { CLI_COMMAND } from "@t3tools/shared/branding";
-import { ThreadTaskListResult, type ThreadTaskView } from "@t3tools/contracts";
+import { ThreadTaskListResult, type ThreadTaskView } from "@t3tools/contracts/threadTask";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Argument, Command } from "effect/cli";
+import * as Argument from "effect/cli/Argument";
+import * as Command from "effect/cli/Command";
 
 import { projectLocationFlags } from "./config.ts";
 import {

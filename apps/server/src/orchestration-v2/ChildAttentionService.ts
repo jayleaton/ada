@@ -1,6 +1,5 @@
+import { CommandId, MessageId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
-  MessageId,
   type OrchestrationV2AppThread,
   type OrchestrationV2ChildAttention,
   type OrchestrationV2ChildAttentionReport,
@@ -8,9 +7,8 @@ import {
   type OrchestrationV2Notification,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
-  type ThreadId,
   threadParentRelationship,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import {
   childAttention,
   childAttentionIsActionable,

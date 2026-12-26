@@ -5,25 +5,12 @@ import {
   type GatewayRuntimePort,
 } from "@t3tools/client-runtime/gateway";
 import type * as Cause from "effect/Cause";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type PeerLink } from "@t3tools/contracts/peerLink";
 import {
-  type EnvironmentId,
-  type GatewayScope,
-  McpGatewayRelayCalls,
-  McpGatewayUnavailableError,
-  NETWORK_ACCESS_CEILING,
   NETWORK_APP_SUBJECT_PREFIX,
-  toMcpGatewayRelayJson,
-  type McpGatewayRelayArgs,
-  type McpGatewayRelayEvent,
-  type McpGatewayRelayGrants,
-  type McpGatewayRelayMethod,
-  type McpGatewayRelayResponse,
-  type McpGatewayRelayResult,
-  type PeerLink,
   type TailnetDeviceAccess,
-  THREAD_TASK_WATCH_MAX_MS,
-  ThreadTaskError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/tailnetDevices";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
@@ -42,6 +29,20 @@ import * as PeerLinks from "../peer/PeerLinks.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { DESKTOP_APP_SUBJECT } from "../auth/PairingGrantStore.ts";
 import { APP_NAME } from "@t3tools/shared/branding";
+import {
+  GatewayScope,
+  McpGatewayRelayCalls,
+  McpGatewayRelayEvent,
+  McpGatewayRelayGrants,
+  McpGatewayRelayResponse,
+  McpGatewayUnavailableError,
+  NETWORK_ACCESS_CEILING,
+  toMcpGatewayRelayJson,
+  type McpGatewayRelayArgs,
+  type McpGatewayRelayMethod,
+  type McpGatewayRelayResult,
+} from "@t3tools/contracts/mcpGateway";
+import { THREAD_TASK_WATCH_MAX_MS, ThreadTaskError } from "@t3tools/contracts/threadTask";
 
 const unavailable = (message: string) => new McpGatewayUnavailableError({ message });
 const decodeTaskError = Schema.decodeUnknownOption(ThreadTaskError);

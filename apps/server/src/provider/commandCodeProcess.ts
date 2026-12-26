@@ -1,8 +1,9 @@
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import type { ProviderPrivacySource } from "@t3tools/contracts";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import type { ProviderPrivacySource } from "@t3tools/contracts/providerPrivacy";
 import {
   DO_NOT_TRACK_TABLE,
   withProviderPrivacyEnvironment,

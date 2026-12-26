@@ -1,4 +1,4 @@
-import type { ComputerAction, ComputerVerdict } from "@t3tools/contracts";
+import type { ComputerAction, ComputerVerdict } from "@t3tools/contracts/computer";
 import { assert, it } from "@effect/vitest";
 
 import * as ComputerPolicy from "./ComputerPolicy.ts";

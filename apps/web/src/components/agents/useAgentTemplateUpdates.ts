@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import type { AgentSkill } from "@t3tools/contracts";
+import type { AgentSkill } from "@t3tools/contracts/agentSkills";
 import {
   agentTemplateUpdateStubs,
   agentTemplateUpdates,

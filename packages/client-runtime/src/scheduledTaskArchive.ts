@@ -4,7 +4,7 @@ import {
   scheduledTaskTarget,
   type ScheduledTask,
   type ScheduledTaskTarget,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scheduledTask";
 
 export function isScheduledTaskArchived(task: Pick<ScheduledTask, "archivedAt">): boolean {
   return task.archivedAt != null;

@@ -8,15 +8,18 @@ import type {
   AuthClientMetadata,
   AuthEnvironmentScope,
   ServerAuthSessionMethod,
-  AuthSessionId,
   AuthSessionState,
-} from "@t3tools/contracts";
-import { EnvironmentHttpCommonError, PRIMARY_LOCAL_ENVIRONMENT_ID } from "@t3tools/contracts";
-import type { EnvironmentHttpCommonError as EnvironmentHttpCommonErrorType } from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import type { AuthSessionId } from "@t3tools/contracts/baseSchemas";
+import {
+  EnvironmentHttpCommonError,
+  type EnvironmentHttpCommonError as EnvironmentHttpCommonErrorType,
+} from "@t3tools/contracts/environmentHttp";
+import { PRIMARY_LOCAL_ENVIRONMENT_ID } from "@t3tools/contracts/ipc";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { HttpClientError } from "effect/http";
+import * as HttpClientError from "effect/http/HttpClientError";
 
 import {
   getPairingTokenFromUrl,
@@ -24,6 +27,7 @@ import {
 } from "@t3tools/shared/remote";
 
 import { PrimaryEnvironmentHttpClient } from "./httpClient";
+import { readDesktopPrimaryBearerToken } from "./desktopAuth";
 import { runPrimaryHttp } from "../../lib/runtime";
 import { getMessages, msg } from "gt-react";
 
@@ -170,7 +174,6 @@ export interface ServerClientSessionRecord {
   readonly connected: boolean;
   readonly current: boolean;
 }
-
 type ServerAuthGateState =
   | { status: "authenticated" }
   | {
@@ -216,22 +219,40 @@ function getDesktopBootstrapCredential(): string | null {
     : null;
 }
 
+/** Asks once. Another device can revoke the desktop app's session; then the app signs in again. */
+export const requestSessionStateEffect = Effect.gen(function* () {
+  const client = yield* PrimaryEnvironmentHttpClient;
+  const request = client.auth.session({ headers: {} });
+  // Read first, so a token another caller has since replaced is not dropped too. The requests
+  // read it themselves and report why it can't be loaded.
+  const token = yield* Effect.promise(() => readDesktopPrimaryBearerToken().catch(() => null));
+  const session = yield* request;
+  if (session.authenticated || !token) return session;
+  yield* Effect.promise(
+    () =>
+      window.desktopBridge?.getLocalEnvironmentBearerToken(token).catch(() => null) ??
+      Promise.resolve(null),
+  );
+  return yield* request;
+});
+
 // A browser gives up so a stalled server reaches the error screen. Desktop shows a
 // recovery window if its backend fails, so it waits out startup; it withholds the
 // bootstrap token until ready, so the bridge, not the token, marks desktop.
 const SESSION_STATE_FETCH_TIMEOUT_MS = 5_000;
 const SESSION_STATE_RETRY_TIMEOUT_MS = 3_000;
 
+async function requestSessionState(): Promise<AuthSessionState> {
+  return runPrimaryHttp(
+    requestSessionStateEffect.pipe(Effect.timeout(SESSION_STATE_FETCH_TIMEOUT_MS)),
+  );
+}
+
 export async function fetchSessionState(): Promise<AuthSessionState> {
   return retryTransientBootstrap(
     async () => {
       try {
-        return await runPrimaryHttp(
-          PrimaryEnvironmentHttpClient.pipe(
-            Effect.flatMap((client) => client.auth.session({ headers: {} })),
-            Effect.timeout(SESSION_STATE_FETCH_TIMEOUT_MS),
-          ),
-        );
+        return await requestSessionState();
       } catch (error) {
         throw PrimaryEnvironmentRequestError.fromCause({
           operation: "fetch-session-state",

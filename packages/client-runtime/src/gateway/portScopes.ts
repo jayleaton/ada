@@ -1,4 +1,4 @@
-import type { GatewayScope } from "@t3tools/contracts";
+import type { GatewayScope } from "@t3tools/contracts/mcpGatewaySettings";
 
 import type { GatewayGrants } from "./bridgeClient.ts";
 import type { GatewayRuntimePort } from "./port.ts";

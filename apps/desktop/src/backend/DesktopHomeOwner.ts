@@ -12,6 +12,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import type * as Electron from "electron";
 
 import { APP_NAME, CLI_COMMAND, LEGACY_CLI_COMMAND } from "@t3tools/shared/branding";
 import { cliInstallCommand } from "@t3tools/shared/cliRelease";
@@ -225,12 +226,42 @@ export const awaitHomeAvailable = Effect.fn("DesktopHomeOwner.awaitHomeAvailable
   return true;
 });
 
+/**
+ * For a home whose owner is unknown. `baseDir` is the Ada home itself (not its `userdata`), or null
+ * when the backend's home is not known here, as for a WSL distro without an absolute T3CODE_HOME.
+ */
+export const unknownHomeOwnerMessage = (baseDir: string | null): string => {
+  const baseDirFlag = baseDir === null ? "`--base-dir`" : `\`--base-dir "${baseDir}"\``;
+  return `Another ${APP_NAME} server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try \`${LEGACY_CLI_COMMAND} update\`. If the older launcher cannot update, run \`${LEGACY_CLI_COMMAND} service uninstall\` and optionally reinstall with \`${LEGACY_CLI_COMMAND} service install\` from a current CLI. If the CLI is missing or outdated, install it with \`${cliInstallCommand("posix")}\`, and pass ${baseDirFlag} with the service's ${APP_NAME} home to each command. Then reopen ${APP_NAME}. You can also set a separate T3CODE_HOME and pair with the running server.`;
+};
+
 /** `command` is the runnable CLI from DesktopCliCommand; without one the copy names the CLI generically. */
-export const homeOwnedMessage = (
+export function homeOwnedMessage(
   owner: Option.Option<HomeOwner>,
   command: string | undefined,
   platform: NodeJS.Platform,
-): string => {
+): string;
+/** Older call shape that names the home directly; used by upstream's own tests. */
+export function homeOwnedMessage(owner: Option.Option<HomeOwner>, baseDir: string): string;
+export function homeOwnedMessage(
+  owner: Option.Option<HomeOwner>,
+  commandOrBaseDir: string | undefined,
+  platform?: NodeJS.Platform,
+): string {
+  if (platform === undefined) {
+    const baseDir = commandOrBaseDir ?? "";
+    const uninstallCommand = `${LEGACY_CLI_COMMAND} service uninstall --base-dir "${baseDir}"`;
+    return Option.match(owner, {
+      onNone: () => unknownHomeOwnerMessage(baseDir),
+      onSome: (owner) => {
+        if (owner.serviceManaged) {
+          return `The ${APP_NAME} background service is using this ${APP_NAME} home (PID ${owner.pid}, port ${owner.port}${owner.serverVersion ? `, version ${owner.serverVersion}` : ""}). Stop it with \`${uninstallCommand}\` and reopen ${APP_NAME}. You can also set a separate T3CODE_HOME and pair with the running server.`;
+        }
+        return `Another ${APP_NAME} server (for example \`${LEGACY_CLI_COMMAND} serve\`, or one started over SSH) is using this ${APP_NAME} home (PID ${owner.pid}, port ${owner.port}${owner.serverVersion ? `, version ${owner.serverVersion}` : ""}). If an ${APP_NAME} app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen ${APP_NAME}. You can also set a separate T3CODE_HOME and pair with the running server.`;
+      },
+    });
+  }
+  const command = commandOrBaseDir;
   const run = (subcommand: string) =>
     command === undefined ? `\`${subcommand}\`` : `\`${command} ${subcommand}\``;
   const where =
@@ -253,4 +284,16 @@ export const homeOwnedMessage = (
       return `${kind} is using this ${APP_NAME} home (PID ${owner.pid}, port ${owner.port}${version}).${where} ${stop}, and reopen ${APP_NAME}. You can also set a separate T3CODE_HOME and pair with the running server.`;
     },
   });
-};
+}
+
+export const TURN_OFF_LOCAL_ENVIRONMENT_RESPONSE = 0;
+
+/** Offers to open without a local server while the background service owns this Ada home. */
+export const serviceOwnedHomePrompt = (): Electron.MessageBoxOptions => ({
+  type: "warning",
+  message: "Turn off local environment?",
+  detail: `The background service is already running, so ${APP_NAME} can't start its own server. The service keeps running, and you can connect to it in Settings → Environments.`,
+  buttons: ["Turn off and open", "Quit"],
+  defaultId: TURN_OFF_LOCAL_ENVIRONMENT_RESPONSE,
+  cancelId: 1,
+});

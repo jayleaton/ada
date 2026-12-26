@@ -1,4 +1,4 @@
-import { McpGatewayUnavailableError } from "@t3tools/contracts";
+import { McpGatewayUnavailableError } from "@t3tools/contracts/mcpGateway";
 import { createManagedGatewayHost } from "@t3tools/mcp-gateway/managedHost";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

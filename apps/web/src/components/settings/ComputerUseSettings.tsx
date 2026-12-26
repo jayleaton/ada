@@ -1,19 +1,17 @@
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  COMPUTER_LIMITS,
   DEFAULT_SERVER_SETTINGS,
   type ComputerGrounderConfig,
   type ComputerGrounderKind,
-  type ComputerHostView,
-  type EnvironmentId,
   type ServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
 import { msg, mSource, T, useGT, useMessages, Var } from "gt-react";
 import { RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
 import type { MessageResolver } from "../../i18n/messages";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { isElectron } from "../../env";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import { computerEnvironment, useComputerHosts } from "../../state/computer";
@@ -34,6 +32,7 @@ import {
 } from "./settingsLayout";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import { COMPUTER_LIMITS, ComputerHostView } from "@t3tools/contracts/computer";
 
 const GROUNDER_KINDS: ReadonlyArray<{
   readonly kind: Extract<ComputerGrounderKind, "openai-compatible" | "systemone">;
@@ -494,6 +493,7 @@ function GrounderSection() {
 
 /** One audit line: the event, then the few fields a person needs to read it. */
 function AuditLine({ line }: { readonly line: Readonly<Record<string, unknown>> }) {
+  const m = useMessages();
   const ts = typeof line.ts === "number" ? new Date(line.ts).toISOString() : null;
   const event = typeof line.event === "string" ? line.event : "unknown";
   const goal = typeof line.goal === "string" ? line.goal : null;
@@ -504,7 +504,7 @@ function AuditLine({ line }: { readonly line: Readonly<Record<string, unknown>> 
   return (
     <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 px-3 py-1.5 font-mono text-2xs sm:px-4">
       {ts === null ? null : (
-        <span className="shrink-0 text-muted-foreground">{formatRelativeTimeLabel(ts)}</span>
+        <span className="shrink-0 text-muted-foreground">{formatRelativeTimeLabel(ts, m)}</span>
       )}
       <span className="shrink-0 font-medium">{event}</span>
       {kind === null ? null : <span className="shrink-0 text-muted-foreground">{kind}</span>}

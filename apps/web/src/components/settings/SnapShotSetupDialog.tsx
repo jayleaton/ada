@@ -1,11 +1,8 @@
 import { msg, T, useGT, useMessages } from "gt-react";
 import { PermissionChecklist, PermissionContinueButton } from "../permissions/PermissionChecklist";
 import { usePermissionStatus } from "../permissions/usePermissionStatus";
-import {
-  isModifierPairShortcut,
-  type DesktopSnapShotSetupAction,
-  type DesktopSnapShotState,
-} from "@t3tools/contracts";
+import type { DesktopSnapShotSetupAction, DesktopSnapShotState } from "@t3tools/contracts/ipc";
+import { isModifierPairShortcut } from "@t3tools/contracts/settings";
 import { useState, type ReactNode } from "react";
 import { MacAccessibilityIcon, MacScreenRecordingIcon } from "../Icons";
 import { CaptureShortcutConfig } from "./CaptureShortcutConfig";

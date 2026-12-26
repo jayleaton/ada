@@ -4,7 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   ALLOW_ALL_PROVIDER_PRIVACY_CHOICE,
   DEFAULT_PROVIDER_PRIVACY_CHOICE,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPrivacy";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";

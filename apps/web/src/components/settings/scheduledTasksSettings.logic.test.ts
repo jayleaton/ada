@@ -1,11 +1,11 @@
 import {
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
   ScheduledTaskId,
   ThreadId,
-  type ScheduledTask,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type {
@@ -315,13 +315,33 @@ describe("webhook scheduled tasks", () => {
     expect(scheduleFromDraft(draft)).toEqual({
       type: "webhook",
       signature,
-      dedupe: {},
     });
     expect(scheduleFromDraft({ ...draft, signatureSecret: " new " })).toEqual({
       type: "webhook",
       signature: { ...signature, secret: "new" },
-      dedupe: {},
     });
+  });
+
+  it("omits untouched dedupe settings when renaming a webhook", () => {
+    const dedupe = {
+      replayKey: "{{headers.delivery-id}}",
+      coalesceKey: "{{body.id}}",
+      coalesceWindowSeconds: 120,
+    };
+    const draft = taskToDraft({
+      ...webhookTask,
+      schedule: { type: "webhook", signature, dedupe },
+    });
+    expect(scheduleFromDraft({ ...draft, title: "Renamed" })).toStrictEqual({
+      type: "webhook",
+      signature,
+    });
+    expect(scheduleFromDraft({ ...draft, coalesceWindowSeconds: "240" })).toMatchObject({
+      dedupe: { ...dedupe, coalesceWindowSeconds: 240 },
+    });
+    expect(
+      scheduleFromDraft({ ...draft, replayKey: "", coalesceKey: "", coalesceWindowSeconds: "" }),
+    ).toStrictEqual({ type: "webhook", signature, dedupe: {} });
   });
 
   it("sends filters only when the form changed them", () => {
@@ -347,6 +367,26 @@ describe("webhook scheduled tasks", () => {
         filters: [{ id: "f1", path: "body.action", op: "in", value: " , " }],
       }),
     ).toBeNull();
+  });
+
+  it("keeps untouched legacy filter paths when editing other fields, but rejects submitting them", () => {
+    const draft = taskToDraft({
+      ...webhookTask,
+      schedule: {
+        type: "webhook",
+        signature,
+        filters: [{ path: "body.action.", op: "exists" }],
+      },
+    });
+    expect(scheduleFromDraft({ ...draft, title: "Renamed" })).not.toHaveProperty("filters");
+    expect(scheduleFromDraft({ ...draft, title: "Renamed" }, undefined, true)).toBeNull();
+    expect(
+      scheduleFromDraft({
+        ...draft,
+        filters: [...draft.filters, { id: "f2", path: "body.repo", op: "exists", value: "" }],
+      }),
+    ).toBeNull();
+    expect(scheduleFromDraft({ ...draft, filters: [] })).toMatchObject({ filters: [] });
   });
 });
 

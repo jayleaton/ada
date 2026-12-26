@@ -1,4 +1,5 @@
-import { EnvironmentId, ThreadId, type DesktopBridge } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type DesktopBridge } from "@t3tools/contracts/ipc";
 import type { AppRouter } from "./router";
 
 export async function openDesktopGatewayThread(

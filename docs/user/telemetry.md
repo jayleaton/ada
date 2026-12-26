@@ -7,6 +7,12 @@ them to your own receiver.
 The provider CLIs Ada runs report to their own vendors. To turn that off, see
 [Provider privacy](./provider-privacy.md).
 
+## Local logs
+
+Local logs stay on the machine that wrote them: the desktop app and servers keep them under
+`~/.t3/userdata/logs` (the Linux background service log is `boot-service.log`), and rotated local
+trace files are summarized by `ada trace summary` ([Diagnostics](./diagnostics.md)).
+
 ## Export diagnostics to your own receiver
 
 To send traces, metrics, or logs to an OpenTelemetry receiver, open

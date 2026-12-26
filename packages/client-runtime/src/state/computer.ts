@@ -1,17 +1,18 @@
-import {
-  type ComputerAction,
-  type ComputerApproval,
-  type ComputerHostView,
-  type ComputerSnapshot,
-  type ComputerTaskView,
-  type EnvironmentId,
-  type ServerConfig,
-  type ThreadId,
-  WS_METHODS,
-} from "@t3tools/contracts";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { type ServerConfig } from "@t3tools/contracts/server";
+import type {
+  ComputerAction,
+  ComputerApproval,
+  ComputerHostView,
+  ComputerSnapshot,
+  ComputerTaskView,
+} from "@t3tools/contracts/computer";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 

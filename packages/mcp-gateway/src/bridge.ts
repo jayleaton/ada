@@ -1,7 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- the gateway is a plain Node process outside the Effect runtime.
 import * as NodeCrypto from "node:crypto";
 
-import { ThreadTaskError } from "@t3tools/contracts";
+import { ThreadTaskError } from "@t3tools/contracts/threadTask";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { WebSocketServer, type WebSocket } from "ws";

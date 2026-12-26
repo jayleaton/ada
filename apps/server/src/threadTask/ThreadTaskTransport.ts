@@ -1,9 +1,4 @@
-import {
-  EnvironmentId,
-  type McpGatewayRelayEvent,
-  type McpGatewayRelayThreadTaskRequest,
-  PEER_THREAD_TASK_TOOL,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -15,6 +10,11 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { McpGatewayBroker } from "../mcp/McpGatewayBroker.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
+import {
+  McpGatewayRelayEvent,
+  McpGatewayRelayThreadTaskRequest,
+  PEER_THREAD_TASK_TOOL,
+} from "@t3tools/contracts/mcpGateway";
 
 export type ThreadTaskRemoteRequest = McpGatewayRelayThreadTaskRequest;
 

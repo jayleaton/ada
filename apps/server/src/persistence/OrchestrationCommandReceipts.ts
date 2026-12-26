@@ -5,7 +5,7 @@ import {
   ProjectId,
   ThreadId,
   TodoId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import * as Context from "effect/Context";

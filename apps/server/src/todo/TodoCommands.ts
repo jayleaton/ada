@@ -1,4 +1,4 @@
-import { type CommandId, type EventId, TodoId } from "@t3tools/contracts";
+import { type CommandId, type EventId, TodoId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";

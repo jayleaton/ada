@@ -3,7 +3,7 @@ import {
   createEnvironmentAgentsAtom,
   type EnvironmentAgents,
 } from "@t3tools/client-runtime/state/agentIdentity";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import { serverEnvironment } from "./server";
 

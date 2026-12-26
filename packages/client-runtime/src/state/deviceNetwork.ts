@@ -1,7 +1,10 @@
-import { type EnvironmentId, type TailnetDevicesSnapshot, WS_METHODS } from "@t3tools/contracts";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { type TailnetDevicesSnapshot } from "@t3tools/contracts/tailnetDevices";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { type DeviceNetworkHost, isTailnetDevicesForbidden } from "../tailnetDevices.ts";

@@ -1,4 +1,5 @@
-import type { OrchestrationV2ParentRelationship, ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ParentRelationship } from "@t3tools/contracts/orchestrationV2";
 
 export interface ThreadParentLink {
   readonly threadId: ThreadId;

@@ -1,9 +1,9 @@
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import {
-  AuthSettingsWriteScope,
   resolveProviderPrivacy,
   type ProviderPrivacyCategory,
   type ProviderPrivacySettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPrivacy";
 import {
   planProviderPrivacySync,
   providerPrivacySources,

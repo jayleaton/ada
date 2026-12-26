@@ -8,7 +8,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import { migrateSkillResources, packSkillResources, callSkillImportTool } from "./skillImport.ts";
-import { AgentSkill, AgentSkillResources } from "@t3tools/contracts";
+import { AgentSkill, AgentSkillResources } from "@t3tools/contracts/agentSkills";
 import * as Schema from "effect/Schema";
 
 const decodeSkill = Schema.decodeUnknownSync(AgentSkill);

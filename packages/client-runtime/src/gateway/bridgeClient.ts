@@ -1,4 +1,4 @@
-import { ThreadTaskError } from "@t3tools/contracts";
+import { ThreadTaskError } from "@t3tools/contracts/threadTask";
 import * as Effect from "effect/Effect";
 import type * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";

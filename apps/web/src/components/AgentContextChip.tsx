@@ -1,4 +1,5 @@
-import type { AgentContextRecord, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { AgentContextRecord } from "@t3tools/contracts/composerContext";
 import { agentChipState } from "@t3tools/client-runtime/state/agentIdentity";
 import { BotIcon } from "lucide-react";
 

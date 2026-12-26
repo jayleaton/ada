@@ -1,17 +1,19 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   TailnetDeviceClientCredential,
   TailnetDeviceOpenInput,
   TailnetDevicesSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/tailnetDevices";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import type { HttpClient } from "effect/http";
-import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import type * as HttpClient from "effect/http/HttpClient";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import {
   type NetworkMemberAttempt,

@@ -1,13 +1,15 @@
 import { connectGatewayBridge, type GatewayBridgeState } from "@t3tools/client-runtime/gateway";
 import {
-  AGENT_GATEWAY_DEFAULT_SCOPES,
   AgentGatewaySettingError,
-  type AgentGatewaySettings,
   type AgentGatewayStatus,
   type AgentGatewayUpdateInput,
+} from "@t3tools/contracts/mcpGateway";
+import {
+  AGENT_GATEWAY_DEFAULT_SCOPES,
+  type AgentGatewaySettings,
   GATEWAY_SCOPE_VALUES,
   type GatewayScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/mcpGatewaySettings";
 import {
   sharedGatewayConfigFromEnvironment,
   sharedGatewayConfiguration,

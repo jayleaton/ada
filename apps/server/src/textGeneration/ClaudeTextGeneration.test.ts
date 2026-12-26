@@ -1,13 +1,13 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   ALLOW_ALL_PROVIDER_PRIVACY_CHOICE,
-  ClaudeSettings,
   DEFAULT_PROVIDER_PRIVACY_CHOICE,
-  DEFAULT_SPEECH_POST_PROCESSING_PROMPT,
-  ProviderInstanceId,
   type ProviderPrivacySource,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPrivacy";
+import { ClaudeSettings } from "@t3tools/contracts/settings";
+import { DEFAULT_SPEECH_POST_PROCESSING_PROMPT } from "@t3tools/contracts/speech";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { createModelSelection } from "@t3tools/shared/model";
 import * as Effect from "effect/Effect";

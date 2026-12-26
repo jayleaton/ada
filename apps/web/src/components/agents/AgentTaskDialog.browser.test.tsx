@@ -1,12 +1,9 @@
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
-import {
-  EnvironmentId,
-  ProjectId,
-  ProviderInstanceId,
-  type McpGatewayProfile,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type McpGatewayProfile } from "@t3tools/contracts/settings";
 import { act, fakeTimers, render, type Screen } from "../../../test/render";
 import { useComposerDraftStore } from "../../composerDraftStore";
 

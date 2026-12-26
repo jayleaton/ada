@@ -1,4 +1,4 @@
-import { AgentSkill } from "@t3tools/contracts";
+import { AgentSkill } from "@t3tools/contracts/agentSkills";
 import * as Schema from "effect/Schema";
 import { it, assert } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";

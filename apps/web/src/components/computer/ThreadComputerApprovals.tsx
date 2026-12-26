@@ -2,7 +2,7 @@ import {
   computerLiveApprovals,
   nextComputerApprovalDeadline,
 } from "@t3tools/client-runtime/state/computer";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 
 import { useNowAfter } from "../../hooks/useDeadline";

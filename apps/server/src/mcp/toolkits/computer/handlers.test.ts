@@ -1,16 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import {
-  type ComputerAction,
-  type ComputerHostConnectInput,
-  type ComputerHostFrame,
-  type ComputerHostId,
-  type ComputerSnapshot,
-  type ComputerTaskId,
-  EnvironmentId,
-  ProviderInstanceId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -20,7 +11,8 @@ import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
-import { McpSchema, McpServer } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as McpServer from "effect/ai/McpServer";
 
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProjectionStore from "../../../orchestration-v2/ProjectionStore.ts";
@@ -31,6 +23,14 @@ import * as ComputerService from "../../../computer/ComputerService.ts";
 import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import { liveThreadsLayer } from "../../McpToolAccess.testkit.ts";
+import {
+  ComputerAction,
+  ComputerHostConnectInput,
+  ComputerHostFrame,
+  ComputerHostId,
+  ComputerSnapshot,
+  ComputerTaskId,
+} from "@t3tools/contracts/computer";
 
 const environmentId = EnvironmentId.make("environment-computer-test");
 const threadId = ThreadId.make("thread-computer-test");

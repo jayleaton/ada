@@ -1,5 +1,5 @@
-import type { ComputerApproval, ComputerTaskView } from "@t3tools/contracts";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { ComputerApproval, ComputerTaskView } from "@t3tools/contracts/computer";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "@effect/vitest";
 
 import { type ComputerActivityEntry, computerStripEntries } from "./computer.ts";

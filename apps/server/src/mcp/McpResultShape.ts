@@ -1,4 +1,4 @@
-import { McpSchema } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
 
 /** Verified Claude/Codex harnesses read structuredContent without enforcing outputSchema;
  * their text copy wastes context. Other clients, including older t3 thread schema decoders,

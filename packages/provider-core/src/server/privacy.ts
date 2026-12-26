@@ -3,7 +3,7 @@ import {
   type ProviderPrivacyCategory,
   type ProviderPrivacyChoice,
   type ProviderPrivacySource,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPrivacy";
 
 /** Env vars a driver sets for each blocked category. */
 export type ProviderPrivacyEnvironmentTable = Partial<

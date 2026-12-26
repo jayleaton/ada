@@ -1,16 +1,15 @@
 import {
   type EnvironmentId,
-  type McpGatewayRelayThread,
-  type McpGatewayRelayThreadList,
-  type OrchestrationV2ChildAttention,
-  OrchestratorMcpFailure,
-  OrchestratorMcpThreadWaitResult,
-  ProviderRequestKind,
   type RunId,
   RuntimeRequestId,
   type ThreadId,
-  type ThreadTask,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2ChildAttention } from "@t3tools/contracts/orchestrationV2";
+import {
+  OrchestratorMcpFailure,
+  OrchestratorMcpThreadWaitResult,
+} from "@t3tools/contracts/orchestratorMcp";
+import { ProviderRequestKind } from "@t3tools/contracts/providerPolicy";
 import { childAttentionCursor, childAttentionKey } from "@t3tools/shared/childAttention";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
@@ -36,6 +35,8 @@ import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import { forkParked } from "../serverActivation.ts";
 import { ThreadTaskStore } from "../threadTask/ThreadTaskStore.ts";
 import { ChildAttentionService, type ChildReading } from "./ChildAttentionService.ts";
+import { McpGatewayRelayThread, McpGatewayRelayThreadList } from "@t3tools/contracts/mcpGateway";
+import { ThreadTask } from "@t3tools/contracts/threadTask";
 
 const FAILURES_BEFORE_UNREACHABLE = 3;
 const POLL_INTERVAL = Duration.seconds(15);

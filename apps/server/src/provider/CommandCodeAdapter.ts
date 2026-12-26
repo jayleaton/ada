@@ -1,13 +1,12 @@
 import {
-  type CommandCodeSettings,
-  ProviderDriverKind,
-  type ProviderInstanceId,
-  type ProviderPrivacySource,
   type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type ProviderPrivacySource } from "@t3tools/contracts/providerPrivacy";
+import { type CommandCodeSettings } from "@t3tools/contracts/settings";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -17,7 +16,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { AgentTempDir } from "@t3tools/shared/AgentTempDir";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import { IdAllocatorV2 } from "@t3tools/provider-core/server/IdAllocator";

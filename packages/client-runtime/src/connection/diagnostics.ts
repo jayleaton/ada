@@ -1,4 +1,4 @@
-import type { ConnectionDiagnosticsSnapshot } from "@t3tools/contracts";
+import type { ConnectionDiagnosticsSnapshot } from "@t3tools/contracts/background";
 import * as Context from "effect/Context";
 
 export function makeConnectionDiagnostics() {

@@ -1,5 +1,6 @@
 import { it as effectIt } from "@effect/vitest";
-import { EnvironmentId, type NetworkMember } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type NetworkMember } from "@t3tools/contracts/tailnetDevices";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";

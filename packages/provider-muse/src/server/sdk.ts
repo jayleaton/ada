@@ -9,11 +9,13 @@ import {
   type ProcessExit,
   type SpawnedMspConnection,
 } from "@muse-code/sdk";
-import type { ProviderPrivacySource, RuntimeMode } from "@t3tools/contracts";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ProviderPrivacySource } from "@t3tools/contracts/providerPrivacy";
 import {
   DO_NOT_TRACK_TABLE,
   withProviderPrivacyEnvironment,
 } from "@t3tools/provider-core/server/privacy";
+import { APP_NAME } from "@t3tools/shared/branding";
 import { envTrampoline, supportsEnvChdir } from "@t3tools/shared/envTrampoline";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
@@ -70,18 +72,8 @@ export interface MuseSdkHostOptions {
 
 export const MUSE_PRIVACY_ENVIRONMENT = DO_NOT_TRACK_TABLE;
 
-export function makeMuseEnvironment(
-  environment: NodeJS.ProcessEnv = process.env,
-): NodeJS.ProcessEnv {
-  return {
-    ...Object.fromEntries(
-      Object.keys(environment)
-        .filter((key) => key.toUpperCase() !== "META_API_KEY")
-        .map((key) => [key, environment[key]]),
-    ),
-    MUSE_NO_AUTO_UPDATE: "1",
-  };
-}
+import { makeMuseEnvironment } from "./capabilities.ts";
+export { makeMuseEnvironment };
 
 function museVerbatimPath(path: string): string {
   if (path.startsWith("\\\\?\\")) return path;
@@ -167,7 +159,7 @@ export function museServeArgs(
 
 export function museInitializeParams(readOnly = false) {
   return {
-    clientInfo: { name: "t3_code", title: "T3 Code", version: "1" },
+    clientInfo: { name: "t3_code", title: APP_NAME, version: "1" },
     capabilities: { requestedCapabilities: readOnly ? [] : ["sessionMcp"] },
   };
 }

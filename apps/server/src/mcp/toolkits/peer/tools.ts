@@ -1,20 +1,23 @@
 import {
-  McpGatewayRelayThreadTaskRequest,
   OrchestrationV2ParentSettlement,
   OrchestrationV2ParentSettlementResult,
-  OrchestratorMcpFailure,
-  PEER_AGENT_PROFILES_TOOL,
   PEER_FOLLOW_PARENT_SETTLEMENT_TOOL,
-  PeerAgentProfilesRequest,
-  PEER_THREAD_TASK_TOOL,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
-import { Tool, Toolkit } from "effect/ai";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import * as ParentSettlementFollow from "../../../orchestration-v2/ParentSettlementFollow.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import {
+  McpGatewayRelayThreadTaskRequest,
+  PEER_AGENT_PROFILES_TOOL,
+  PEER_THREAD_TASK_TOOL,
+  PeerAgentProfilesRequest,
+} from "@t3tools/contracts/mcpGateway";
 
 const PeerFollowParentSettlementTool = Tool.make(PEER_FOLLOW_PARENT_SETTLEMENT_TOOL, {
   description: "Children here follow a settlement of their parents on the calling environment.",

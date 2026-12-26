@@ -1,4 +1,4 @@
-import { type ComputerApproval, EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
@@ -15,6 +15,7 @@ vi.mock("../../state/computer", () => ({
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => state.respond }));
 
 import { ComputerApprovalCard } from "./ComputerApprovalCard";
+import { ComputerApproval } from "@t3tools/contracts/computer";
 
 const environmentId = EnvironmentId.make("env_1");
 

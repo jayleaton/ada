@@ -1,5 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import { NodeHttpServer } from "@effect/platform-node";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
 import {
@@ -8,13 +8,12 @@ import {
   AuthDiagnosticsReadScope,
   AuthFilesystemReadScope,
   AuthOrchestrationReadScope,
-  NETWORK_APP_SUBJECT_PREFIX,
   AuthStandardClientScopes,
-  EnvironmentHttpApi,
-  EnvironmentId,
-  type ExecutionEnvironmentDescriptor,
-  hasLeftNetwork,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
+import { NETWORK_APP_SUBJECT_PREFIX, hasLeftNetwork } from "@t3tools/contracts/tailnetDevices";
 import type { Tailnet, TailnetPeer, TailnetWhois } from "@t3tools/tailscale";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

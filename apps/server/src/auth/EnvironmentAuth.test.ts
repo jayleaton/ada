@@ -8,7 +8,7 @@ import {
   AuthOrchestrationReadScope,
   AuthRelayReadScope,
   AuthRelayWriteScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
 import {
   computeDpopAccessTokenHash,
   computeDpopJwkThumbprint,

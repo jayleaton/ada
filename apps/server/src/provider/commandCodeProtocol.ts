@@ -1,9 +1,7 @@
-import {
-  type ModelCapabilities,
-  type RuntimeMode,
-  type TurnTokenUsage,
-  type ServerProviderModel,
-} from "@t3tools/contracts";
+import { type ModelCapabilities } from "@t3tools/contracts/model";
+import { type RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { type TurnTokenUsage } from "@t3tools/contracts/providerRuntime";
+import { type ServerProviderModel } from "@t3tools/contracts/server";
 import * as Schema from "effect/Schema";
 
 export const CommandCodeFrame = Schema.Union([

@@ -1,6 +1,6 @@
 import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { EnvironmentId, ProjectId, ThreadId, RunId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId, RunId } from "@t3tools/contracts/baseSchemas";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 

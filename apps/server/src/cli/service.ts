@@ -8,7 +8,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import { Command, Flag, GlobalFlag, Prompt } from "effect/cli";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
+import * as GlobalFlag from "effect/cli/GlobalFlag";
+import * as Prompt from "effect/cli/Prompt";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../service/bootService.ts";
@@ -435,6 +438,7 @@ const serviceProtectCommand = Command.make("protect", {
             return yield* Console.log(unsupported);
           }
           const userUnitDir = (yield* Path.Path).dirname(unitPath);
+          const restart = yield* resolveHostCliHint("service restart", flags.baseDir);
 
           if (flags.undo) {
             const installed = yield* ServiceProtection.installedProtection(
@@ -459,7 +463,7 @@ const serviceProtectCommand = Command.make("protect", {
             if (!(yield* confirm(flags.yes, `Remove ${APP_NAME} service protection?`))) return;
             yield* ServiceProtection.removeProtection(installed);
             return yield* Console.log(
-              `Removed ${APP_NAME} service protection. The server's OOM score returns to normal after \`${CLI_COMMAND} service restart\`.`,
+              `Removed ${APP_NAME} service protection. The server's OOM score returns to normal after \`${restart}\`.`,
             );
           }
 
@@ -499,8 +503,8 @@ const serviceProtectCommand = Command.make("protect", {
           yield* ServiceProtection.applyProtection(plan);
           yield* Console.log(
             memoryController
-              ? `Protected ${APP_NAME}. Memory protection applies now; the server takes its OOM score after \`${CLI_COMMAND} service restart\`. Undo with \`${CLI_COMMAND} service protect --undo\`.`
-              : `Protected ${APP_NAME}'s OOM score; the server takes it after \`${CLI_COMMAND} service restart\`. Memory protection applies once the kernel's memory controller is enabled. Undo with \`${CLI_COMMAND} service protect --undo\`.`,
+              ? `Protected ${APP_NAME}. Memory protection applies now; the server takes its OOM score after \`${restart}\`. Undo with \`${CLI_COMMAND} service protect --undo\`.`
+              : `Protected ${APP_NAME}'s OOM score; the server takes it after \`${restart}\`. Memory protection applies once the kernel's memory controller is enabled. Undo with \`${CLI_COMMAND} service protect --undo\`.`,
           );
         }).pipe(Effect.provide(ProcessRunner.layer)),
       );

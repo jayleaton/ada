@@ -1,10 +1,12 @@
-import { McpGatewayRelayResponse, ThreadTaskError, WS_METHODS } from "@t3tools/contracts";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { expect, it, vi } from "vite-plus/test";
+import { ThreadTaskError } from "@t3tools/contracts/threadTask";
+import { McpGatewayRelayResponse } from "@t3tools/contracts/mcpGateway";
 
 import { EnvironmentRegistry } from "../connection/registry.ts";
 import type { GatewayRuntimePort } from "./port.ts";

@@ -1,5 +1,6 @@
 import { resolveGatewayProfileModelSelection } from "@t3tools/client-runtime/gateway";
-import type { McpGatewayProfile, ServerProvider } from "@t3tools/contracts";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { McpGatewayProfile } from "@t3tools/contracts/settings";
 import type { EnvironmentPresentation } from "../../state/environments";
 import { APP_NAME } from "@t3tools/shared/branding";
 

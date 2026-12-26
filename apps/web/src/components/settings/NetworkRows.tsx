@@ -30,18 +30,20 @@ import {
   AuthMcpClientAccess,
   AuthOrchestrationOperateScope,
   AuthSettingsWriteScope,
-  type EnvironmentId,
-  NETWORK_ACCESS_CEILING,
+} from "@t3tools/contracts/auth";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import {
   type NetworkApp,
   type NetworkAppAccess,
   type TailnetDeviceAccess,
   type TailnetDeviceStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/tailnetDevices";
 import * as DateTime from "effect/DateTime";
 import { EllipsisIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { requestConfirmDialog } from "~/confirmDialog";
+import { configuredHostedAppUrl } from "~/hostedPairing";
 import { isElectron } from "~/env";
 import { networkMembers } from "~/state/networkMembers";
 import { serverEnvironment } from "~/state/server";
@@ -89,7 +91,11 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "./itemRows";
-import { resolveDesktopPairingUrl, resolveHostedPairingUrl } from "./pairingUrls";
+import {
+  resolveDirectPairingUrl,
+  resolveHostedPairingUrl,
+} from "@t3tools/client-runtime/environment-access";
+import { NETWORK_ACCESS_CEILING } from "@t3tools/contracts/mcpGateway";
 
 type CommandResult = AtomCommandResult<unknown, unknown>;
 
@@ -688,11 +694,14 @@ function PairAgainDialog({
     setBusy(false);
     if (result._tag === "Success") {
       const credential = result.value.credential;
+      const hostedAppUrl = configuredHostedAppUrl();
       setUrl(
         baseUrl === null
           ? credential
-          : (resolveHostedPairingUrl(baseUrl, credential) ??
-              resolveDesktopPairingUrl(baseUrl, credential)),
+          : hostedAppUrl === null
+            ? resolveDirectPairingUrl(baseUrl, credential)
+            : (resolveHostedPairingUrl(baseUrl, credential, hostedAppUrl) ??
+              resolveDirectPairingUrl(baseUrl, credential)),
       );
     } else if (!isAtomCommandInterrupted(result)) {
       toastManager.add(

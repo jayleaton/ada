@@ -2,9 +2,9 @@ import * as NodeAssert from "node:assert/strict";
 
 import {
   ALLOW_ALL_PROVIDER_PRIVACY_CHOICE,
-  CodexSettings,
   DEFAULT_PROVIDER_PRIVACY_CHOICE,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPrivacy";
+import { CodexSettings } from "@t3tools/contracts/settings";
 import * as Schema from "effect/Schema";
 import { describe, it } from "vite-plus/test";
 

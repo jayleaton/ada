@@ -1,22 +1,20 @@
 import { MOBILE_APP_NAME } from "../../lib/mobileBranding";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { serverUpdateFailureText } from "@t3tools/client-runtime/state/server";
+import { isProviderCheckPending } from "@t3tools/client-runtime/state/provider-instance-display";
+import { serverUpdateFailureText, splitMoreInfoLink } from "@t3tools/client-runtime/state/server";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import {
-  AuthProvidersManageScope,
-  AuthOrchestrationReadScope,
-  type EnvironmentId,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { AuthProvidersManageScope, AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import { sessionPermissionsUnavailableMessage } from "@t3tools/shared/authScopeOptions";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
@@ -118,6 +116,10 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   const supportUrl = managedPolicy?.supportUrl;
   // The server refuses checks and installs; say so instead of offering them.
   const updatesDenial = managedUpdatesDenial(managedPolicy, messages);
+  const updateFailure =
+    updateState.status === "failed"
+      ? splitMoreInfoLink(serverUpdateFailureText(updateState, messages))
+      : null;
 
   async function run(label: string, action: () => Promise<string | void>) {
     if (pendingRef.current) return;
@@ -311,9 +313,9 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                           ? gt`Restarting and reconnecting…`
                           : gt`Downloading update…`}
                       </Text>
-                    ) : updateState.status === "failed" ? (
+                    ) : updateFailure ? (
                       <Text selectable className="text-sm text-danger-foreground">
-                        {serverUpdateFailureText(updateState, messages)}
+                        {updateFailure.text}
                       </Text>
                     ) : null}
                     {checkedRelease && !updatesDenial ? (
@@ -334,6 +336,13 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                     ) : null}
                     {feedback?.section === "app" ? <FeedbackText {...feedback} /> : null}
                   </View>
+                  {updateFailure?.moreInfoUrl ? (
+                    <SettingsActionRow
+                      icon="safari"
+                      label={gt`More info`}
+                      onPress={() => void tryOpenExternalUrl(updateFailure.moreInfoUrl!)}
+                    />
+                  ) : null}
                   {supportUrl ? (
                     <SettingsActionRow
                       icon="questionmark.bubble"
@@ -415,11 +424,17 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                               ? gt`${{
                                   version: provider.installed
                                     ? (provider.version ?? gt`Version unknown`)
-                                    : gt`Not installed`,
+                                    : provider.driver !== "acpRegistry" &&
+                                        isProviderCheckPending(provider)
+                                      ? gt`Checking…`
+                                      : gt`Not installed`,
                                 }} · Latest ${{ latest: provider.versionAdvisory.latestVersion }}`
                               : provider.installed
                                 ? (provider.version ?? gt`Version unknown`)
-                                : gt`Not installed`}
+                                : provider.driver !== "acpRegistry" &&
+                                    isProviderCheckPending(provider)
+                                  ? gt`Checking…`
+                                  : gt`Not installed`}
                           </Text>
                           {provider.installed &&
                           (provider.runtimeSource === "custom" ||

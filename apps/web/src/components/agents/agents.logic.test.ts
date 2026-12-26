@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { EnvironmentId, ThreadId, type McpGatewayProfile } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type McpGatewayProfile } from "@t3tools/contracts/settings";
 import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { v2ThreadShell } from "./agents.testFixtures";
 import {

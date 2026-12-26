@@ -1,18 +1,17 @@
 import { assert, it } from "@effect/vitest";
 import {
   EnvironmentId,
-  type McpGatewayRelayThread,
-  type McpGatewayRelayThreadList,
-  type OrchestrationV2ChildAttention,
-  OrchestratorMcpFailure,
-  type OrchestratorMcpThreadWaitResult,
   ProjectId,
-  ProviderInstanceId,
   RunId,
   RuntimeRequestId,
   ThreadId,
-  type ThreadTask,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2ChildAttention } from "@t3tools/contracts/orchestrationV2";
+import {
+  OrchestratorMcpFailure,
+  type OrchestratorMcpThreadWaitResult,
+} from "@t3tools/contracts/orchestratorMcp";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -28,6 +27,8 @@ import { LocalGatewayPort } from "../mcp/agents/LocalGatewayPort.ts";
 import { McpGatewayBroker } from "../mcp/McpGatewayBroker.ts";
 import { ChildAttentionService, type ChildReading } from "./ChildAttentionService.ts";
 import * as RemoteChildFollower from "./RemoteChildFollower.ts";
+import { McpGatewayRelayThread, McpGatewayRelayThreadList } from "@t3tools/contracts/mcpGateway";
+import { ThreadTask } from "@t3tools/contracts/threadTask";
 
 const { attentionFromRelayThread, attentionFromWaitResult } = RemoteChildFollower;
 

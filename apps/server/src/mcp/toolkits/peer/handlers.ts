@@ -1,13 +1,4 @@
-import {
-  OrchestratorMcpFailure,
-  ThreadTaskProjectSnapshot,
-  ThreadTaskProjectSnapshotInput,
-  ThreadTaskRemoteAssignInput,
-  ThreadTaskRemoteDeliverInput,
-  ThreadTaskRemoteDeliverResult,
-  ThreadTaskRemoteOwnerActionInput,
-  ThreadTaskView,
-} from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -18,6 +9,15 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { LocalGatewayPort } from "../../agents/LocalGatewayPort.ts";
 import { PeerToolkit } from "./tools.ts";
+import {
+  ThreadTaskProjectSnapshot,
+  ThreadTaskProjectSnapshotInput,
+  ThreadTaskRemoteAssignInput,
+  ThreadTaskRemoteDeliverInput,
+  ThreadTaskRemoteDeliverResult,
+  ThreadTaskRemoteOwnerActionInput,
+  ThreadTaskView,
+} from "@t3tools/contracts/threadTask";
 
 const linkedPeer = Effect.gen(function* () {
   const { client } = yield* McpInvocationContext.McpInvocationContext;

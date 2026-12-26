@@ -2,12 +2,11 @@ import { useEffect, useRef } from "react";
 import {
   agentSkillHasResources,
   isAgentSkillStub,
-  mergeAgentLibraries,
   withoutAgentSkillTransportFields,
   type AgentSkill,
-  type EnvironmentId,
-  type ServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentSkills";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { mergeAgentLibraries, type ServerSettingsPatch } from "@t3tools/contracts/settings";
 import {
   agentLibraryOperationsFromPatch,
   agentLibrarySources,

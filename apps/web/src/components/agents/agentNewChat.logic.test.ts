@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { McpGatewayProfile } from "@t3tools/contracts";
+import type { McpGatewayProfile } from "@t3tools/contracts/settings";
 import {
   collapsedNewChatChoices,
   defaultNewChatMachine,

@@ -1,41 +1,16 @@
 import {
   CommandId,
-  THREAD_TASK_WATCH_MAX_MS,
-  ThreadTaskError,
-  threadParentRelationship,
-  type OrchestrationV2StoredEvent,
-  type OrchestrationV2ThreadShell,
   type RuntimeRequestId,
   type ThreadId,
-  type ThreadTask,
-  type ThreadTaskActor,
-  type ThreadTaskAssignInput,
-  type ThreadTaskCheckBack,
-  type ThreadTaskContinuation,
-  type ThreadTaskListResult,
-  type ThreadTaskReadInput,
-  type ThreadTaskUpdateInput,
-  type ThreadTaskView,
-  type ThreadTaskWatchInput,
   type EnvironmentId,
   EnvironmentId as EnvironmentIdSchema,
   type ProjectId,
-  ThreadTaskRemoteAssignInput as RemoteAssignInputSchema,
-  ThreadTaskRemoteDeliverResult as RemoteDeliverResultSchema,
-  ThreadTaskView as ThreadTaskViewSchema,
-  type ThreadTaskRemoteAssignInput,
-  type ThreadTaskBoard,
-  type ThreadTaskBoardInput,
-  type ThreadTaskProjectSnapshot,
-  type ThreadTaskProjectSnapshotInput,
-  THREAD_TASK_PROJECT_LIMIT,
-  ThreadTaskProjectSnapshot as ProjectSnapshotSchema,
-  type ThreadTaskRemoteDeliverInput,
-  type ThreadTaskRemoteOwnerActionInput,
-  type ThreadSettleAfterTurnInput,
-  type ThreadSettleRequest,
-  type McpGatewayRelayEvent,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import {
+  threadParentRelationship,
+  type OrchestrationV2StoredEvent,
+  type OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import { threadShellHasActiveWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import {
@@ -68,6 +43,35 @@ import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolv
 import * as ThreadTaskStore from "./ThreadTaskStore.ts";
 import { ThreadTaskTransport, type ThreadTaskRemoteRequest } from "./ThreadTaskTransport.ts";
 import { APP_NAME } from "@t3tools/shared/branding";
+import { McpGatewayRelayEvent } from "@t3tools/contracts/mcpGateway";
+import {
+  THREAD_TASK_PROJECT_LIMIT,
+  THREAD_TASK_WATCH_MAX_MS,
+  ThreadSettleAfterTurnInput,
+  ThreadSettleRequest,
+  ThreadTask,
+  ThreadTaskActor,
+  ThreadTaskAssignInput,
+  ThreadTaskBoard,
+  ThreadTaskBoardInput,
+  ThreadTaskCheckBack,
+  ThreadTaskContinuation,
+  ThreadTaskError,
+  ThreadTaskListResult,
+  ThreadTaskProjectSnapshot,
+  ThreadTaskProjectSnapshot as ProjectSnapshotSchema,
+  ThreadTaskProjectSnapshotInput,
+  ThreadTaskReadInput,
+  ThreadTaskRemoteAssignInput,
+  ThreadTaskRemoteAssignInput as RemoteAssignInputSchema,
+  ThreadTaskRemoteDeliverInput,
+  ThreadTaskRemoteDeliverResult as RemoteDeliverResultSchema,
+  ThreadTaskRemoteOwnerActionInput,
+  ThreadTaskUpdateInput,
+  ThreadTaskView,
+  ThreadTaskView as ThreadTaskViewSchema,
+  ThreadTaskWatchInput,
+} from "@t3tools/contracts/threadTask";
 
 /**
  * Who is acting. A thread caller comes from the authenticated MCP invocation;

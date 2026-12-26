@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, type ProviderPrivacySettings } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type ProviderPrivacySettings } from "@t3tools/contracts/providerPrivacy";
 
 import {
   createProviderPrivacySyncGate,

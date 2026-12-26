@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { resolveProviderPrivacy } from "@t3tools/contracts";
+import { resolveProviderPrivacy } from "@t3tools/contracts/providerPrivacy";
 
 import {
   PROVIDER_PRIVACY_CATALOG,

@@ -4,17 +4,14 @@ import {
   type GatewayRuntimePort,
   withinModes,
 } from "@t3tools/client-runtime/gateway";
-import {
-  EnvironmentId,
-  McpGatewayRelayEvent,
-  ProviderInstanceId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { McpSchema, McpServer } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as McpServer from "effect/ai/McpServer";
 import { SERVER_SUPERSEDED_TOOLS } from "@t3tools/mcp-gateway/catalog";
 
 import * as ThreadManagementService from "../../orchestration-v2/ThreadManagementService.ts";
@@ -26,6 +23,7 @@ import * as McpToolAccessTestkit from "../McpToolAccess.testkit.ts";
 import { LocalGatewayPort } from "./LocalGatewayPort.ts";
 import { CODE_PAIRED_SUBJECT, layerDependencies, storedLink } from "../McpGatewayBroker.testkit.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
+import { McpGatewayRelayEvent } from "@t3tools/contracts/mcpGateway";
 
 const localId = EnvironmentId.make("environment-local");
 const threadId = ThreadId.make("thread-agents-mcp-test");

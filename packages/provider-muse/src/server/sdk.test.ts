@@ -5,7 +5,7 @@ import { it } from "@effect/vitest";
 import {
   ALLOW_ALL_PROVIDER_PRIVACY_CHOICE,
   DEFAULT_PROVIDER_PRIVACY_CHOICE,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPrivacy";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import * as Effect from "effect/Effect";

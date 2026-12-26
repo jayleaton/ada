@@ -1,12 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  GATEWAY_SCOPE_VALUES,
-  McpGatewayRelayEvent,
-  type McpGatewayRelayGrants,
-  ThreadId,
-  ThreadTaskError,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -23,6 +16,12 @@ import {
   layerDependencies,
   storedLink,
 } from "./McpGatewayBroker.testkit.ts";
+import {
+  GATEWAY_SCOPE_VALUES,
+  McpGatewayRelayEvent,
+  McpGatewayRelayGrants,
+} from "@t3tools/contracts/mcpGateway";
+import { ThreadTaskError } from "@t3tools/contracts/threadTask";
 
 type Broker = Effect.Success<typeof make>;
 

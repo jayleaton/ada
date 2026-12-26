@@ -1,3 +1,13 @@
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import * as Schema from "effect/Schema";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
+
+import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import * as ComputerService from "../../../computer/ComputerService.ts";
+import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import {
   ComputerAct,
   ComputerApprovalId,
@@ -10,15 +20,7 @@ import {
   ComputerRect,
   ComputerTaskId,
   ComputerTaskView,
-  OrchestratorMcpFailure,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
-import * as Schema from "effect/Schema";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
-
-import * as McpInvocationContext from "../../McpInvocationContext.ts";
-import * as ComputerService from "../../../computer/ComputerService.ts";
-import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+} from "@t3tools/contracts/computer";
 
 const dependencies = [
   McpInvocationContext.McpInvocationContext,

@@ -29,8 +29,10 @@ import {
   agentThinkingChoices,
   presetProviderLabel,
 } from "./agentModelCatalog";
-import type { AgentSkill, McpGatewayProfile, ServerProvider } from "@t3tools/contracts";
-import { agentNameKey, MCP_GATEWAY_RUNTIME_MODE_LABELS } from "@t3tools/contracts";
+import type { AgentSkill } from "@t3tools/contracts/agentSkills";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { McpGatewayProfile } from "@t3tools/contracts/settings";
+import { agentNameKey, MCP_GATEWAY_RUNTIME_MODE_LABELS } from "@t3tools/contracts/settings";
 import { agentColors, defaultAgentColor, soleOption } from "./agents.logic";
 import {
   agentIconFieldsToSave,

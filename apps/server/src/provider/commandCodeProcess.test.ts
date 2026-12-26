@@ -2,9 +2,9 @@ import { expect, it } from "@effect/vitest";
 import {
   ALLOW_ALL_PROVIDER_PRIVACY_CHOICE,
   DEFAULT_PROVIDER_PRIVACY_CHOICE,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPrivacy";
 import * as Effect from "effect/Effect";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { spawnCommandCode } from "./commandCodeProcess.ts";
 
 it.effect.each([

@@ -19,7 +19,7 @@ import {
   type GatewayThreadTaskRequest,
 } from "./port.ts";
 import type { GatewayEvent, GatewayEventStore } from "./events.ts";
-import type { ScheduledTaskSchedule } from "@t3tools/contracts";
+import type { ScheduledTaskSchedule } from "@t3tools/contracts/scheduledTask";
 import { APP_NAME } from "@t3tools/shared/branding";
 import { CLI_RELEASE_REPOSITORY } from "@t3tools/shared/cliRelease";
 

@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { formatConnectionLog } from "@t3tools/client-runtime/connection";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Clipboard from "expo-clipboard";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";

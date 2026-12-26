@@ -1,20 +1,22 @@
 import { assert, it } from "@effect/vitest";
 import {
   EventId,
-  ServerSettingsError,
   MessageId,
   NodeId,
+  ProjectId,
+  RunId,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
+import {
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
-  ProjectId,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ServerSettingsError } from "@t3tools/contracts/settings";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -424,7 +426,16 @@ it.layer(layerTest(30))("ThreadHistoryTrim", (it) => {
       const history = yield* store.getTurnStartHistory(threadId);
       assert.deepEqual(
         history.map((entry) => entry.type),
-        ["user_message", "file_change", "assistant_message"],
+        [
+          "user_message",
+          "dynamic_tool",
+          "file_change",
+          "dynamic_tool",
+          "dynamic_tool",
+          "dynamic_tool",
+          "dynamic_tool",
+          "assistant_message",
+        ],
       );
       const found = yield* sql<{ readonly count: number }>`
         SELECT COUNT(*) AS count FROM orchestration_v2_message_search

@@ -2,9 +2,9 @@ import {
   COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS,
   ComposerContextId,
   type PullRequestContextMetadata,
-  type PullRequestLinkedThreadsResult,
   type ReviewCommentContextRecord,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/composerContext";
+import type { PullRequestLinkedThreadsResult } from "@t3tools/contracts/pullRequest";
 import { APP_NAME } from "@t3tools/shared/branding";
 import { sanitizeComposerContextLabel } from "@t3tools/shared/composerContextReferences";
 

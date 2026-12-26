@@ -18,7 +18,7 @@ import {
   type ComputerRect,
   type ComputerQuestion,
   type ComputerTaskOutcomeStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/computer";
 
 /** A whole task, from its start to its end. The helper caps its own working time; this is the backstop. */
 const TASK_DEADLINE_MS = 10 * 60_000;

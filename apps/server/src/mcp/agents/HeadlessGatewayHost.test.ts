@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, type GatewayScope } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -22,6 +22,7 @@ import {
   takeLauncherEnvironment,
 } from "./HeadlessGatewayHost.ts";
 import type * as LocalGatewayPort from "./LocalGatewayPort.ts";
+import { GatewayScope } from "@t3tools/contracts/mcpGateway";
 
 const TOKEN = "headless-token-0123456789";
 const base = { homeDirectory: "/home/jj", baseDir: "/home/jj/.t3" };

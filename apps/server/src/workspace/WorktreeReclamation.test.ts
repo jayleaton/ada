@@ -7,17 +7,12 @@ import * as NodePath from "node:path";
 
 import { describe, expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { ProjectId, ProviderSessionId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   OrchestrationV2ProviderSessionJson,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  RunId,
-  ThreadId,
   type OrchestrationV2ThreadShell,
-  type WorktreeReclaimRefusalCode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
@@ -26,7 +21,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../config.ts";
-import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapter.ts";
+import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -34,6 +29,7 @@ import { readLiveProviderSessionCwds } from "../storageCleanup.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { make, regenerableIgnoredPath, type ReclamationState } from "./WorktreeReclamation.ts";
+import { WorktreeReclaimRefusalCode } from "@t3tools/contracts/worktreeReclamation";
 
 const encodeSession = Schema.encodeEffect(
   Schema.fromJsonString(OrchestrationV2ProviderSessionJson),

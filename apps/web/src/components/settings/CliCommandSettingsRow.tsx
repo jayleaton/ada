@@ -71,24 +71,37 @@ export function CliCommandSettingsRow() {
     ? resolve(
         msg`Another ${{ cliCommand: CLI_COMMAND }} at ${{ path: state.shadowedBy }} runs first in a new terminal. Remove it to use ${{ appName: APP_NAME }}'s.`,
       )
-    : !installed
-      ? `Run ${APP_NAME}'s CLI as \`${CLI_COMMAND}\` from any terminal.`
-      : state.onPath
+    : state.wslDistro !== undefined
+      ? !installed
         ? resolve(
-            msg`Installed at ${{ path: state.installedPath }}.${{ blocked }} Open a new terminal and run \`${{ command }}\`.`,
+            msg`Run ${{ appName: APP_NAME }}'s CLI as \`${{ cliCommand: CLI_COMMAND }}\` from any terminal in WSL (${{ distro: state.wslDistro }}).`,
           )
-        : state.pathSetup?.added
+        : state.onPath
           ? resolve(
-              msg`Installed at ${{ path: state.installedPath }} and added to PATH in ${{ file: state.pathSetup.file }}.${{ blocked }} Open a new terminal and run \`${{ command }}\`.`,
+              msg`Installed in WSL (${{ distro: state.wslDistro }}) at ${{ path: state.installedPath }}. Open a new WSL terminal to use it.`,
             )
-          : state.pathSetup
+          : resolve(
+              msg`Installed in WSL (${{ distro: state.wslDistro }}) at ${{ path: state.installedPath }}, which is not on your PATH yet. Add its folder to your PATH to run \`${{ cliCommand: CLI_COMMAND }}\`.`,
+            )
+      : !installed
+        ? resolve(
+            msg`Run ${{ appName: APP_NAME }}'s CLI as \`${{ cliCommand: CLI_COMMAND }}\` from any terminal.`,
+          )
+        : state.onPath
+          ? resolve(
+              msg`Installed at ${{ path: state.installedPath }}.${{ blocked }} Open a new terminal and run \`${{ command }}\`.`,
+            )
+          : state.pathSetup?.added
             ? resolve(
-                msg`Installed at ${{ path: state.installedPath }}, which is not on your PATH yet.${{ blocked }}`,
+                msg`Installed at ${{ path: state.installedPath }} and added to PATH in ${{ file: state.pathSetup.file }}.${{ blocked }} Open a new terminal and run \`${{ command }}\`.`,
               )
-            : resolve(
-                msg`Installed at ${{ path: state.installedPath }}, which is not on your PATH yet.${{ blocked }} Add its folder to your PATH to run \`${{ command }}\`.`,
-              );
-
+            : state.pathSetup
+              ? resolve(
+                  msg`Installed at ${{ path: state.installedPath }}, which is not on your PATH yet.${{ blocked }}`,
+                )
+              : resolve(
+                  msg`Installed at ${{ path: state.installedPath }}, which is not on your PATH yet.${{ blocked }} Add its folder to your PATH to run \`${{ command }}\`.`,
+                );
   return (
     <SettingsRow
       {...searchableSetting("cli-command")}

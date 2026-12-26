@@ -1,6 +1,6 @@
 import * as NodeZlib from "node:zlib";
-import { DEFLATED_RPC_FRAMES_QUERY_PARAM } from "@t3tools/contracts";
-import { RpcSerialization } from "effect/rpc";
+import { DEFLATED_RPC_FRAMES_QUERY_PARAM } from "@t3tools/contracts/environment";
+import * as RpcSerialization from "effect/rpc/RpcSerialization";
 
 // A standalone deflate stream gains little on small frames; large snapshots shrink 4-8x.
 const MIN_DEFLATED_FRAME_LENGTH = 1024;

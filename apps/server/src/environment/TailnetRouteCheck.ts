@@ -1,4 +1,5 @@
-import { ExecutionEnvironmentDescriptor, type EnvironmentId } from "@t3tools/contracts";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
 import {
   buildTailscaleHttpsBaseUrl,
   readTailscaleServeHandlers,
@@ -7,7 +8,8 @@ import {
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { APP_NAME } from "@t3tools/shared/branding";
 
 // A route is only re-pointed by something else on this machine (a second

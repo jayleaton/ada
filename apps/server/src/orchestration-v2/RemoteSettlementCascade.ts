@@ -1,12 +1,10 @@
+import { EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
-  type GatewayScope,
   type OrchestrationV2ParentSettlement,
   OrchestrationV2ParentSettlementResult,
   PARENT_SETTLEMENT_PARENTS_MAX,
   PEER_FOLLOW_PARENT_SETTLEMENT_TOOL,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -30,6 +28,7 @@ import {
   type RemoteSettlementRequest,
 } from "./SettlementCascade.ts";
 import { APP_NAME } from "@t3tools/shared/branding";
+import { GatewayScope } from "@t3tools/contracts/mcpGateway";
 
 /**
  * A child on another environment settles with its card over this server's own full-access link
@@ -100,7 +99,7 @@ export const make = Effect.gen(function* () {
         })),
       )
       .pipe(
-        Effect.andThen(outbox.notifyAvailable(targets.size)),
+        Effect.andThen(outbox.notifyAvailable(["titles"], targets.size)),
         Effect.mapError((error) => new RemoteSettlementPending({ message: error.message })),
       );
   });

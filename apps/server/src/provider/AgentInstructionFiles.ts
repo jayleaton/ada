@@ -1,4 +1,4 @@
-import { AgentSkill, AgentSkillResources } from "@t3tools/contracts";
+import { AgentSkill, AgentSkillResources } from "@t3tools/contracts/agentSkills";
 import * as Schema from "effect/Schema";
 // oxlint-disable effecttsgo/node-builtin-import -- FileSystem.remove uses rm; native rmdir is needed to refuse deletion if a directory becomes nonempty.
 import * as NodeFSP from "node:fs/promises";

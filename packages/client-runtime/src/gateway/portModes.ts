@@ -2,8 +2,8 @@ import {
   isRuntimeModeAbove,
   type ProviderInteractionMode,
   type RuntimeMode,
-  type ScheduledTask,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPolicy";
+import { type ScheduledTask } from "@t3tools/contracts/scheduledTask";
 
 import type { GatewayProfile, GatewayRuntimePort, GatewayThreadControlAction } from "./port.ts";
 

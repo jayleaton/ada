@@ -2,7 +2,11 @@ import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 // oxlint-disable effecttsgo/node-builtin-import -- Standalone filesystem packaging at the MCP boundary.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
-import { AgentSkill, AgentSkillResources, MAX_SKILL_RESOURCE_BYTES } from "@t3tools/contracts";
+import {
+  AgentSkill,
+  AgentSkillResources,
+  MAX_SKILL_RESOURCE_BYTES,
+} from "@t3tools/contracts/agentSkills";
 import * as Schema from "effect/Schema";
 import { APP_NAME } from "@t3tools/shared/branding";
 

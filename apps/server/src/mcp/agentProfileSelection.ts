@@ -1,8 +1,6 @@
-import {
-  type McpGatewayProfile,
-  OrchestratorMcpFailure,
-  type ThreadProfileSelection,
-} from "@t3tools/contracts";
+import { type ThreadProfileSelection } from "@t3tools/contracts/agentProfile";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { type McpGatewayProfile } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 
 import { agentProfileSelection } from "../orchestration-v2/AgentProfile.ts";

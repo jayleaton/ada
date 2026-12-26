@@ -1,4 +1,5 @@
-import type { ComposerContextRecord, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ComposerContextRecord } from "@t3tools/contracts/composerContext";
 import {
   composerChipSizeSuffix,
   contextChipIcon,
@@ -51,8 +52,11 @@ export function enrichedContextLinkPresentation(
     record?.kind === "agent" && "profileId" in record && agents
       ? agentChipState(record, agents, undefined)
       : undefined;
+  // A saved key is named by the message's text, not by a context record.
   const presentation =
-    (records && !record) || agent?.status === "missing" || agent?.status === "unsupported"
+    (records && !record && reference.kind !== "secret") ||
+    agent?.status === "missing" ||
+    agent?.status === "unsupported"
       ? UNAVAILABLE_CONTEXT_CHIP_PRESENTATION
       : contextChipPresentation(reference.kind, record);
   const size = composerChipSizeSuffix(record, resolve, locale);

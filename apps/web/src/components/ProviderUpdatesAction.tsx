@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { connectionErrorText } from "@t3tools/client-runtime/connection";
-import { AuthProvidersManageScope, PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts";
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import {
@@ -23,7 +24,8 @@ import { isHostedByThisApp } from "~/connection/desktopLocal";
 import {
   getProviderUpdateRunToastView,
   type ProviderUpdateRun,
-} from "./ProviderUpdateLaunchNotification.logic";
+  updateProvidersOn,
+} from "@t3tools/client-runtime/provider-update-all";
 import { collectProviderUpdateTargets } from "./sidebar/updateEverything.logic";
 import { Button } from "./ui/button";
 import { stackedThreadToast, toastManager } from "./ui/toast";
@@ -92,21 +94,17 @@ export function useProviderUpdates() {
     resolve,
   );
 
-  const updateAll = async ({ quiet = false }: { readonly quiet?: boolean } = {}) => {
-    const runs = await Promise.all(
-      machines.flatMap(({ environmentId, label, candidates }) =>
-        candidates.map(async (candidate): Promise<ProviderUpdateRun> => ({
-          environmentId,
-          machineLabel: label,
-          driver: candidate.driver,
-          instanceId: candidate.instanceId,
-          result: await updateProvider({
-            environmentId,
-            input: { provider: candidate.driver, instanceId: candidate.instanceId },
-          }),
-        })),
-      ),
-    );
+  const updateAll = async ({
+    quiet = false,
+    onMachineFinished,
+  }: {
+    readonly quiet?: boolean;
+    readonly onMachineFinished?: (
+      environmentId: ProviderUpdateRun["environmentId"],
+      runs: readonly ProviderUpdateRun[],
+    ) => void;
+  } = {}) => {
+    const runs = await updateProvidersOn(machines, updateProvider, onMachineFinished);
     const view = quiet ? null : getProviderUpdateRunToastView(runs, resolve);
     if (view) {
       toastManager.add(

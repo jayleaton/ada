@@ -4,7 +4,7 @@ import {
   type ChildStatusCounts,
 } from "@t3tools/client-runtime/state/child-status-counts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { McpGatewayProfile } from "@t3tools/contracts";
+import type { McpGatewayProfile } from "@t3tools/contracts/settings";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 

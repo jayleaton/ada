@@ -3,11 +3,10 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import {
   agentSkillDigest,
-  mergeAgentLibraries,
   toAgentSkillStub,
   type AgentSkill,
-  type McpGatewayProfile,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentSkills";
+import { mergeAgentLibraries, type McpGatewayProfile } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

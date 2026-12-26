@@ -4,8 +4,8 @@ import {
   withoutAgentSkillTransportFields,
   type AgentSkill,
   type AgentTemplateRecord,
-  type McpGatewayProfile,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentSkills";
+import { type McpGatewayProfile } from "@t3tools/contracts/settings";
 import {
   addPresetSkills,
   agentTemplateDigest,

@@ -22,7 +22,7 @@ import {
   CalendarClockIcon,
   ChartNoAxesColumnIcon,
 } from "lucide-react";
-import type { McpGatewayProfile } from "@t3tools/contracts";
+import type { McpGatewayProfile } from "@t3tools/contracts/settings";
 import { addPresetSkills, type AgentPreset } from "@t3tools/shared/agentPresets";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { useAgentLibrary } from "../../hooks/useAgentLibrary";

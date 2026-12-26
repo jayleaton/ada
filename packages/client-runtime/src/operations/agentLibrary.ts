@@ -1,20 +1,22 @@
+import { type AgentLibraryOperation } from "@t3tools/contracts/agentLibrary";
 import {
   agentSkillHasResources,
-  agentSkillTieKey,
   isAgentSkillStub,
-  mergeAgentLibraries,
   withoutAgentSkillTransportFields,
-  WS_METHODS,
-  type AgentLibrary,
-  type AgentLibraryOperation,
   type AgentSkill,
+} from "@t3tools/contracts/agentSkills";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type ExecutionEnvironmentCapabilities } from "@t3tools/contracts/environment";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import {
+  agentSkillTieKey,
+  mergeAgentLibraries,
+  type AgentLibrary,
   type ComputerGrounderConfig,
-  type EnvironmentId,
-  type ExecutionEnvironmentCapabilities,
   type McpGatewayProfile,
   type ServerSettingsPatch,
-  type SettingsSecretValue,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import { type SettingsSecretValue } from "@t3tools/contracts/settingsSecretValue";
 import * as Equal from "effect/Equal";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
