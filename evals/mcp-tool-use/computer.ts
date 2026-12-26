@@ -2,6 +2,22 @@
  * T3's computer tools over a case's world. McpHttpServer's computer toolkit runs T3's handlers on a
  * scripted ComputerService, so every sentence the agent reads is T3's own.
  */
+import {
+  type ComputerApproval,
+  type ComputerApprovalId,
+  type ComputerApprovalsMode,
+  type ComputerAnswers,
+  type ComputerHostId,
+  type ComputerHostView,
+  type ComputerLook,
+  ComputerError,
+  type ComputerPlannerAnswers,
+  type ComputerQuestions,
+  type ComputerSnapshot,
+  type ComputerTaskId,
+  type ComputerTaskStatus,
+  type ComputerTaskView,
+} from "@t3tools/contracts/computer";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Context from "effect/Context";
@@ -10,8 +26,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
-// oxlint-disable-next-line t3code/no-raw-mcp-registration -- the eval calls the computer tools McpHttpServer registered and registers none.
 import * as McpSchema from "effect/ai/McpSchema";
+// oxlint-disable-next-line t3code/no-raw-mcp-registration -- the eval calls the computer tools McpHttpServer registered and registers none.
 import * as McpServer from "effect/ai/McpServer";
 
 import { keepValid } from "../../apps/server/src/computer/ComputerDecider.ts";

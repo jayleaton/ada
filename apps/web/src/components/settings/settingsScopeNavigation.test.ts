@@ -100,17 +100,17 @@ describe("settings scope navigation", () => {
     const router = createRouter({
       routeTree: root.addChildren([
         settings.addChildren(
-          ["general", "access"].map((path) =>
+          ["general", "connections"].map((path) =>
             createRoute({ getParentRoute: () => settings, path }),
           ),
         ),
       ]),
-      history: createMemoryHistory({ initialEntries: ["/settings/access"] }),
+      history: createMemoryHistory({ initialEntries: ["/settings/connections"] }),
     });
-    await router.navigate({ href: "/settings#authorized-clients" });
-    expect(router.state.redirect?.options.href).toBe("/settings/general#authorized-clients");
-    await router.navigate({ href: "/settings/general#authorized-clients" });
-    expect(router.state.redirect?.options.href).toBe("/settings/access#authorized-clients");
+    await router.navigate({ href: "/settings#all-clients" });
+    expect(router.state.redirect?.options.href).toBe("/settings/general#all-clients");
+    await router.navigate({ href: "/settings/general#all-clients" });
+    expect(router.state.redirect?.options.href).toBe("/settings/connections#all-clients");
   });
 
   it("clears a checkout when selecting all environments and all projects", async () => {

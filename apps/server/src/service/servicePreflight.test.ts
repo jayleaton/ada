@@ -248,7 +248,7 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
       ).pipe(Effect.provideService(HostProcess.HomeDirectory, home));
       const word = hostShellWord(yield* HostProcess.Platform, baseDir);
       expect(reason).toContain(`copy ${databasePath} and any -wal and -shm files`);
-      expect(reason).toContain(`\`t3 update ${version} --yes --base-dir ${word}\``);
+      expect(reason).toContain(`\`ada update ${version} --yes --base-dir ${word}\``);
     }),
   );
 

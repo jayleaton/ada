@@ -34,6 +34,10 @@ const UNMANAGEABLE_KEYS: ReadonlySet<string> = new Set([
   "projectScriptOverrides",
   "telemetryTier",
   "telemetryTierUpdatedAt",
+  // Retired settings: ManagedPolicy migrates these to limits before validation.
+  "linkedEnvironmentsEnabled",
+  "mcpGatewayEnabled",
+  "simlockDeviceHostsEnabled",
 ]);
 
 /**

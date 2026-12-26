@@ -14377,42 +14377,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               AND json_extract(t.payload_json, '$.pinnedAt') IS NULL
               AND json_extract(t.payload_json, '$.autoSettleDisabledAt') IS NULL
               AND ${noBlockingWork}
-              AND (
-                COALESCE(json_extract(t.payload_json, '$.lineage.relationshipToParent'), '') IS NOT 'subagent'
-                OR NOT EXISTS (
-                  SELECT 1 FROM orchestration_v2_projection_threads parent
-                  WHERE parent.thread_id = json_extract(t.payload_json, '$.lineage.parentThreadId')
-                    AND parent.deleted_at IS NULL
-                    AND parent.archived_at IS NULL
-                    AND json_extract(parent.payload_json, '$.settledOverride') IS NOT 'settled'
-                )
-                OR (
-                  (
-                    r.status IN ('completed', 'interrupted', 'failed', 'cancelled', 'rolled_back')
-                    OR (
-                      r.run_id IS NULL
-                      AND EXISTS (
-                        SELECT 1 FROM orchestration_v2_projection_subagents task
-                        WHERE task.child_thread_id = t.thread_id
-                      )
-                    )
-                  )
-                  AND NOT EXISTS (
-                    SELECT 1 FROM orchestration_v2_projection_subagents task
-                    WHERE task.child_thread_id = t.thread_id
-                      AND (
-                        (
-                          task.status NOT IN ('completed', 'failed', 'cancelled', 'interrupted')
-                          AND NOT (
-                            task.origin = 'provider_native' AND task.status = 'idle'
-                            AND task.completed_at IS NOT NULL
-                          )
-                        )
-                        OR task.completion_delivery_state IN ('pending', 'claimed')
-                      )
-                  )
-                )
-              )
             ORDER BY t.updated_at ASC, t.thread_id ASC`);
 
     // The first three conditions repeat the partial index predicate from fork migration 016.

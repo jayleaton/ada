@@ -389,7 +389,7 @@ export function startThreadNotifications(
     for (const rawThread of threads) {
       const sideChat = rawThread.lineage.sideChat === true;
       // Children reach the user through their parent, which asks or finishes for them.
-      if (hasParentThread(rawThread)) continue;
+      if (!sideChat && hasParentThread(rawThread)) continue;
       const prior = previous.get(rawThread.id);
       // A side chat first seen at rest has nothing to announce, so it is tracked from its next run.
       if (sideChat && prior === undefined && isAtRest(rawThread)) continue;

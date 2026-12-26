@@ -22,7 +22,6 @@ import * as Layer from "effect/Layer";
 import * as References from "effect/References";
 
 import { filterCommandPaletteItems } from "../../apps/mobile/src/features/keyboard/commandPaletteItems.ts";
-import { filterCommandPaletteItems as filterNitroPaletteItems } from "../../apps/mobile-nitro/src/features/keyboard/commandPaletteItems.ts";
 import * as ProjectionStore from "../../apps/server/src/orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../../apps/server/src/orchestration-v2/ProjectStore.ts";
 import * as ThreadSearch from "../../apps/server/src/orchestration-v2/ThreadSearch.ts";
@@ -89,7 +88,7 @@ const { buildNestedSearchItems, filterCommandPaletteGroups } = (await import(
   ) => ReadonlyArray<{ readonly items: ReadonlyArray<PaletteItem> }>;
 };
 
-export type Surface = "web palette" | "thread list" | "mobile palette" | "nitro palette";
+export type Surface = "web palette" | "thread list" | "mobile palette";
 /** Row titles per client surface, top first. A project's own row reads `project: <name>`. */
 export type SurfaceRows = Readonly<Record<Surface, ReadonlyArray<string>>>;
 
@@ -355,9 +354,6 @@ export const searchRows = Effect.fn("threadSearch.searchRows")(function* (entry:
         matchByThread,
         palette.lead,
       ),
-    ),
-    "nitro palette": titles(
-      filterNitroPaletteItems(mobileItems, query, messageKeys, nowMs, matchByThread, palette.lead),
     ),
   } satisfies SurfaceRows;
 }, Effect.provide(layer));

@@ -1320,15 +1320,11 @@ it("a delegated thread names its source by the environment's current name in bot
     .toHaveTextContent("From Render scenarios");
 });
 
-it.each([
-  ["its file finishes uploading", true],
-  ["the thread's earlier command is answered", false],
-])("a sent message keeps its prompt in the saved draft until %s", async (_until, hasFile) => {
-  const thread = threadWithHistory(hasFile ? "thread-56383" : "thread-behind-command", 1);
+it("a sent message keeps its prompt in the saved draft until its file finishes uploading", async () => {
+  const thread = threadWithHistory("thread-56383", 1);
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
   using _environment = installFakeEnvironment([thread], {
     acceptCommands: true,
-    holdCommand: (command) => command.type === "thread.visit",
   });
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
   using _mint = answerRpc(WS_METHODS.attachmentsCreateUploadUrl, () =>
@@ -1339,17 +1335,15 @@ it.each([
   const editor = page.getByTestId("composer-editor");
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
   await userEvent.click(editor);
-  if (hasFile) {
-    const input = document.querySelector<HTMLInputElement>(
-      'form[data-chat-composer-form] input[type="file"]',
-    );
-    const files = new DataTransfer();
-    files.items.add(new File(["step 1 took 9s\n"], "build.log", { type: "text/plain" }));
-    input!.files = files.files;
-    input!.dispatchEvent(new Event("change", { bubbles: true }));
-    await expect.element(page.getByText("build.log").first()).toBeVisible();
-    await userEvent.click(editor);
-  }
+  const input = document.querySelector<HTMLInputElement>(
+    'form[data-chat-composer-form] input[type="file"]',
+  );
+  const files = new DataTransfer();
+  files.items.add(new File(["step 1 took 9s\n"], "build.log", { type: "text/plain" }));
+  input!.files = files.files;
+  input!.dispatchEvent(new Event("change", { bubbles: true }));
+  await expect.element(page.getByText("build.log").first()).toBeVisible();
+  await userEvent.click(editor);
   await insertText("Summarise the slowest steps");
   await userEvent.keyboard("{Enter}");
   // The composer is empty again; a reload must still bring back the unsent prompt.
@@ -1624,15 +1618,16 @@ it("sends a Codex follow-up on a cold Claude thread without compacting first", a
   });
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
   await expect.element(page.getByText(`Answer 2 for ${thread.id}.`)).toBeVisible();
-  const compactAndSend = page.getByRole("button", { name: "Compact and send" });
-  await expect.element(compactAndSend).toBeVisible();
+  // Ada never offers to compact a thread itself.
+  await expect
+    .element(page.getByRole("button", { name: "Compact and send" }))
+    .not.toBeInTheDocument();
 
   await page.getByRole("button", { name: "Claude Opus 4.6", exact: true }).click();
   // The picker lists only the active provider's models until you search.
   await userEvent.type(page.getByPlaceholder("Search models..."), "GPT-5.4");
   await page.getByRole("option", { name: "GPT-5.4", exact: false }).click();
   await expect.element(page.getByRole("button", { name: "GPT-5.4", exact: true })).toBeVisible();
-  await expect.element(compactAndSend).not.toBeInTheDocument();
   // Picking a model leaves the composer's settings menu open.
   await userEvent.keyboard("{Escape}");
 

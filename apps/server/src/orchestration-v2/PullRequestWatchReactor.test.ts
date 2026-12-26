@@ -945,10 +945,8 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
         yield* TestClock.adjust("17 seconds");
         yield* worker.drain();
         assert.equal((yield* watch)?.checksPending, live);
-        assert.deepEqual(
-          yield* summaries,
-          live ? ["#470: new comments"] : ["#470: new comments", "#470: checks passed"],
-        );
+        // Forgejo has no required-check list, so a watch cannot tell when its checks pass.
+        assert.deepEqual(yield* summaries, ["#470: new comments"]);
         yield* TestClock.adjust("30 seconds");
         assert.equal(probes, live ? 0 : 2);
         yield* setWatching(false);

@@ -126,7 +126,7 @@ describe("Spec: RPC Session, Wire Protocol, and Server Config Stream", () => {
           wireHost,
           "negotiates frameParts/ackWindow, splits >4 parts, and sends 0 initial Acks",
           (socket, { splitPartCount }) => {
-            expect(socket.url).toContain("frameParts=1");
+            expect(socket.url).toContain("frameParts=2");
             expect(socket.url).toContain("ackWindow=");
             expect(splitPartCount).toBeGreaterThan(4);
             const configReq = socket.sentRequests(WS_METHODS.subscribeServerConfig)[0]!;
@@ -260,7 +260,7 @@ describe("Spec: RPC Session, Wire Protocol, and Server Config Stream", () => {
   });
 
   it.effect(
-    "suppresses keepalive pings during active traffic, pings when idle, and closes after 15s silence",
+    "suppresses keepalive pings during active traffic, pings when idle, and closes after 30s silence",
     () => {
       const host = Rpc.box("rpc-keepalive-host");
 
@@ -281,7 +281,7 @@ describe("Spec: RPC Session, Wire Protocol, and Server Config Stream", () => {
           method: WS_METHODS.subscribeServerConfig,
           input: { omitKeybindings: true },
         }),
-        Story.advance("15 seconds"),
+        Story.advance("30 seconds"),
         Rpc.expectDirectClosed(host, { tag: "ConnectionTransientError", reason: "transport" }),
         Rpc.expectSocket(host, "single socket used", (_socket, { socketCount }) => {
           expect(socketCount).toBe(1);
@@ -321,7 +321,7 @@ describe("Spec: RPC Session, Wire Protocol, and Server Config Stream", () => {
         Rpc.expectPings(host, 1),
         Story.advance("1 second"),
         Rpc.expectPings(host, 2),
-        Story.advance("4999 millis"),
+        Story.advance("19999 millis"),
         Rpc.expectDirectOpen(host),
         Story.advance("1 millis"),
         Rpc.expectDirectClosed(host, { tag: "ConnectionTransientError", reason: "transport" }),
@@ -375,7 +375,7 @@ describe("Spec: RPC Session, Wire Protocol, and Server Config Stream", () => {
         Story.Host.configure(hostB, "suppress automatic Pong", (h) => {
           h.endpointBehavior(h.httpBaseUrl).suppressPong = true;
         }),
-        Story.advance("14999 millis"),
+        Story.advance("29999 millis"),
         Story.Client.awaitPhase(hostB, "connected"),
         Story.advance("1 millis"),
         Story.Client.awaitPhase(hostB, "backoff"),

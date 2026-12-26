@@ -349,7 +349,6 @@ describe("UpdateButton update run", () => {
 
 describe("SidebarUpdatePill install", () => {
   it("moves the release notes into the install dialog when a screen reader opens it", async () => {
-    using _bridge = stubGlobal("desktopBridge", { getLocalEnvironmentBootstraps: () => [] });
     setup({
       ...nightlyUpdate([
         { version: "0.0.50-nightly.2", items: ["Faster sidebar scrolling."], totalItems: 1 },
@@ -357,6 +356,7 @@ describe("SidebarUpdatePill install", () => {
       status: "downloaded",
       downloadedVersion: "0.0.50-nightly.2",
     });
+    using _bridge = stubGlobal("desktopBridge", { getLocalEnvironmentBootstraps: () => [] });
     await using screen = await render(
       <>
         <SidebarUpdatePill />

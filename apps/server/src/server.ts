@@ -259,7 +259,6 @@ import * as PushRegistrations from "./push/PushRegistrations.ts";
 import * as ThreadTaskService from "./threadTask/ThreadTaskService.ts";
 import * as ThreadTaskTransport from "./threadTask/ThreadTaskTransport.ts";
 import * as ParentSettlementFollow from "./orchestration-v2/ParentSettlementFollow.ts";
-import * as IdleCompactionService from "./orchestration-v2/IdleCompactionService.ts";
 import { OrchestratorV2 } from "./orchestration-v2/Orchestrator.ts";
 import * as BackgroundCompactionService from "./orchestration-v2/BackgroundCompactionService.ts";
 import * as ThreadPullRequestService from "./orchestration-v2/ThreadPullRequestService.ts";
@@ -729,9 +728,6 @@ const layerThreadTaskWorker = Layer.effectDiscard(
     yield* (yield* ThreadTaskService.ThreadTaskService).start();
   }),
 );
-const layerIdleCompactionWorker = Layer.effectDiscard(
-  IdleCompactionService.make.pipe(Effect.flatMap((service) => service.start())),
-).pipe(Layer.provide(ProjectionStoreV2.layer));
 
 // Fork: pushes straight to registered phones through Expo.
 const layerPushNotifierWorker = Layer.effectDiscard(
@@ -801,7 +797,6 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   HostTimeZone.layer,
   layerThreadSettlementWorker,
   layerThreadTaskWorker,
-  layerIdleCompactionWorker,
   StorageCleanup.layer.pipe(
     Layer.provide(
       Layer.mergeAll(

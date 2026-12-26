@@ -453,7 +453,7 @@ it("formats subagent tooltip previews as plain text and hides completion placeho
       showSideChats
     />,
   );
-  await screen.getByRole("button", { name: /Previous agents/ }).click();
+  await screen.getByRole("button", { name: /Previous subagents/ }).click();
 
   const waitForTooltip = async (title: string) => {
     let text = "";
