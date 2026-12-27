@@ -6,7 +6,7 @@ import {
   type AgentSkill,
 } from "@t3tools/contracts/agentSkills";
 import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { mergeAgentLibraries, type ServerSettingsPatch } from "@t3tools/contracts/settings";
+import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import {
   agentLibraryOperationsFromPatch,
   agentLibrarySources,
@@ -29,6 +29,7 @@ import {
   runProviderPrivacySync,
 } from "@t3tools/client-runtime/operations/providerPrivacy";
 import { useEnvironments, usePrimaryEnvironment } from "../state/environments";
+import { useMergedAgentLibrary } from "../state/agentProfiles";
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useUpdateEnvironmentSettings } from "./useSettings";
@@ -80,7 +81,7 @@ export function useAgentLibrary() {
       env.serverConfig?.environment.capabilities.agentLibrarySync === true,
   );
   const sources = agentLibrarySources(environments);
-  const library = mergeAgentLibraries(sources.map((source) => source.library));
+  const library = useMergedAgentLibrary();
   const target =
     connected.find((env) => env.serverConfig?.environment.capabilities.agentLibraryMutations) ??
     connected.find((env) => env.serverConfig?.environment.capabilities.agentSkillResources) ??

@@ -1,11 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
+import { createScheduledWakeThreadKeysAtom } from "@t3tools/client-runtime/state/agentBoard";
+import { agentColorFor } from "@t3tools/client-runtime/state/agents";
 import {
-  agentColorFor,
-  selectScheduledWakeThreadKeys,
-  type AgentScheduledWake,
-} from "@t3tools/client-runtime/state/agents";
-import {
-  createAgentProfilesAtom,
+  createAgentLibraryAtom,
   createEnvironmentAgentsAtom,
   resolveAgentIconId,
   type AgentIconId,
@@ -13,19 +10,19 @@ import {
 } from "@t3tools/client-runtime/state/agentIdentity";
 import type { ThreadProfileSnapshot } from "@t3tools/contracts/agentProfile";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { McpGatewayProfile } from "@t3tools/contracts/settings";
-import * as Option from "effect/Option";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
+import type { AgentLibrary, McpGatewayProfile } from "@t3tools/contracts/settings";
 import { useMemo } from "react";
 
 import { environmentServerConfigsAtom, serverEnvironment } from "./server";
 
 /** Every connected environment's agents, merged into one library as web does. */
-export const agentProfilesAtom = createAgentProfilesAtom(() => environmentServerConfigsAtom);
+const agentLibraryAtom = createAgentLibraryAtom((get) =>
+  [...get(environmentServerConfigsAtom).values()].map((config) => config.settings),
+);
+const selectProfiles = (library: AgentLibrary) => library.mcpGatewayProfiles;
 
 export function useAgentProfiles(): ReadonlyArray<McpGatewayProfile> {
-  return useAtomValue(agentProfilesAtom);
+  return useAtomValue(agentLibraryAtom, selectProfiles);
 }
 
 const environmentAgentsAtom = createEnvironmentAgentsAtom((environmentId) =>
@@ -39,16 +36,10 @@ export function useEnvironmentAgents(
   return useAtomValue(environmentAgentsAtom(environmentId ?? null));
 }
 
-/** Keys of threads a scheduled task will wake later, so the board reads them as Waiting. */
-const scheduledWakeThreadKeysAtom = Atom.make((get): ReadonlySet<string> => {
-  const tasks: AgentScheduledWake[] = [];
-  for (const [environmentId, config] of get(environmentServerConfigsAtom)) {
-    if (config.environment.capabilities.scheduledTasks !== true) continue;
-    const result = get(serverEnvironment.scheduledTasksLive({ environmentId, input: {} }));
-    const snapshot = Option.getOrUndefined(AsyncResult.value(result));
-    for (const task of snapshot?.tasks ?? []) tasks.push({ environmentId, task });
-  }
-  return selectScheduledWakeThreadKeys(tasks);
+const scheduledWakeThreadKeysAtom = createScheduledWakeThreadKeysAtom({
+  serverConfigsAtom: () => environmentServerConfigsAtom,
+  scheduledTasksAtom: (environmentId) =>
+    serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
 });
 
 export function useScheduledWakeThreadKeys(): ReadonlySet<string> {

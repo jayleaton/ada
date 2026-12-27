@@ -35,7 +35,7 @@ import {
   AgentNestTargetContext,
   AgentRunDragContext,
 } from "./agentRunDrag";
-import { useAgentThreadShells, useSetAgentRunParent } from "./useAgentRunParenting";
+import { useSetAgentRunParent } from "./useAgentRunParenting";
 
 const CHILD_PREFIX = AGENT_CHILD_DRAG_PREFIX;
 
@@ -101,12 +101,14 @@ const isReorderable = (thread: EnvironmentThreadShell) =>
 // so cards retain their transforms until the pointer leaves the header.
 export function AgentRunDragArea({
   active: activeThreads,
+  all,
   children,
 }: {
   active: readonly EnvironmentThreadShell[];
+  /** Every chat the board knows, for link rules that reach past the visible cards. */
+  all: readonly EnvironmentThreadShell[];
   children: ReactNode;
 }) {
-  const all = useAgentThreadShells();
   const { reorderActiveThread } = useThreadActions();
   const linkRun = useSetAgentRunParent();
   const nestTarget = useRef<string | null>(null);

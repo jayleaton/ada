@@ -18,11 +18,16 @@ import {
   foldAgentChildRuns,
   agentRunLinkTargets,
   agentRunParentKey,
+  agentMoveTargetsFor,
+  createAgentMoveTargetIndexer,
+  createAgentsBoardSelector,
   selectAgentChildrenAwaitingUser,
   selectAgentRunPendingWork,
   selectAgentSidebarThreads,
+  selectPinnedAgentThreads,
   type AgentChildOrder,
   type AgentChildRun,
+  type AgentMoveTargetIndex,
   type AgentRunPendingWork,
 } from "@t3tools/client-runtime/state/agents";
 import {
@@ -49,7 +54,8 @@ import {
   useScheduledWakeThreadKeys,
   type AgentAppearance,
 } from "../../state/agents";
-import { useThreadShells } from "../../state/entities";
+import { useStableCallback } from "../../lib/useStableCallback";
+import { useQuietThreadShells } from "../../state/entities";
 import { useExpandedParents } from "../../state/expanded-parents";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -63,7 +69,6 @@ import { usePendingTaskListActions } from "./usePendingTaskListActions";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { useThreadListActions } from "./useThreadListActions";
 import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
-import { selectAgentsBoardLists } from "./agents-board-lists";
 import { agentsBoardExpandedChildrenAtom, agentsBoardSelectionAtom } from "./agents-board-state";
 import {
   AgentCardDragProvider,
@@ -119,7 +124,8 @@ type BoardRow =
   | {
       readonly thread: EnvironmentThreadShell;
       readonly depth: number;
-      readonly rollup: ChildRollup | null;
+      /** A live child waits on the user, so the parent reads as Needs input too. */
+      readonly childNeedsInput: boolean;
       readonly pendingWork: AgentRunPendingWork | null;
       /** Set on child rows that have children of their own. */
       readonly folded: boolean | null;
@@ -177,21 +183,6 @@ function useFoldedAgentRuns() {
   return { folded, setFolded } as const;
 }
 
-function childRollup(
-  children: readonly { readonly thread: EnvironmentThreadShell }[],
-): ChildRollup {
-  let working = 0;
-  let waiting = 0;
-  let attention = 0;
-  for (const { thread } of children) {
-    const status = agentThreadStatus(thread);
-    if (status === "running" || status === "queued") working += 1;
-    if (status === "waiting") waiting += 1;
-    if (status === "attention" || status === "error") attention += 1;
-  }
-  return { total: children.length, working, waiting, attention };
-}
-
 const NO_ACTIVITY: AgentActivity = { active: 0, working: 0, attention: 0 };
 
 function agentActivityLabel(activity: AgentActivity): string {
@@ -214,7 +205,7 @@ export function AgentsBoard(props: {
   /** For a list whose bar has no room for the Agents/Threads toggle. */
   readonly listHeader?: ReactNode;
 }) {
-  const syncedThreads = useThreadShells();
+  const syncedThreads = useQuietThreadShells();
   // Parent moves show at once and roll back if the server rejects them.
   const { threads, setParent } = useThreadParentActions(syncedThreads);
   const configs = useAtomValue(environmentServerConfigsAtom);
@@ -269,17 +260,28 @@ export function AgentsBoard(props: {
     () => selectAgentRunPendingWork(threads, scheduledWakeKeys),
     [threads, scheduledWakeKeys],
   );
+  const [selectBoard] = useState(createAgentsBoardSelector);
   const board = useMemo(
-    () => selectAgentsBoardLists({ threads: scoped, profileId, searchQuery: props.searchQuery }),
-    [scoped, profileId, props.searchQuery],
+    () =>
+      selectBoard({
+        threads: scoped,
+        pinned: selectPinnedAgentThreads(
+          scoped.filter(
+            ({ profileSnapshot }) =>
+              profileSnapshot?.profileId &&
+              (profileId === null || profileSnapshot.profileId === profileId),
+          ),
+        ),
+        filter: profileId,
+        query: props.searchQuery,
+        pendingWork,
+      }),
+    [selectBoard, scoped, profileId, props.searchQuery, pendingWork],
   );
   const childrenByKey = board.childrenByKey;
   const [orphanedOpen, setOrphanedOpen] = useState(true);
   const { folded: foldedKeys, setFolded } = useFoldedAgentRuns();
-  const toggleFold = useCallback(
-    (key: string) => setFolded([key], !foldedKeys.has(key)),
-    [foldedKeys, setFolded],
-  );
+  const toggleFold = useStableCallback((key: string) => setFolded([key], !foldedKeys.has(key)));
   // Settled parents sit behind one toggle row between the open and settled
   // chats; each card's settled child agents sit behind that card's own toggle,
   // so opening one never floods the list with every other card's history.
@@ -365,7 +367,7 @@ export function AgentsBoard(props: {
       foldAgentChildRuns(children, foldedKeys).map((child) => ({
         thread: child.thread,
         depth: child.depth + 1,
-        rollup: null,
+        childNeedsInput: false,
         pendingWork: workOf(child.thread),
         folded: child.hasChildren ? child.folded : null,
       }));
@@ -381,7 +383,9 @@ export function AgentsBoard(props: {
         const card: BoardRow = {
           thread,
           depth: 0,
-          rollup: live.length > 0 ? childRollup(live) : null,
+          childNeedsInput: live.some(
+            ({ thread: child }) => agentThreadStatus(child) === "attention",
+          ),
           pendingWork: workOf(thread),
           folded: null,
         };
@@ -545,48 +549,31 @@ export function AgentsBoard(props: {
     () => new Map(linkable.map((thread) => [`${thread.environmentId}:${thread.id}`, thread])),
     [linkable],
   );
-  const linkTargetsFor = useCallback(
-    (key: string) => {
-      const run = runByKey.get(key);
-      return run ? agentRunLinkTargets(run, linkable) : new Set<string>();
-    },
-    [runByKey, linkable],
-  );
-  const moveUnder = useCallback(
-    (thread: EnvironmentThreadShell, parentKey: string) => {
-      const parent = runByKey.get(parentKey);
-      if (parent) void setParent(thread, parent);
-    },
-    [runByKey, setParent],
-  );
-  const removeFromParent = useCallback(
+  // Every card reads the drag context and takes the menu handlers, so these keep one identity.
+  const linkTargetsFor = useStableCallback((key: string) => {
+    const run = runByKey.get(key);
+    return run ? agentRunLinkTargets(run, linkable) : new Set<string>();
+  });
+  const moveUnder = useStableCallback((thread: EnvironmentThreadShell, parentKey: string) => {
+    const parent = runByKey.get(parentKey);
+    if (parent) void setParent(thread, parent);
+  });
+  const removeFromParent = useStableCallback(
     (thread: EnvironmentThreadShell) => void setParent(thread, null),
-    [setParent],
   );
-  const onDrop = useCallback(
-    (subject: AgentCardDragSubject, drop: ParentDrop) => {
-      const thread = runByKey.get(subject.key);
-      if (!thread) return;
-      if (drop.kind === "nest") moveUnder(thread, drop.parentKey);
-      else if (drop.kind === "rejected") moveUnder(thread, drop.targetKey);
-      else if (drop.kind === "detach") removeFromParent(thread);
-    },
-    [runByKey, moveUnder, removeFromParent],
-  );
+  const onDrop = useStableCallback((subject: AgentCardDragSubject, drop: ParentDrop) => {
+    const thread = runByKey.get(subject.key);
+    if (!thread) return;
+    if (drop.kind === "nest") moveUnder(thread, drop.parentKey);
+    else if (drop.kind === "rejected") moveUnder(thread, drop.targetKey);
+    else if (drop.kind === "detach") removeFromParent(thread);
+  });
+  const onSelectThread = useStableCallback(props.onSelectThread);
   // The menu offers the open top-level chats, the same cards a drag can reach.
-  const topLevel = useMemo(
-    () => [...board.lists.pinned, ...board.lists.active],
-    [board.lists.pinned, board.lists.active],
-  );
-  const moveTargetsFor = useCallback(
-    (thread: EnvironmentThreadShell) => {
-      const targets = linkTargetsFor(`${thread.environmentId}:${thread.id}`);
-      return topLevel.flatMap((candidate) => {
-        const key = `${candidate.environmentId}:${candidate.id}`;
-        return targets.has(key) ? [{ key, title: candidate.title }] : [];
-      });
-    },
-    [linkTargetsFor, topLevel],
+  const [indexMoveTargets] = useState(createAgentMoveTargetIndexer);
+  const moveTargetIndex = useMemo(
+    () => indexMoveTargets([...board.lists.pinned, ...board.lists.active], linkable),
+    [indexMoveTargets, board.lists.pinned, board.lists.active, linkable],
   );
   const selectedProfile = profiles.find((profile) => profile.profileId === profileId);
   const renderRow = useCallback(
@@ -600,12 +587,12 @@ export function AgentsBoard(props: {
             avatars={item.avatars}
             overflow={item.overflow}
             onToggle={toggleChildList}
-            onSelectThread={props.onSelectThread}
+            onSelectThread={onSelectThread}
           />
         );
       }
       if ("kind" in item && item.kind === "card-waiting") {
-        return <AwaitingUserRow thread={item.thread} onSelectThread={props.onSelectThread} />;
+        return <AwaitingUserRow thread={item.thread} onSelectThread={onSelectThread} />;
       }
       if ("kind" in item && item.kind === "card-fold-all") {
         return (
@@ -655,13 +642,13 @@ export function AgentsBoard(props: {
       return (
         <AgentChatCard
           {...item}
-          agent={threadAgentAppearance(item.thread.profileSnapshot, profiles)}
+          profiles={profiles}
           connected={connected}
           environmentLabel={environments.length > 1 ? environment?.label : undefined}
           canSettle={connected && capabilities?.threadSettlement === true}
           canPin={connected && capabilities?.threadPinning === true}
-          moveTargets={moveTargetsFor(item.thread)}
-          onSelectThread={props.onSelectThread}
+          moveTargetIndex={moveTargetIndex}
+          onSelectThread={onSelectThread}
           onToggleFold={toggleFold}
           onMoveUnder={moveUnder}
           onRemoveFromParent={removeFromParent}
@@ -678,13 +665,13 @@ export function AgentsBoard(props: {
       toggleChildList,
       toggleFold,
       setFolded,
-      moveTargetsFor,
+      moveTargetIndex,
       moveUnder,
       removeFromParent,
       environments,
       configs,
       profiles,
-      props.onSelectThread,
+      onSelectThread,
       settleThread,
       unsettleThread,
       pinThread,
@@ -1248,22 +1235,15 @@ function PendingAgentTaskRow(props: {
   );
 }
 
-/** Live child agents folded into a parent card, so its status reflects their work. */
-export interface ChildRollup {
-  readonly total: number;
-  readonly working: number;
-  readonly waiting: number;
-  readonly attention: number;
-}
-
 type AgentChatCardProps = Pick<
   ReturnType<typeof useThreadListActions>,
   "settleThread" | "unsettleThread" | "pinThread" | "unpinThread"
 > & {
   readonly thread: EnvironmentThreadShell;
-  readonly agent: AgentAppearance | null;
+  readonly profiles: ReadonlyArray<McpGatewayProfile>;
   readonly depth: number;
-  readonly rollup: ChildRollup | null;
+  /** A live child waits on the user. A failed child shows on its own row, not here. */
+  readonly childNeedsInput: boolean;
   /** Work outside this chat's own turn (see selectAgentRunPendingWork). */
   readonly pendingWork: AgentRunPendingWork | null;
   /** Whether this child row's own children are folded; null when it has none. */
@@ -1272,8 +1252,8 @@ type AgentChatCardProps = Pick<
   readonly environmentLabel: string | undefined;
   readonly canSettle: boolean;
   readonly canPin: boolean;
-  /** Open top-level chats this one may move under, for the non-drag menu path. */
-  readonly moveTargets: readonly { readonly key: string; readonly title: string }[];
+  /** The open top-level chats, for the non-drag way to move this one under another. */
+  readonly moveTargetIndex: AgentMoveTargetIndex;
   readonly onSelectThread: (thread: EnvironmentThreadShell) => void;
   readonly onToggleFold: (key: string) => void;
   readonly onMoveUnder: (thread: EnvironmentThreadShell, parentKey: string) => void;
@@ -1282,15 +1262,18 @@ type AgentChatCardProps = Pick<
 
 const MOVE_UNDER_PREFIX = "move-under:";
 
+// Every prop keeps its identity until this card changes, or each board update renders every row.
 const AgentChatCard = memo(function AgentChatCard(props: AgentChatCardProps) {
-  const { thread, agent, rollup } = props;
+  const { thread } = props;
+  const agent = threadAgentAppearance(thread.profileSnapshot, props.profiles);
+  const moveTargets = agentMoveTargetsFor(thread, props.moveTargetIndex);
   const key = `${thread.environmentId}:${thread.id}`;
   const parentKey = agentRunParentKey(thread);
   const dragState = useAgentCardDragState(key);
   // A parent is not "Done" while a chat under it works or waits on a later wake.
   const ownStatus = agentThreadStatus(thread, props.pendingWork);
   const status: AgentChatStatus =
-    rollup && rollup.attention > 0 && ownStatus !== "running" ? "attention" : ownStatus;
+    props.childNeedsInput && ownStatus !== "running" ? "attention" : ownStatus;
   const nested = props.depth > 0;
   const onMenuAction = (action: string) => {
     if (action.startsWith(MOVE_UNDER_PREFIX)) {
@@ -1323,14 +1306,14 @@ const AgentChatCard = memo(function AgentChatCard(props: AgentChatCardProps) {
     },
   }));
   const parentActions = [
-    ...(props.moveTargets.length > 0
+    ...(moveTargets.length > 0
       ? [
           {
             id: "move-under",
             title: parentKey ? "Move to another parent" : "Make child of…",
             image: "arrow.triangle.branch",
             attributes: { disabled: !props.connected },
-            subactions: props.moveTargets.map((target) => ({
+            subactions: moveTargets.map((target) => ({
               id: `${MOVE_UNDER_PREFIX}${target.key}`,
               title: target.title,
             })),

@@ -1,5 +1,6 @@
 import { planPinnedReorder, sortActiveThreadsByOrderKey } from "./threadSort.ts";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
+import { arrayElementsEqual } from "./entities.ts";
 import type { EnvironmentThreadShell } from "./shell.ts";
 import { isSubagentThread } from "@t3tools/contracts/orchestrationV2";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -16,25 +17,6 @@ export function agentColorFor(
   if (profile.color) return profile.color;
   const index = profiles.findIndex((item) => item.profileId === profile.profileId);
   return agentColors[(index < 0 ? 0 : index) % agentColors.length]!;
-}
-
-export type AgentIconKey = NonNullable<McpGatewayProfile["icon"]>;
-
-/** The legacy `icon` literals; `agentIdentity` holds the full catalog. */
-const agentIconLabels: Record<AgentIconKey, string> = {
-  orb: "Orb",
-  bot: "Robot",
-  code: "Code",
-  pen: "Pen",
-  search: "Search",
-  shield: "Shield",
-  sparkles: "Sparkles",
-  terminal: "Terminal",
-};
-
-/** The glyph a client draws for an agent; missing or unrecognized icons render as the orb. */
-export function agentIconKey(icon: string | null | undefined): AgentIconKey {
-  return icon && Object.hasOwn(agentIconLabels, icon) ? (icon as AgentIconKey) : "orb";
 }
 
 export function groupAgentThreads(
@@ -108,25 +90,6 @@ export function agentThreadStatusLabel(status: AgentThreadStatus) {
     error: "Error",
     attention: "Needs input",
   }[status];
-}
-
-export function isAgentChatInFocus(
-  thread: EnvironmentThreadShell,
-  lastVisitedAt: string | undefined,
-  selected: boolean,
-) {
-  if (selected) return true;
-  if (thread.settledAt !== null) return false;
-  const status = agentThreadStatus(thread);
-  if (status !== "done") return true;
-  const completedAt = thread.latestRun?.completedAt;
-  if (!completedAt) return false;
-  // A chat created from the board may complete before it has ever been opened.
-  return (
-    !lastVisitedAt ||
-    !Number.isFinite(Date.parse(lastVisitedAt)) ||
-    Date.parse(completedAt) > Date.parse(lastVisitedAt)
-  );
 }
 
 /** `search` is already trimmed and lowercased; an empty search matches every chat. */
@@ -257,23 +220,33 @@ export interface AgentCardChildren<T> {
   readonly settled: readonly AgentChildRun<T>[];
 }
 
-/**
- * A helper inside another agent's run. Subagents are never cards: they show
- * only in their owner's Lineage panel. Child chats are cards of their own.
- */
-function isAgentSubagentThread(
-  run: Pick<AgentRun, "lineage" | "parentThreadId" | "parentRelationship">,
-) {
-  return isSubagentThread(run);
+const reparentedThreads = new WeakMap<EnvironmentThreadShell, EnvironmentThreadShell>();
+
+/** `thread` listed under another parent. Repeated calls return one object, so its card holds. */
+function withAgentParent<T extends EnvironmentThreadShell>(
+  thread: T,
+  { parentThreadId, parentEnvironmentId }: AgentParentOverride,
+): T {
+  const held = reparentedThreads.get(thread);
+  if (
+    held !== undefined &&
+    held.parentThreadId === parentThreadId &&
+    held.parentEnvironmentId === parentEnvironmentId
+  )
+    return held as T;
+  const moved = { ...thread, parentThreadId, parentEnvironmentId };
+  reparentedThreads.set(thread, moved);
+  return moved;
 }
 
 /**
- * Every chat that is a card on the board or a row in the sidebar: everything but subagents.
+ * Every chat that is a card on the board or a row in the sidebar: everything but subagents,
+ * which show only in their owner's Lineage panel.
  * A chat a subagent launched is listed under the nearest ancestor that is not one.
  */
 export function selectAgentSidebarThreads(threads: readonly EnvironmentThreadShell[]) {
   const subagents = new Map(
-    threads.filter(isAgentSubagentThread).map((thread) => [threadKey(thread), thread]),
+    threads.filter(isSubagentThread).map((thread) => [threadKey(thread), thread]),
   );
   if (subagents.size === 0) return threads;
   // A subagent's owner: its recorded parent, or for older rows its lineage parent.
@@ -297,12 +270,11 @@ export function selectAgentSidebarThreads(threads: readonly EnvironmentThreadShe
     }
     if (owner === undefined) return [thread];
     return [
-      {
-        ...thread,
+      withAgentParent(thread, {
         parentThreadId: owner.id,
         parentEnvironmentId:
           owner.environmentId === thread.environmentId ? null : owner.environmentId,
-      },
+      }),
     ];
   });
 }
@@ -498,7 +470,7 @@ export function agentBoardShownKeys<T extends { environmentId: string; id: strin
  * The search then narrows the list; `keys` holds every orphan and its
  * children, which the board's other lists leave out.
  */
-export function selectAgentBoardOrphans(threads: readonly EnvironmentThreadShell[], query: string) {
+function selectAgentBoardOrphans(threads: readonly EnvironmentThreadShell[], query: string) {
   const cards = threads.filter((thread) => thread.profileSnapshot?.profileId);
   const board = nestAgentRuns({
     lists: {
@@ -527,6 +499,104 @@ export function selectAgentBoardOrphans(threads: readonly EnvironmentThreadShell
     orphaned: search ? orphans.orphaned.filter(matches) : orphans.orphaned,
     childrenByKey: orphans.childrenByKey,
     keys: agentBoardShownKeys(orphans.orphaned, orphans.childrenByKey),
+  };
+}
+
+/** The board's cards, the children nested in them, and its Orphaned chats. */
+export function selectAgentsBoard(input: {
+  /** Every chat but subagents (see selectAgentSidebarThreads). */
+  readonly threads: readonly EnvironmentThreadShell[];
+  /** The pinned shelf, which each client scopes to the filter or not. */
+  readonly pinned: readonly EnvironmentThreadShell[];
+  /** The agent whose chats show, or null for all of them. */
+  readonly filter: string | null;
+  readonly query: string;
+}) {
+  const { threads, pinned, filter, query } = input;
+  // Orphans belong to no agent, so only the unfiltered board lists them.
+  const orphans = filter === null ? selectAgentBoardOrphans(threads, query) : null;
+  const listed = orphans
+    ? threads.filter((thread) => !orphans.keys.has(threadKey(thread)))
+    : threads;
+  const { active, settled } = selectAgentWorkspaceThreads(listed, filter, query);
+  const { lists, childrenByKey } = nestAgentRuns({
+    lists: { pinned, active: excludePinnedAgentThreads(active, pinned), settled },
+    all: listed,
+  });
+  return {
+    lists,
+    childrenByKey:
+      orphans && orphans.childrenByKey.size > 0
+        ? new Map([...childrenByKey, ...orphans.childrenByKey])
+        : childrenByKey,
+    orphaned: orphans?.orphaned ?? [],
+  };
+}
+
+const sameChildRows = <T>(
+  left: readonly AgentChildRun<T>[],
+  right: readonly AgentChildRun<T>[],
+): boolean =>
+  left.length === right.length &&
+  left.every(
+    (row, index) => row.thread === right[index]!.thread && row.depth === right[index]!.depth,
+  );
+
+// A row's siblings are rows of the same card, so equal rows have equal siblings.
+const sameCardChildren = <T>(left: AgentCardChildren<T>, right: AgentCardChildren<T>): boolean =>
+  sameChildRows(left.live, right.live) && sameChildRows(left.settled, right.settled);
+
+const samePendingWork = (
+  left: ReadonlyMap<string, AgentRunPendingWork>,
+  right: ReadonlyMap<string, AgentRunPendingWork>,
+): boolean => left.size === right.size && [...left].every(([key, work]) => right.get(key) === work);
+
+/** `next`, with each value equal to the one `held` has for its key replaced by that one. */
+function holdEqualValues<V>(
+  held: ReadonlyMap<string, V>,
+  next: ReadonlyMap<string, V>,
+  same: (held: V, next: V) => boolean,
+): ReadonlyMap<string, V> {
+  return new Map(
+    [...next].map(([key, value]) => {
+      const previous = held.get(key);
+      return [key, previous !== undefined && same(previous, value) ? previous : value];
+    }),
+  );
+}
+
+/**
+ * selectAgentsBoard for one mounted board. A card whose children did not change gets the same
+ * `childrenByKey` and `childWorkByKey` values as last time, so a memoized card does not render.
+ */
+export function createAgentsBoardSelector() {
+  let children: ReadonlyMap<string, AgentCardChildren<EnvironmentThreadShell>> = new Map();
+  let childWork: ReadonlyMap<string, ReadonlyMap<string, AgentRunPendingWork>> = new Map();
+  return (
+    input: Parameters<typeof selectAgentsBoard>[0] & {
+      /** Work outside each chat's own turn (see selectAgentRunPendingWork). */
+      readonly pendingWork: ReadonlyMap<string, AgentRunPendingWork>;
+    },
+  ) => {
+    const board = selectAgentsBoard(input);
+    children = holdEqualValues(children, board.childrenByKey, sameCardChildren);
+    childWork = holdEqualValues(
+      childWork,
+      new Map(
+        [...children].map(([key, { live, settled }]) => [
+          key,
+          new Map(
+            [...live, ...settled].flatMap(({ thread }) => {
+              const work = input.pendingWork.get(threadKey(thread));
+              return work === undefined ? [] : [[threadKey(thread), work] as const];
+            }),
+          ),
+        ]),
+      ),
+      samePendingWork,
+    );
+    // `childWorkByKey` holds only the statuses of each card's own children.
+    return { ...board, childrenByKey: children, childWorkByKey: childWork };
   };
 }
 
@@ -738,11 +808,7 @@ export function applyAgentParentOverrides<T extends EnvironmentThreadShell>(
   return threads.map((thread) => {
     const override = overrides.get(threadKey(thread));
     if (!override || agentParentOverrideApplied(thread, override)) return thread;
-    return {
-      ...thread,
-      parentThreadId: override.parentThreadId,
-      parentEnvironmentId: override.parentEnvironmentId,
-    };
+    return withAgentParent(thread, override);
   });
 }
 
@@ -756,30 +822,6 @@ export function agentParentOverrideApplied(
     (override.parentThreadId === null ||
       (thread.parentEnvironmentId ?? null) === override.parentEnvironmentId)
   );
-}
-
-/**
- * The open-chat rail lists chats in focus. Their ancestors join it so a child
- * in focus still renders inside its parent's card instead of on its own.
- */
-export function withAgentRunAncestors<T extends AgentRun>(
-  inFocus: readonly T[],
-  all: readonly T[],
-): readonly T[] {
-  const byKey = new Map(all.map((run) => [threadKey(run), run]));
-  const included = new Set(inFocus.map(threadKey));
-  const ancestors: T[] = [];
-  for (const run of inFocus) {
-    let parentKey = agentRunParentKey(run);
-    while (parentKey !== null && !included.has(parentKey)) {
-      const parent = byKey.get(parentKey);
-      if (!parent || parent.archivedAt !== null || parent.settledAt !== null) break;
-      included.add(parentKey);
-      ancestors.push(parent);
-      parentKey = agentRunParentKey(parent);
-    }
-  }
-  return ancestors.length === 0 ? inFocus : [...inFocus, ...ancestors];
 }
 
 /**
@@ -810,6 +852,76 @@ export function agentRunLinkTargets(
   }
   const currentParent = agentRunParentKey(child);
   return new Set(all.map(threadKey).filter((key) => !ownRuns.has(key) && key !== currentParent));
+}
+
+export interface AgentMoveTarget {
+  readonly key: string;
+  readonly title: string;
+}
+
+/** The open top-level chats of a board, for the "Move under" menu of every card on it. */
+export interface AgentMoveTargetIndex {
+  readonly targets: readonly (AgentMoveTarget & {
+    /** Every chat above this one, which cannot move under it. */
+    readonly ancestorKeys: readonly string[];
+  })[];
+}
+
+function indexAgentMoveTargets(
+  topLevel: readonly EnvironmentThreadShell[],
+  all: readonly AgentRunLink[],
+): AgentMoveTargetIndex {
+  const parentKeys = new Map(all.map((run) => [threadKey(run), agentRunParentKey(run)]));
+  const targets = topLevel.map((run) => {
+    const key = threadKey(run);
+    const ancestorKeys: string[] = [];
+    for (
+      let parentKey = parentKeys.get(key) ?? null;
+      parentKey !== null && parentKey !== key && !ancestorKeys.includes(parentKey);
+      parentKey = parentKeys.get(parentKey) ?? null
+    ) {
+      ancestorKeys.push(parentKey);
+    }
+    return { key, title: run.title, ancestorKeys };
+  });
+  return { targets };
+}
+
+const sameMoveTargets = (left: AgentMoveTargetIndex, right: AgentMoveTargetIndex): boolean =>
+  left.targets.length === right.targets.length &&
+  left.targets.every((before, index) => {
+    const after = right.targets[index]!;
+    return (
+      before.key === after.key &&
+      before.title === after.title &&
+      arrayElementsEqual(before.ancestorKeys, after.ancestorKeys)
+    );
+  });
+
+/**
+ * Indexes one mounted board's move targets once per change instead of walking every chat for each
+ * card. Returns the same index until something a menu shows changes, so cards that take it hold.
+ */
+export function createAgentMoveTargetIndexer() {
+  let held: AgentMoveTargetIndex = { targets: [] };
+  return (topLevel: readonly EnvironmentThreadShell[], all: readonly AgentRunLink[]) => {
+    const next = indexAgentMoveTargets(topLevel, all);
+    if (!sameMoveTargets(held, next)) held = next;
+    return held;
+  };
+}
+
+/** The indexed chats `run` may move under, by the rules of agentRunLinkTargets. */
+export function agentMoveTargetsFor(
+  run: AgentRunLink,
+  index: AgentMoveTargetIndex,
+): readonly AgentMoveTarget[] {
+  const key = threadKey(run);
+  const currentParent = agentRunParentKey(run);
+  return index.targets.filter(
+    (target) =>
+      target.key !== key && target.key !== currentParent && !target.ancestorKeys.includes(key),
+  );
 }
 
 /** Why `child` cannot link under `target`, a card agentRunLinkTargets left out. */
