@@ -824,7 +824,7 @@ agents with the same name together, the one created later is renamed with a numb
 Add a short **Specialization** to show what an agent does on its details card and in MCP. This description does not replace its instructions.
 
 Hover or keyboard-focus an agent in the left rail, or tap it on a touch screen, to see its details
-and to edit, schedule, reorder, or delete it. Its roles are listed on the same card.
+and to edit, schedule, or delete it. Its roles are listed on the same card.
 
 MCP assistants can discover agents with read access using `t3_list_agents`, or manage them using `t3_create_agent`, `t3_update_agent`, and `t3_delete_agent` with create
 or admin access. Agent writes share only to connected environments with one of those grants;
@@ -862,10 +862,8 @@ desktop, a card's children start collapsed to one line counting them by state (n
 running, waiting, failed, done); click it to show or hide them. Each card remembers your choice on
 this device, shared with the same parent's row in the sidebar. Open, each child shows its agent,
 title, and status; click it to open that chat.
-Children that need your input come first, then ones still working or waiting, then failed, idle,
-and finished ones, newest first within each group. The list re-sorts at most once a minute so rows
-stay put while you read them. A card shows eight children until you choose **Show more**, but a
-child that needs input always shows. Right-click a child for the same actions as a card.
+Pinned children come first, then ones that need your input, then the newest. Right-click a child
+for the same actions as a card.
 **Pin to top of parent** keeps it first in its parent's list, and settling moves it into its
 parent's collapsed **Settled** group. A live child chat whose parent is settled keeps its
 own card, which names its parent's agent and chat; click that name to open the parent.

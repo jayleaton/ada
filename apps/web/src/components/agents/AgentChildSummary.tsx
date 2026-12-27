@@ -11,16 +11,12 @@ import type { CSSProperties } from "react";
 import { CHILD_STATUS_COLORS } from "../ChildStatusCounts";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { AgentIcon } from "./AgentIcon";
-import {
-  agentAccentColor,
-  agentThreadStatusLabel,
-  runAgentName,
-  type AgentThreadStatus,
-} from "./agents.logic";
+import { agentAccentColor, runAgentName } from "./agents.logic";
 
 export interface AgentChildAvatarEntry {
   readonly thread: EnvironmentThreadShell;
-  readonly status: AgentThreadStatus;
+  /** What the child's own row says, or null when it says nothing. */
+  readonly statusLabel: string | null;
   readonly bucket: ChildStatusBucket;
   readonly updatedAt: string;
 }
@@ -74,9 +70,9 @@ export function AgentChildAvatarStack({
 }) {
   return (
     <span className="agent-child-avatars">
-      {avatars.map(({ thread, status, bucket }) => {
+      {avatars.map(({ thread, statusLabel, bucket }) => {
         const agent = runAgentName(thread, profiles);
-        const label = `${agent.name} · ${thread.title} · ${agentThreadStatusLabel(status)}`;
+        const label = [agent.name, thread.title, statusLabel].filter(Boolean).join(" · ");
         return (
           <Tooltip key={`${thread.environmentId}:${thread.id}`}>
             <TooltipTrigger

@@ -1,5 +1,5 @@
 import { msg } from "gt-react";
-import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   type AtomCommandResult,
@@ -13,7 +13,6 @@ import { readLocalApi } from "../../localApi";
 import { readThreadShell, useProjects } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useUiStateStore } from "../../uiStateStore";
 import { useClientSettings } from "../../hooks/useSettings";
 import { requestThreadRename } from "../ThreadRenameDialog";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -56,11 +55,11 @@ export function useAgentThreadContextMenu(
     confirmAndUnpinThread,
     confirmAndDeleteThread,
     archiveThread,
+    markThreadUnread,
   } = useThreadActions();
   const updateThreadMetadata = useAtomCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
-  const markThreadUnread = useUiStateStore((s) => s.markThreadUnread);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const { copyToClipboard: copyPathToClipboard } = useCopyToClipboard<{ path: string }>({
     onCopy: ({ path }) => {
@@ -90,7 +89,7 @@ export function useAgentThreadContextMenu(
     async (
       thread: EnvironmentThreadShell,
       position: { x: number; y: number },
-      siblings?: readonly EnvironmentThreadShell[],
+      isChildRow = false,
     ) => {
       const api = readLocalApi();
       const ref = scopeThreadRef(thread.environmentId, thread.id);
@@ -115,9 +114,9 @@ export function useAgentThreadContextMenu(
       const items = buildAgentThreadMenuItems({
         pinned,
         settled,
-        isChildRow: siblings !== undefined,
-        canMoveUp: !pinned && !settled && !siblings && Boolean(planMove("up")),
-        canMoveDown: !pinned && !settled && !siblings && Boolean(planMove("down")),
+        isChildRow,
+        canMoveUp: !pinned && !settled && !isChildRow && Boolean(planMove("up")),
+        canMoveDown: !pinned && !settled && !isChildRow && Boolean(planMove("down")),
         isRegeneratingTitle: current.titleRegeneration != null,
         // The board's view, which includes a pending move.
         hasParent: thread.parentThreadId != null,
@@ -192,7 +191,7 @@ export function useAgentThreadContextMenu(
           );
           return;
         case "mark-unread":
-          markThreadUnread(scopedThreadKey(ref), current.latestRun?.completedAt);
+          markThreadUnread(ref);
           return;
         case "detach-parent":
           // Same path as dragging a child out: optimistic, rolled back on failure.

@@ -21,7 +21,8 @@ import type { AgentAppearance } from "../../state/agents";
 export interface AgentChildAvatar {
   readonly thread: EnvironmentThreadShell;
   readonly bucket: ChildStatusBucket;
-  readonly statusLabel: string;
+  /** What the child's own row says, or null when it says nothing. */
+  readonly statusLabel: string | null;
   readonly agent: AgentAppearance | null;
 }
 
@@ -52,7 +53,7 @@ export const AgentChildSummary = memo(function AgentChildSummary(props: AgentChi
             <Pressable
               key={`${thread.environmentId}:${thread.id}`}
               accessibilityRole="button"
-              accessibilityLabel={`${name} · ${thread.title} · ${statusLabel}`}
+              accessibilityLabel={[name, thread.title, statusLabel].filter(Boolean).join(" · ")}
               accessibilityHint="Opens this child chat."
               onPress={() => props.onSelectThread(thread)}
               hitSlop={{ top: 8, bottom: 8 }}

@@ -6,7 +6,7 @@ import { v2ThreadShell } from "./agents.testFixtures.ts";
 import * as DateTime from "effect/DateTime";
 import {
   planAgentThreadMove,
-  agentThreadStatus,
+  resolveAgentRunStatus,
   groupAgentThreads,
   selectAgentWorkspaceThreads,
   selectPinnedAgentThreads,
@@ -28,15 +28,7 @@ import {
   createAgentMoveTargetIndexer,
   createAgentsBoardSelector,
   selectAgentsBoard,
-  arrangeAgentChildRuns,
-  foldAgentChildRuns,
-  agentChildRunParentKeys,
-  selectOrphanedAgentRuns,
-  agentBoardShownKeys,
   selectAgentChildrenAwaitingUser,
-  type AgentChildOrder,
-  type AgentChildRun,
-  type AgentThreadStatus,
 } from "./agents.ts";
 const profile: McpGatewayProfile = {
   profileId: "write",
@@ -81,47 +73,7 @@ describe("agent thread grouping", () => {
     expect(result.groups.get("write")?.map((item) => item.id)).toEqual(["old-model", "done"]);
     expect(result.orphaned).toEqual([orphan]);
     expect(old.modelSelection.model).toBe("old-gpt");
-    expect(agentThreadStatus(done)).toBe("done");
-    expect(agentThreadStatus(old)).toBe("idle");
     expect(groupAgentThreads([], [old]).orphaned).toEqual([old]);
-  });
-});
-
-describe("agentThreadStatus", () => {
-  const completed = {
-    ...thread("complete", "write"),
-    latestRun: {
-      runId: RunId.make("run"),
-      status: "completed" as const,
-      requestedAt: "2026-09-06T00:00:00.000Z",
-      startedAt: "2026-09-06T00:00:00.000Z",
-      completedAt: "2026-09-06T00:02:00.000Z",
-      assistantMessageId: null,
-    },
-  };
-  it("puts a question asked mid-turn above the running turn", () => {
-    expect(agentThreadStatus(completed)).toBe("done");
-    const running = {
-      ...completed,
-      latestRun: { ...completed.latestRun, status: "running" as const, completedAt: null },
-    };
-    expect(agentThreadStatus(running)).toBe("running");
-    expect(agentThreadStatus({ ...running, hasPendingUserInput: true })).toBe("attention");
-    expect(agentThreadStatus({ ...running, hasPendingApprovals: true })).toBe("attention");
-  });
-  it("keeps a chat with background work live after its turn completes", () => {
-    const watching = {
-      ...completed,
-      pendingBackgroundTasks: [
-        { taskId: "watch", description: "Watch CI", kind: "monitor" as const },
-      ],
-    };
-    expect(agentThreadStatus(watching)).toBe("waiting");
-    const delegating = {
-      ...completed,
-      pendingBackgroundTasks: [{ taskId: "review", kind: "subagent" as const }],
-    };
-    expect(agentThreadStatus(delegating)).toBe("running");
   });
 });
 
@@ -304,7 +256,7 @@ describe("nestAgentRuns", () => {
   const run = (
     id: string,
     parentThreadId: string | null,
-    options: { settled?: boolean; pinned?: boolean; minute?: number; orderKey?: string } = {},
+    options: { settled?: boolean; pinned?: boolean; minute?: number } = {},
   ) => ({
     environmentId: EnvironmentId.make("local"),
     id: ThreadId.make(id),
@@ -318,8 +270,6 @@ describe("nestAgentRuns", () => {
     settledAt: options.settled ? "2026-09-25T01:00:00.000Z" : null,
     pinnedAt: options.pinned ? "2026-09-25T01:00:00.000Z" : null,
     archivedAt: null,
-    activeOrderKey: options.orderKey ?? null,
-    unsettledAt: null,
   });
   const ids = (runs: readonly { id: string }[]) => runs.map((item) => item.id);
   const entries = (runs: readonly { thread: { id: string }; depth: number }[] | undefined) =>
@@ -344,22 +294,26 @@ describe("nestAgentRuns", () => {
     expect(entries(children?.settled)).toEqual([["docs", 0]]);
   });
 
-  it("orders sub-runs like the board: pinned on top, then arranged, then settled last", () => {
+  it("orders sub-runs: pinned, then ones that need the user at any depth, then newest", () => {
     const pinned = run("pinned", "coordinator", { pinned: true, minute: 5 });
-    const first = run("first", "coordinator", { minute: 6, orderKey: "a" });
-    const second = run("second", "coordinator", { minute: 7, orderKey: "b" });
+    const oldest = run("oldest", "coordinator", { minute: 6 });
+    const asks = run("asks", "oldest", { minute: 7 });
+    const older = run("older", "coordinator", { minute: 8 });
+    const newest = run("newest", "coordinator", { minute: 9 });
     const nested = nestAgentRuns({
-      lists: { pinned: [pinned], active: [coordinator, second, first], settled: [docs] },
-      all: [coordinator, pinned, first, second, docs],
+      lists: { pinned: [pinned], active: [coordinator, older, newest, oldest], settled: [docs] },
+      all: [coordinator, pinned, older, newest, oldest, asks, docs],
+      needsUser: (item) => item === asks,
     });
     expect(nested.lists.pinned).toEqual([]);
     const children = nested.childrenByKey.get("local:coordinator");
     expect(entries(children?.live)).toEqual([
       ["pinned", 0],
-      ["first", 0],
-      ["second", 0],
+      ["oldest", 0],
+      ["asks", 1],
+      ["newest", 0],
+      ["older", 0],
     ]);
-    expect(ids(children!.live[1]!.siblings)).toEqual(["pinned", "first", "second", "docs"]);
     expect(entries(children?.settled)).toEqual([["docs", 0]]);
   });
 
@@ -382,71 +336,9 @@ describe("nestAgentRuns", () => {
     expect(ids(nested.lists.active)).toEqual(["tests"]);
     expect(nested.childrenByKey.size).toBe(0);
   });
-
-  it("folds a child row's own children and finds the rows that can fold", () => {
-    const nested = nestAgentRuns({
-      lists: { pinned: [], active: [coordinator, tests], settled: [] },
-      all: [coordinator, tests, deps, run("lint", "deps", { minute: 4 })],
-    });
-    const live = nested.childrenByKey.get("local:coordinator")!.live;
-    expect(agentChildRunParentKeys(live)).toEqual(["local:tests", "local:deps"]);
-    const folded = foldAgentChildRuns(live, new Set(["local:tests"]));
-    expect(folded.map((row) => [row.thread.id, row.hasChildren, row.folded])).toEqual([
-      ["tests", true, true],
-    ]);
-    expect(entries(foldAgentChildRuns(live, new Set(["local:deps"])))).toEqual([
-      ["tests", 0],
-      ["deps", 1],
-    ]);
-  });
 });
 
-describe("orphaned child chats", () => {
-  const run = (
-    id: string,
-    parentThreadId: string | null,
-    options: { agent?: string; settled?: boolean } = {},
-  ) => ({
-    ...thread(id, options.agent ?? null, options.settled ? "2026-09-25T01:00:00.000Z" : null),
-    parentThreadId: parentThreadId === null ? null : ThreadId.make(parentThreadId),
-  });
-  const board = (
-    all: ReturnType<typeof run>[],
-    active: ReturnType<typeof run>[],
-    settled: ReturnType<typeof run>[] = [],
-  ) => {
-    const nested = nestAgentRuns({ lists: { pinned: [], active, settled }, all });
-    return selectOrphanedAgentRuns({
-      all,
-      shownKeys: agentBoardShownKeys(
-        [...nested.lists.active, ...nested.lists.settled],
-        nested.childrenByKey,
-      ),
-    });
-  };
-
-  it("lists agentless children whose parent is gone or settled, holding their own children", () => {
-    const settledParent = run("parent", null, { agent: "write", settled: true });
-    const stranded = run("stranded", "parent");
-    const lost = run("lost", "deleted");
-    const grandchild = run("grandchild", "lost");
-    const result = board([settledParent, stranded, lost, grandchild], [], [settledParent]);
-    expect(result.orphaned.map((thread) => thread.id).toSorted()).toEqual(["lost", "stranded"]);
-    expect(result.childrenByKey.get("local:lost")?.live.map(({ thread }) => thread.id)).toEqual([
-      "grandchild",
-    ]);
-  });
-
-  it("leaves out children already in a card, top-level chats, and settled orphans", () => {
-    const parent = run("parent", null, { agent: "write" });
-    const nestedChild = run("child", "parent");
-    const plain = run("plain", null);
-    const settledOrphan = run("old", "deleted", { settled: true });
-    expect(board([parent, nestedChild, plain, settledOrphan], [parent]).orphaned).toEqual([]);
-  });
-});
-
-describe("Agents board search and orphaned chats", () => {
+describe("Agents board cards", () => {
   const run = (id: string, title: string, parent: string | null, agent = false) => ({
     ...thread(id, agent ? "write" : null),
     title,
@@ -459,29 +351,39 @@ describe("Agents board search and orphaned chats", () => {
     run("stray", "Ship stray parent", "deleted"),
     run("stray-child", "Ship stray child", "stray"),
   ];
-  const stray = ["stray > stray-child"];
 
   it.each([
     [
-      "keeps a child found alone out of Orphaned while its parent is live",
-      "child",
-      ["child"],
-      stray,
+      "leaves agentless chats without a parent card to the Threads view",
+      null,
+      "",
+      ["parent > child"],
     ],
-    ["keeps an orphan the search finds in Orphaned", "parent", ["parent > child"], stray],
-    ["nests a child when the search finds both", "ship", ["parent > child"], stray],
-    ["lists nothing when the search finds neither", "missing", [], []],
-  ])("%s", (_, query, cards, orphaned) => {
-    const board = selectAgentsBoard({ threads, pinned: [], filter: null, query });
+    ["keeps them out of an agent's chats", "write", "", ["parent > child"]],
+    ["finds them, like any chat, in a search", null, "stray child", ["stray-child"]],
+    ["nests a child when the search finds its parent", null, "ship p", ["parent > child"]],
+  ])("%s", (_, filter, query, cards) => {
+    const board = selectAgentsBoard({ threads, filter, query });
     const card = ({ id }: { id: string }) =>
       [
         id,
         ...(board.childrenByKey.get(`local:${id}`)?.live ?? []).map((row) => row.thread.id),
       ].join(" > ");
-    expect({
-      cards: [...board.lists.pinned, ...board.lists.active, ...board.lists.settled].map(card),
-      orphaned: board.orphaned.map(card),
-    }).toEqual({ cards, orphaned });
+    expect(
+      [...board.lists.pinned, ...board.lists.active, ...board.lists.settled].map(card),
+    ).toEqual(cards);
+  });
+
+  it("holds pins through a search but follows the agent filter", () => {
+    const pin = (id: string, agent: string) => ({
+      ...thread(id, agent),
+      pinnedAt: "2026-09-25T01:00:00Z",
+    });
+    const chats = [pin("writer", "write"), pin("reviewer", "review"), thread("other", "write")];
+    const pinned = (filter: string | null, query = "") =>
+      selectAgentsBoard({ threads: chats, filter, query }).lists.pinned.map(({ id }) => id);
+    expect(pinned(null, "missing").toSorted()).toEqual(["reviewer", "writer"]);
+    expect(pinned("write", "missing")).toEqual(["writer"]);
   });
 
   it("hands back the children and statuses of cards an update did not touch", () => {
@@ -492,7 +394,6 @@ describe("Agents board search and orphaned chats", () => {
     const board = (chats: typeof all, working: string[]) =>
       select({
         threads: chats,
-        pinned: [],
         filter: null,
         query: "",
         pendingWork: new Map(working.map((key) => [key, "working"])),
@@ -520,7 +421,6 @@ describe("children waiting on the user", () => {
         settledAt: settled ? "2026-09-25T01:00:00.000Z" : null,
       },
       depth: 1,
-      siblings: [],
     });
     expect(
       selectAgentChildrenAwaitingUser({
@@ -678,16 +578,25 @@ describe("subagents and Agent chats on the board", () => {
       all: sidebarThreads,
     });
     expect(childIds(board, "local:captain-chat")).toEqual([bare.id, launching.id].toSorted());
-    expect(agentThreadStatus(launching)).toBe("queued");
+    expect(resolveAgentRunStatus(launching)).toBe("preparing");
   });
 });
 
 describe("rolled-up status", () => {
+  const runtime = (status: "running" | "completed" | "failed" | "idle") => ({
+    status,
+    activeRunId: null,
+    providerInstanceId: v2ThreadShell.providerInstanceId,
+    providerName: null,
+    lastError: null,
+    updatedAt: "2026-10-04T05:58:00.000Z",
+  });
   const withRun = <T extends ReturnType<typeof thread>>(
     chat: T,
     status: "running" | "completed",
   ) => ({
     ...chat,
+    runtime: runtime(status),
     latestRun: {
       runId: RunId.make(`${chat.id}-run`),
       status,
@@ -700,24 +609,19 @@ describe("rolled-up status", () => {
   const github = withRun(thread("github-chat", "doug"), "completed");
   const glm = { ...withRun(thread("glm-chat", "doug"), "running"), parentThreadId: github.id };
 
-  const glmDone = { ...glm, latestRun: { ...glm.latestRun, status: "completed" as const } };
-  const watchingPr = {
-    ...glmDone,
-    pendingBackgroundTasks: [
-      {
-        taskId: "pull-request-watch:93",
-        description: "Watching pull request #93",
-        kind: "monitor" as const,
-      },
-    ],
+  const glmDone = {
+    ...withRun(thread("glm-chat", "doug"), "completed"),
+    parentThreadId: github.id,
   };
+  // Parked on work that holds completion, such as a pull request watch.
+  const watchingPr = { ...glmDone, runtime: runtime("idle") };
   const work = (...threads: ReturnType<typeof thread>[]) =>
     Object.fromEntries(selectAgentRunPendingWork(threads));
 
   it("keeps a parent in progress while a chat under it works, at any depth", () => {
-    expect(agentThreadStatus(github)).toBe("done");
+    expect(resolveAgentRunStatus(github)).toBe("ready");
     expect(work(github, glm)).toEqual({ "local:github-chat": "working" });
-    expect(agentThreadStatus(github, "working")).toBe("running");
+    expect(resolveAgentRunStatus(github, "working")).toBe("working");
     const review = { ...withRun(thread("review", "cody"), "running"), parentThreadId: glm.id };
     expect(work(github, glmDone, review)).toEqual({
       "local:glm-chat": "working",
@@ -725,23 +629,20 @@ describe("rolled-up status", () => {
     });
     expect(work(github, glmDone)).toEqual({});
     expect(work(github, { ...glm, archivedAt: "2026-10-04T06:00:00Z" })).toEqual({});
-    expect(agentThreadStatus({ ...github, settledAt: "2026-10-04T06:00:00Z" }, "working")).toBe(
-      "done",
-    );
+    const settled = { settledAt: "2026-10-04T06:00:00Z" };
+    expect(resolveAgentRunStatus({ ...github, ...settled }, "working")).toBe("ready");
+    expect(work(github, { ...glm, ...settled })).toEqual({});
   });
 
   it("shows a parent Waiting, not In progress, while chats under it only wait", () => {
     // The reported case: a finished worker watches its pull request for checks.
-    expect(agentThreadStatus(watchingPr)).toBe("waiting");
+    expect(resolveAgentRunStatus(watchingPr)).toBe("waiting");
     expect(work(github, watchingPr)).toEqual({ "local:github-chat": "waiting" });
-    expect(agentThreadStatus(github, "waiting")).toBe("waiting");
-    // A command left running in the background also waits, at any depth.
+    expect(resolveAgentRunStatus(github, "waiting")).toBe("waiting");
     const sleeping = {
       ...withRun(thread("sleep", "cody"), "completed"),
+      runtime: runtime("idle"),
       parentThreadId: glm.id,
-      pendingBackgroundTasks: [
-        { taskId: "sleep", description: "sleep 90", kind: "command" as const },
-      ],
     };
     expect(work(github, glmDone, sleeping)).toEqual({
       "local:glm-chat": "waiting",
@@ -756,6 +657,8 @@ describe("rolled-up status", () => {
     // A question below still needs the user, so it keeps the parent live as before.
     const asking = { ...glmDone, hasPendingUserInput: true };
     expect(work(github, asking)).toEqual({ "local:github-chat": "working" });
+    // A guest waiting on the owner is not work under the parent.
+    expect(work(github, { ...glmDone, pendingGuestMessageCount: 1 })).toEqual({});
   });
 
   it("shows a chat Waiting while a scheduled run will wake it, then live when it fires", () => {
@@ -783,20 +686,18 @@ describe("rolled-up status", () => {
       "local:github-chat": "waiting",
       "local:captain": "waiting",
     });
-    expect(agentThreadStatus(child, pending.get("local:github-chat"))).toBe("waiting");
+    expect(resolveAgentRunStatus(child, pending.get("local:github-chat"))).toBe("waiting");
     // When the timer fires the run is live again, and so is its parent.
     const fired = {
       ...withRun(thread("github-chat", "doug"), "running"),
       parentThreadId: parent.id,
     };
     const firing = selectAgentRunPendingWork([parent, fired], scheduled);
-    expect(agentThreadStatus(fired, firing.get("local:github-chat"))).toBe("running");
+    expect(resolveAgentRunStatus(fired, firing.get("local:github-chat"))).toBe("working");
     expect(firing.get("local:captain")).toBe("working");
-    // A failed run stays visible, and a settled one stays done, despite a pending timer.
-    const failed = { ...github, latestRun: { ...github.latestRun, status: "failed" as const } };
-    expect(agentThreadStatus(failed, "waiting")).toBe("error");
-    expect(agentThreadStatus({ ...github, settledAt: "2026-10-04T06:00:00Z" }, "waiting")).toBe(
-      "done",
+    // A failed run stays visible despite a pending timer.
+    expect(resolveAgentRunStatus({ ...github, runtime: runtime("failed") }, "waiting")).toBe(
+      "failed",
     );
   });
 
@@ -807,8 +708,7 @@ describe("rolled-up status", () => {
       latestRunId: RunId.make("queued-run"),
       status: "queued",
     });
-    expect(agentThreadStatus(queued)).toBe("queued");
-    expect(agentThreadStatus(queued, "waiting")).toBe("queued");
+    expect(resolveAgentRunStatus(queued, "waiting")).toBe("working");
     const child = { ...queued, parentThreadId: github.id };
     expect(work(github, child)).toEqual({ "local:github-chat": "working" });
   });
@@ -992,115 +892,5 @@ describe("agent appearance", () => {
     expect(agentColorFor({ ...profile, color: "#123456" }, [profile])).toBe("#123456");
     expect(agentColorFor(second, [profile, second])).toBe(agentColors[1]);
     expect(agentColorFor(second, [])).toBe(agentColors[0]);
-  });
-});
-
-describe("arrangeAgentChildRuns", () => {
-  type Run = {
-    environmentId: string;
-    id: string;
-    updatedAt: string;
-    pinnedAt: string | null;
-    status: AgentThreadStatus;
-  };
-  const run = (id: string, status: AgentThreadStatus, minute: number, pinned = false): Run => ({
-    environmentId: "local",
-    id,
-    updatedAt: `2026-09-06T00:${String(minute).padStart(2, "0")}:00.000Z`,
-    pinnedAt: pinned ? "2026-09-06T00:00:00.000Z" : null,
-    status,
-  });
-  const live = (...rows: readonly (Run | [Run, number])[]): AgentChildRun<Run>[] =>
-    rows.map((row) => {
-      const [thread, depth] = Array.isArray(row) ? row : [row, 0];
-      return { thread, depth, siblings: [] };
-    });
-  const arrange = (
-    children: readonly AgentChildRun<Run>[],
-    options: { previous?: AgentChildOrder | null; now?: number; expanded?: boolean } = {},
-  ) =>
-    arrangeAgentChildRuns({
-      live: children,
-      statusOf: (thread) => thread.status,
-      previous: options.previous ?? null,
-      now: options.now ?? 0,
-      expanded: options.expanded ?? false,
-    });
-  const ids = (result: ReturnType<typeof arrange>) => result.rows.map((row) => row.thread.id);
-
-  it("orders by status group, newest first within a group, keeping pins and subtrees", () => {
-    const result = arrange(
-      live(
-        run("done", "done", 9),
-        run("idle", "idle", 8),
-        run("error", "error", 1),
-        run("old-running", "running", 2),
-        run("queued", "queued", 3),
-        run("waiting", "waiting", 4),
-        run("asking", "attention", 1),
-        run("parent", "idle", 5),
-        [run("grandchild", "attention", 0), 1],
-        run("pinned", "done", 0, true),
-      ),
-      { expanded: true },
-    );
-    expect(ids(result)).toEqual([
-      "pinned",
-      // The grandchild that needs input lifts its branch, and the branch moves whole.
-      "parent",
-      "grandchild",
-      "asking",
-      "waiting",
-      "queued",
-      "old-running",
-      "error",
-      "idle",
-      "done",
-    ]);
-  });
-
-  it("shows eight subtrees collapsed, but never hides one that needs input", () => {
-    const working = Array.from({ length: 10 }, (_, i) => run(`working-${i}`, "running", 50 - i));
-    const collapsed = arrange(live(...working, run("late-question", "attention", 0)));
-    expect(ids(collapsed)).toEqual(["late-question", ...working.slice(0, 7).map((r) => r.id)]);
-    expect(collapsed.overflow).toBe(3);
-    expect(arrange(live(...working), { expanded: true }).rows).toHaveLength(10);
-
-    const questions = Array.from({ length: 10 }, (_, i) => run(`q-${i}`, "attention", i));
-    const crowded = arrange(live(...questions, run("idle", "idle", 59)));
-    expect(crowded.rows).toHaveLength(10);
-    expect(crowded.overflow).toBe(1);
-    expect(arrange(live(...working.slice(0, 8))).overflow).toBe(0);
-  });
-
-  it("holds the order between re-sorts, slotting new children in, and keeps questions visible", () => {
-    const a = run("a", "running", 1);
-    const b = run("b", "idle", 2);
-    const first = arrange(live(a, b), { now: 0 });
-    expect(ids(first)).toEqual(["a", "b"]);
-
-    // b now needs input and c arrives, 59 s later: rows stay put, and c lands below b,
-    // the nearest child a fresh sort puts above it.
-    const c = run("c", "running", 3);
-    const asking = { ...b, status: "attention" as const };
-    const held = arrange(live(a, asking, c), { previous: first.order, now: 59_000 });
-    expect(ids(held)).toEqual(["a", "b", "c"]);
-    expect(held.order.sortedAt).toBe(0);
-    expect(arrange(live(a, asking, c), { previous: held.order, now: 59_500 }).order).toBe(
-      held.order,
-    );
-
-    // A full minute after the last sort, the new status takes effect.
-    const resorted = arrange(live(a, asking, c), { previous: held.order, now: 60_000 });
-    expect(ids(resorted)).toEqual(["b", "c", "a"]);
-    expect(resorted.order.sortedAt).toBe(60_000);
-
-    // A question still shows while the order is held, even past the cap.
-    const filler = Array.from({ length: 8 }, (_, i) => run(`f-${i}`, "running", 40 - i));
-    const base = arrange(live(...filler, run("quiet", "idle", 0)), { now: 0 });
-    const loud = run("quiet", "attention", 0);
-    expect(ids(arrange(live(...filler, loud), { previous: base.order, now: 1_000 }))).toContain(
-      "quiet",
-    );
   });
 });

@@ -33,7 +33,6 @@ import {
   type SidebarSection,
   resolveSidebarDropVerb,
   groupSidebarThreadsByProject,
-  sidebarChildBucket,
   nestSidebarChildThreads,
   resolveSidebarShownChildren,
   flattenSidebarThreadTree,
@@ -1044,29 +1043,6 @@ describe("sidebar child threads", () => {
       ...overrides,
     });
   const key = (id: string) => `${localEnvironmentId}:${id}`;
-
-  it("buckets each child by the status its own row shows", () => {
-    const cases: Array<[ThreadFixtureOverrides, string]> = [
-      [{ hasPendingApprovals: true, runtime: runtime("running") }, "needsInput"],
-      [{ hasPendingUserInput: true }, "needsInput"],
-      [{ pendingGuestMessageCount: 1 }, "needsInput"],
-      [{ hasPendingApprovals: true, settledOverride: "settled" }, "needsInput"],
-      [{ runtime: runtime("running") }, "running"],
-      [{ runtime: runtime("queued") }, "running"],
-      [{ runtime: runtime("running"), blockedOnThreadWait: true }, "waiting"],
-      // Parked on background work that holds completion, such as a background wait.
-      [{ runtime: runtime("idle") }, "waiting"],
-      [{ runtime: runtime("failed") }, "failed"],
-      [{ runtime: { ...runtime("failed"), lastErrorClass: "usage_limit" } }, "failed"],
-      [{ runtime: runtime("running"), settledOverride: "settled" }, "done"],
-      [{ runtime: null, latestRun: makeLatestRun() }, "done"],
-    ];
-    for (const [overrides, bucket] of cases) {
-      expect(sidebarChildBucket(child("c", "p", overrides)), JSON.stringify(overrides)).toBe(
-        bucket,
-      );
-    }
-  });
 
   it("folds children under a drawn parent and counts its whole subtree", () => {
     const captain = child("captain", null);

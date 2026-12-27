@@ -58,9 +58,8 @@ import {
   SIDEBAR_SORTABLE_DRAG_DISABLED,
   SIDEBAR_SORTABLE_DRAG_ENABLED,
   SnoozeWakeLabel,
-  TopStatusIcon,
-  resolveThreadStatusPresentation,
 } from "./SidebarThreadRow";
+import { resolveThreadStatusPresentation, TopStatusIcon } from "./threadStatusPresentation";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";

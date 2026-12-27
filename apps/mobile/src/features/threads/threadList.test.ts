@@ -1521,6 +1521,18 @@ describe("child chats under their parent", () => {
       [{ pendingGuestMessageCount: 1 }, "needsInput"],
       [{ runtime: running }, "running"],
       [{ runtime: running, settledOverride: "settled" }, "done"],
+      [{ runtime: running, blockedOnThreadWait: true }, "waiting"],
+      [{ runtime: running, connectionPhase: "offline" }, "waiting"],
+      [{ runtime: { ...running, status: "preparing" } }, "running"],
+      [
+        {
+          hasPendingUserInput: true,
+          pendingBackgroundTasks: [
+            { taskId: "sign-in", kind: "background_task", needsUserAction: true },
+          ],
+        },
+        "needsInput",
+      ],
       [{ runtime: { ...running, status: "idle" } }, "waiting"],
       [{ runtime: { ...running, status: "failed" } }, "failed"],
       [{}, "done"],

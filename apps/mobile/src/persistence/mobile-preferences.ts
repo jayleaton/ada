@@ -160,8 +160,6 @@ export interface Preferences {
   readonly pushNotificationsOffEnvironmentIds?: readonly string[];
   /** Parents (`environmentId:threadId`) whose child chats are open; all others start collapsed. */
   readonly expandedParentKeys?: readonly string[];
-  /** Agents board child rows (`environmentId:threadId`) whose own children are folded. */
-  readonly foldedAgentRunKeys?: readonly string[];
   readonly hostPressureDismissals?: HostPressureDismissals;
   /** The store release whose update notice was swiped away. */
   readonly dismissedStoreUpdate?: string;
@@ -289,7 +287,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     dismissedDatabaseStorageNotices?: readonly string[];
     pushNotificationsOffEnvironmentIds?: readonly string[];
     expandedParentKeys?: readonly string[];
-    foldedAgentRunKeys?: readonly string[];
     hostPressureDismissals?: HostPressureDismissals;
     dismissedStoreUpdate?: string;
     openedWrapped2026?: boolean;
@@ -422,11 +419,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (Array.isArray(parsed.expandedParentKeys)) {
     preferences.expandedParentKeys = parsed.expandedParentKeys.filter(
-      (key): key is string => typeof key === "string",
-    );
-  }
-  if (Array.isArray(parsed.foldedAgentRunKeys)) {
-    preferences.foldedAgentRunKeys = parsed.foldedAgentRunKeys.filter(
       (key): key is string => typeof key === "string",
     );
   }

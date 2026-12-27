@@ -155,31 +155,12 @@
   overflow-wrap: anywhere;
 }
 .agent-status {
+  display: inline-flex;
   flex-shrink: 0;
-  padding: 3px 6px;
-  border-radius: 12px;
-  font:
-    9px ui-monospace,
-    monospace;
-  text-transform: uppercase;
-  background: var(--muted);
-  color: var(--muted-foreground);
-}
-.agent-status-running {
-  color: #71e8ba;
-  background: #183e32;
-}
-.agent-status-queued {
-  color: #f5d577;
-  background: #3b3421;
-}
-.agent-status-waiting {
-  color: var(--foreground);
-  background: color-mix(in srgb, #a8cfff 18%, transparent);
-}
-.agent-status-idle {
-  color: #a8cfff;
-  background: #223145;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .agent-thread-meta {
@@ -345,77 +326,6 @@
     max-width: none;
   }
 }
-.agent-chat-preview {
-  width: min(560px, calc(100vw - 24px));
-  height: min(620px, var(--available-height, 80dvh));
-  max-height: 80dvh;
-  overflow: hidden;
-  border: 1px solid var(--contrast-border);
-  border-radius: 14px;
-  box-shadow: 0 16px 48px #0006;
-  font-size: 13px;
-}
-.agent-preview-chat {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-}
-.agent-preview-header {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--contrast-border);
-}
-.agent-preview-header > strong {
-  font-size: 14px;
-}
-.agent-preview-header > span,
-.agent-preview-note,
-.agent-preview-role {
-  color: var(--contrast-muted-foreground);
-  font-size: 11px;
-}
-.agent-preview-scroll {
-  overflow: auto;
-  min-height: 0;
-  flex: 1;
-  overscroll-behavior: contain;
-}
-.agent-preview-messages {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 18px;
-  overflow-wrap: anywhere;
-}
-.agent-preview-messages article {
-  min-width: 0;
-}
-.agent-preview-user {
-  align-self: flex-end;
-  max-width: 92%;
-  padding: 10px 14px;
-  border-radius: 16px;
-  background: var(--message-surface);
-  color: var(--contrast-message-foreground);
-}
-.agent-preview-assistant {
-  padding: 0 4px;
-}
-.agent-preview-role {
-  margin-bottom: 6px;
-}
-.agent-preview-footer {
-  border-top: 1px solid var(--contrast-border);
-  padding: 10px 18px;
-  text-align: right;
-  font-size: 12px;
-}
-.agent-preview-footer a:hover {
-  text-decoration: underline;
-}
 .agent-orb,
 .agent-custom-icon {
   flex-shrink: 0;
@@ -557,11 +467,6 @@
   color: var(--muted-foreground);
   font-size: 10px;
 }
-.agent-status-error,
-.agent-status-attention {
-  color: #f5d577;
-  background: #3b3421;
-}
 .agents-chat {
   min-width: 0;
 }
@@ -619,6 +524,8 @@
 }
 
 .agents-threads h2 {
+  flex: 1;
+  min-width: 0;
   font-size: 16px;
   font-weight: 600;
   padding: 8px;
@@ -638,14 +545,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.agents-threads-heading {
-  flex: 1;
-  min-width: 0;
-}
-.agents-threads > header p {
-  color: var(--muted-foreground);
-  padding: 0 8px;
 }
 /* New chat dialog: agents and projects as radio cards, filled row by row. */
 .agent-choice-group {
@@ -809,12 +708,6 @@
   }
 }
 
-.agent-preview-chat > [data-embedded-chat-composer] {
-  flex-shrink: 0;
-  max-height: 60%;
-  overflow-y: auto;
-}
-
 .agent-gateway {
   display: flex;
   align-items: center;
@@ -883,6 +776,9 @@
 .agent-thread-child svg {
   flex-shrink: 0;
   color: var(--agent-color);
+}
+.agent-thread-child .agent-status svg {
+  color: inherit;
 }
 .agent-thread-child-agent {
   flex-shrink: 0;
@@ -1079,26 +975,6 @@
 }
 .agent-thread-child-row {
   position: relative;
-}
-.agent-thread-child-fold {
-  position: absolute;
-  top: 50%;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
-  color: var(--muted-foreground);
-  transform: translateY(-50%);
-}
-.agent-thread-child-fold:hover {
-  background: var(--accent);
-  color: var(--foreground);
-}
-.agent-thread-child-fold:focus-visible {
-  outline: 2px solid var(--ring);
 }
 /* Link and secret cards only the user can answer, raised from deep in a child. */
 .agent-thread-awaiting {

@@ -1,7 +1,13 @@
 import { planPinnedReorder, sortActiveThreadsByOrderKey } from "./threadSort.ts";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import { arrayElementsEqual } from "./entities.ts";
+import { childStatusBucket } from "./childStatusCounts.ts";
 import type { EnvironmentThreadShell } from "./shell.ts";
+import {
+  resolveThreadListRowStatus,
+  resolveThreadListStatus,
+  type ThreadListStatus,
+} from "./threadStatus.ts";
 import { isSubagentThread } from "@t3tools/contracts/orchestrationV2";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { McpGatewayProfile } from "@t3tools/contracts/settings";
@@ -48,48 +54,18 @@ export function groupAgentThreads(
  */
 export type AgentRunPendingWork = "working" | "waiting";
 
-/** `pendingWork`: work outside the run's own turn (see selectAgentRunPendingWork). */
-export function agentThreadStatus(
+/**
+ * The status a chat shows on the Agents board: the thread list's own, except that a chat with
+ * nothing left to do itself still shows the work under it, or the wake it waits for.
+ */
+export function resolveAgentRunStatus(
   thread: EnvironmentThreadShell,
   pendingWork: AgentRunPendingWork | null = null,
-) {
-  if (thread.settledAt !== null) return "done";
-  // Questions and approvals arrive mid-turn, so they outrank the running turn.
-  if (thread.hasPendingApprovals || thread.hasPendingUserInput) return "attention";
-  if (thread.runtime?.status === "running" || thread.latestRun?.status === "running")
-    return "running";
-  if (
-    thread.runtime?.status === "queued" ||
-    thread.runtime?.status === "starting" ||
-    thread.runtime?.status === "preparing"
-  )
-    return "queued";
-  if (thread.runtime?.status === "failed" || thread.latestRun?.status === "failed") return "error";
-  // A turn can settle while native background work runs on: sub-agents are
-  // still doing the work, while commands, monitors, and other tasks watch or wait.
-  // Chats this one launched or delegated to are its work too.
-  if (
-    pendingWork === "working" ||
-    thread.pendingBackgroundTasks.some((task) => task.kind === "subagent")
-  )
-    return "running";
-  if (pendingWork === "waiting" || thread.pendingBackgroundTasks.length > 0) return "waiting";
-  if (thread.latestRun?.status === "completed") return "done";
-  return "idle";
-}
-
-export type AgentThreadStatus = ReturnType<typeof agentThreadStatus>;
-
-export function agentThreadStatusLabel(status: AgentThreadStatus) {
-  return {
-    done: "Done",
-    running: "In progress",
-    waiting: "Waiting",
-    queued: "Queued",
-    idle: "Idle",
-    error: "Error",
-    attention: "Needs input",
-  }[status];
+): ThreadListStatus {
+  const status = resolveThreadListRowStatus(thread);
+  if (pendingWork === null || thread.settledAt !== null) return status;
+  if (status !== "ready" && status !== "waiting") return status;
+  return pendingWork;
 }
 
 /** `search` is already trimmed and lowercased; an empty search matches every chat. */
@@ -137,11 +113,7 @@ export function resolveAgentTaskProject<T extends { environmentId: string; id: s
 const threadKey = (thread: { environmentId: string; id: string }) =>
   `${thread.environmentId}:${thread.id}`;
 
-/**
- * Pinned chats render above every filter and search, so they are selected from
- * the full workspace rather than the filtered list. Settled chats drop out of
- * the pinned shelf: "done" beats "keep on top".
- */
+/** The pinned shelf. Settled chats drop out of it: "done" beats "keep on top". */
 export function selectPinnedAgentThreads(threads: readonly EnvironmentThreadShell[]) {
   return threads
     .filter((thread) => thread.pinnedAt != null && thread.settledAt === null)
@@ -199,8 +171,6 @@ type AgentRun = Pick<
   | "settledAt"
   | "pinnedAt"
   | "archivedAt"
-  | "activeOrderKey"
-  | "unsettledAt"
 > &
   Partial<Pick<EnvironmentThreadShell, "parentEnvironmentId">>;
 
@@ -209,12 +179,10 @@ export interface AgentChildRun<T> {
   readonly thread: T;
   /** 0 for the card's own children, 1 for their children, and so on. */
   readonly depth: number;
-  /** Children sharing this one's parent, for Move up/down within that parent. */
-  readonly siblings: readonly T[];
 }
 
 export interface AgentCardChildren<T> {
-  /** Pinned first, then active in their arranged order, each with its own children. */
+  /** Pinned first, then ones that need the user, then newest, each with its own children. */
   readonly live: readonly AgentChildRun<T>[];
   /** Settled direct children (and theirs), shown last like the board's Settled shelf. */
   readonly settled: readonly AgentChildRun<T>[];
@@ -281,18 +249,26 @@ export function selectAgentSidebarThreads(threads: readonly EnvironmentThreadShe
 
 type AgentRunList = "pinned" | "active" | "settled";
 
-/** Pinned first (latest pin on top), then active by arranged order, then settled. */
-function sortSiblingRuns<T extends AgentRun>(runs: readonly T[]): T[] {
+/** Pinned first (latest pin on top), then runs that need the user, then newest; settled last. */
+function sortSiblingRuns<T extends AgentRun>(
+  runs: readonly T[],
+  needsUser: (run: T) => boolean,
+): T[] {
   const pinned = runs
     .filter((run) => run.pinnedAt != null && run.settledAt === null)
     .sort((a, b) => (b.pinnedAt ?? "").localeCompare(a.pinnedAt ?? ""));
-  const active = sortActiveThreadsByOrderKey(
-    runs.filter((run) => run.pinnedAt == null && run.settledAt === null),
-  );
+  const active = runs
+    .filter((run) => run.pinnedAt == null && run.settledAt === null)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
   const settled = runs
     .filter((run) => run.settledAt !== null)
     .sort((a, b) => (b.settledAt ?? "").localeCompare(a.settledAt ?? ""));
-  return [...pinned, ...active, ...settled];
+  return [
+    ...pinned,
+    ...active.filter(needsUser),
+    ...active.filter((run) => !needsUser(run)),
+    ...settled,
+  ];
 }
 
 /** Children nest under their nearest visible ancestor, across agent filters.
@@ -301,6 +277,8 @@ function sortSiblingRuns<T extends AgentRun>(runs: readonly T[]): T[] {
 export function nestAgentRuns<T extends AgentRun>(input: {
   readonly lists: Readonly<Record<AgentRunList, readonly T[]>>;
   readonly all: readonly T[];
+  /** Whether a run waits on the user; it leads its siblings, as does a run holding one. */
+  readonly needsUser?: (run: T) => boolean;
 }): {
   readonly lists: Readonly<Record<AgentRunList, readonly T[]>>;
   readonly childrenByKey: ReadonlyMap<string, AgentCardChildren<T>>;
@@ -343,10 +321,13 @@ export function nestAgentRuns<T extends AgentRun>(input: {
     const parentKey = parentKeyOf(run)!;
     childrenByParent.set(parentKey, [...(childrenByParent.get(parentKey) ?? []), run]);
   }
+  const needsUser = (run: T): boolean =>
+    input.needsUser?.(run) === true || (childrenByParent.get(threadKey(run)) ?? []).some(needsUser);
+  const childrenOf = (parentKey: string) =>
+    sortSiblingRuns(childrenByParent.get(parentKey) ?? [], needsUser);
   const collect = (parentKey: string, depth: number, into: AgentChildRun<T>[]) => {
-    const siblings = sortSiblingRuns(childrenByParent.get(parentKey) ?? []);
-    for (const child of siblings) {
-      into.push({ thread: child, depth, siblings });
+    for (const child of childrenOf(parentKey)) {
+      into.push({ thread: child, depth });
       collect(threadKey(child), depth + 1, into);
     }
   };
@@ -355,10 +336,9 @@ export function nestAgentRuns<T extends AgentRun>(input: {
     if (anchor === null) continue;
     const live: AgentChildRun<T>[] = [];
     const settled: AgentChildRun<T>[] = [];
-    const siblings = sortSiblingRuns(childrenByParent.get(anchor) ?? []);
-    for (const child of siblings) {
+    for (const child of childrenOf(anchor)) {
       const into = child.settledAt === null ? live : settled;
-      into.push({ thread: child, depth: 0, siblings });
+      into.push({ thread: child, depth: 0 });
       collect(threadKey(child), 1, into);
     }
     childrenByKey.set(anchor, { live, settled });
@@ -375,39 +355,6 @@ export function nestAgentRuns<T extends AgentRun>(input: {
   };
 }
 
-/** A card row with whether it has children of its own, so it can fold them. */
-export interface AgentFoldableChildRun<T> extends AgentChildRun<T> {
-  readonly hasChildren: boolean;
-  readonly folded: boolean;
-}
-
-/** Hides the rows under each folded row. `rows` lists every subtree depth-first. */
-export function foldAgentChildRuns<T extends { environmentId: string; id: string }>(
-  rows: readonly AgentChildRun<T>[],
-  foldedKeys: ReadonlySet<string>,
-): AgentFoldableChildRun<T>[] {
-  const shown: AgentFoldableChildRun<T>[] = [];
-  let hiddenBelow: number | null = null;
-  rows.forEach((row, index) => {
-    if (hiddenBelow !== null && row.depth > hiddenBelow) return;
-    hiddenBelow = null;
-    const hasChildren = (rows[index + 1]?.depth ?? -1) > row.depth;
-    const folded = hasChildren && foldedKeys.has(threadKey(row.thread));
-    if (folded) hiddenBelow = row.depth;
-    shown.push({ ...row, hasChildren, folded });
-  });
-  return shown;
-}
-
-/** Keys of the rows in `rows` that have children, which "Collapse all" folds. */
-export function agentChildRunParentKeys<T extends { environmentId: string; id: string }>(
-  rows: readonly AgentChildRun<T>[],
-): string[] {
-  return rows.flatMap((row, index) =>
-    (rows[index + 1]?.depth ?? -1) > row.depth ? [threadKey(row.thread)] : [],
-  );
-}
-
 /** A card's children with a link or secret card only the user can answer. */
 export function selectAgentChildrenAwaitingUser<
   T extends Pick<EnvironmentThreadShell, "hasPendingUserOnlyInput" | "settledAt">,
@@ -417,120 +364,28 @@ export function selectAgentChildrenAwaitingUser<
   );
 }
 
-/**
- * Open child chats the board otherwise never shows: they have no agent, and
- * their parent is gone or is not on the board either. Each comes back as a
- * card holding its own children, so they read like the board's other cards.
- */
-export function selectOrphanedAgentRuns<
-  T extends AgentRun & Pick<EnvironmentThreadShell, "profileSnapshot" | "updatedAt">,
->(input: {
-  readonly all: readonly T[];
-  /** Cards already on the board and the children nested in them. */
-  readonly shownKeys: ReadonlySet<string>;
-}): {
-  readonly orphaned: readonly T[];
-  readonly childrenByKey: ReadonlyMap<string, AgentCardChildren<T>>;
-} {
-  const candidates = input.all.filter(
-    (run) =>
-      run.archivedAt === null &&
-      run.settledAt === null &&
-      !run.profileSnapshot?.profileId &&
-      agentRunParentKey(run) !== null &&
-      !input.shownKeys.has(threadKey(run)),
-  );
-  if (candidates.length === 0) return { orphaned: [], childrenByKey: new Map() };
-  const candidateKeys = new Set(candidates.map(threadKey));
-  const roots = candidates
-    .filter((run) => !candidateKeys.has(agentRunParentKey(run)!))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const nested = nestAgentRuns({
-    lists: { pinned: [], active: roots, settled: [] },
-    all: candidates,
-  });
-  return { orphaned: nested.lists.active, childrenByKey: nested.childrenByKey };
-}
-
-/** Keys of `cards` and every child nested in them. */
-export function agentBoardShownKeys<T extends { environmentId: string; id: string }>(
-  cards: readonly T[],
-  childrenByKey: ReadonlyMap<string, AgentCardChildren<T>>,
-): ReadonlySet<string> {
-  const keys = new Set(cards.map(threadKey));
-  for (const { live, settled } of childrenByKey.values()) {
-    for (const { thread } of [...live, ...settled]) keys.add(threadKey(thread));
-  }
-  return keys;
-}
-
-/**
- * The board's orphaned chats, found from every agent card rather than the
- * searched ones, so a search cannot strand a child whose parent it only hides.
- * The search then narrows the list; `keys` holds every orphan and its
- * children, which the board's other lists leave out.
- */
-function selectAgentBoardOrphans(threads: readonly EnvironmentThreadShell[], query: string) {
-  const cards = threads.filter((thread) => thread.profileSnapshot?.profileId);
-  const board = nestAgentRuns({
-    lists: {
-      pinned: [],
-      active: cards.filter((thread) => thread.settledAt === null),
-      settled: cards.filter((thread) => thread.settledAt !== null),
-    },
-    all: threads,
-  });
-  const orphans = selectOrphanedAgentRuns({
-    all: threads,
-    shownKeys: agentBoardShownKeys(
-      [...board.lists.active, ...board.lists.settled],
-      board.childrenByKey,
-    ),
-  });
-  const search = query.trim().toLocaleLowerCase();
-  const matches = (orphan: EnvironmentThreadShell) => {
-    const children = orphans.childrenByKey.get(threadKey(orphan));
-    return [
-      orphan,
-      ...[...(children?.live ?? []), ...(children?.settled ?? [])].map((row) => row.thread),
-    ].some((thread) => matchesAgentSearch(thread, search));
-  };
-  return {
-    orphaned: search ? orphans.orphaned.filter(matches) : orphans.orphaned,
-    childrenByKey: orphans.childrenByKey,
-    keys: agentBoardShownKeys(orphans.orphaned, orphans.childrenByKey),
-  };
-}
-
-/** The board's cards, the children nested in them, and its Orphaned chats. */
+/** The board's cards and the children nested in them. */
 export function selectAgentsBoard(input: {
   /** Every chat but subagents (see selectAgentSidebarThreads). */
   readonly threads: readonly EnvironmentThreadShell[];
-  /** The pinned shelf, which each client scopes to the filter or not. */
-  readonly pinned: readonly EnvironmentThreadShell[];
   /** The agent whose chats show, or null for all of them. */
   readonly filter: string | null;
   readonly query: string;
 }) {
-  const { threads, pinned, filter, query } = input;
-  // Orphans belong to no agent, so only the unfiltered board lists them.
-  const orphans = filter === null ? selectAgentBoardOrphans(threads, query) : null;
-  const listed = orphans
-    ? threads.filter((thread) => !orphans.keys.has(threadKey(thread)))
-    : threads;
-  const { active, settled } = selectAgentWorkspaceThreads(listed, filter, query);
-  const { lists, childrenByKey } = nestAgentRuns({
+  const { threads, filter, query } = input;
+  // Pins hold their place through a search but follow the agent filter, like every other card.
+  const pinned = selectPinnedAgentThreads(
+    threads.filter(({ profileSnapshot }) =>
+      filter === null ? Boolean(profileSnapshot?.profileId) : profileSnapshot?.profileId === filter,
+    ),
+  );
+  const { active, settled } = selectAgentWorkspaceThreads(threads, filter, query);
+  return nestAgentRuns({
     lists: { pinned, active: excludePinnedAgentThreads(active, pinned), settled },
-    all: listed,
+    all: threads,
+    needsUser: (thread) =>
+      childStatusBucket(resolveThreadListStatus(thread), false) === "needsInput",
   });
-  return {
-    lists,
-    childrenByKey:
-      orphans && orphans.childrenByKey.size > 0
-        ? new Map([...childrenByKey, ...orphans.childrenByKey])
-        : childrenByKey,
-    orphaned: orphans?.orphaned ?? [],
-  };
 }
 
 const sameChildRows = <T>(
@@ -542,7 +397,6 @@ const sameChildRows = <T>(
     (row, index) => row.thread === right[index]!.thread && row.depth === right[index]!.depth,
   );
 
-// A row's siblings are rows of the same card, so equal rows have equal siblings.
 const sameCardChildren = <T>(left: AgentCardChildren<T>, right: AgentCardChildren<T>): boolean =>
   sameChildRows(left.live, right.live) && sameChildRows(left.settled, right.settled);
 
@@ -600,116 +454,6 @@ export function createAgentsBoardSelector() {
   };
 }
 
-/**
- * A card's live children, top to bottom: questions and approvals for the user,
- * then work still in flight (running, queued, or waiting on a run, a child, or
- * a wake), then failures, idle chats, and finished ones.
- */
-const AGENT_CHILD_GROUP_RANK: Record<AgentThreadStatus, number> = {
-  attention: 0,
-  running: 1,
-  queued: 1,
-  waiting: 1,
-  error: 2,
-  idle: 3,
-  done: 4,
-};
-
-/** Child subtrees a card lists before "Show more". Ones needing input always show. */
-const AGENT_CHILD_LIMIT = 8;
-/** Children re-sort at most this often, so rows hold still while the user reads or clicks. */
-export const AGENT_CHILD_RESORT_MS = 60_000;
-
-/** The order a card last showed its unpinned top-level children in, and when it sorted them. */
-export interface AgentChildOrder {
-  readonly keys: readonly string[];
-  readonly sortedAt: number;
-}
-
-/** Pinned children lead; subtrees rank by their most urgent row, then update time.
- * Between re-sorts existing rows hold still and new children slot into rank.
- * Collapsing retains attention rows beyond AGENT_CHILD_LIMIT. */
-export function arrangeAgentChildRuns<
-  T extends {
-    readonly environmentId: string;
-    readonly id: string;
-    readonly updatedAt: string;
-    readonly pinnedAt?: string | null | undefined;
-  },
->(input: {
-  readonly live: readonly AgentChildRun<T>[];
-  readonly statusOf: (thread: T) => AgentThreadStatus;
-  readonly previous: AgentChildOrder | null;
-  readonly now: number;
-  readonly expanded: boolean;
-}): {
-  readonly order: AgentChildOrder;
-  readonly rows: readonly AgentChildRun<T>[];
-  /** Rows the collapsed list hides; the list offers a toggle while this is above zero. */
-  readonly overflow: number;
-} {
-  interface Subtree {
-    readonly key: string;
-    readonly top: T;
-    readonly rows: AgentChildRun<T>[];
-    rank: number;
-  }
-  const subtrees: Subtree[] = [];
-  for (const child of input.live) {
-    const rank = AGENT_CHILD_GROUP_RANK[input.statusOf(child.thread)];
-    const last = subtrees[subtrees.length - 1];
-    if (child.depth === 0 || !last) {
-      subtrees.push({ key: threadKey(child.thread), top: child.thread, rows: [child], rank });
-    } else {
-      last.rows.push(child);
-      last.rank = Math.min(last.rank, rank);
-    }
-  }
-  const byKey = new Map(subtrees.map((subtree) => [subtree.key, subtree]));
-  const pinned = subtrees.filter((subtree) => subtree.top.pinnedAt != null);
-  const fresh = subtrees
-    .filter((subtree) => subtree.top.pinnedAt == null)
-    .sort((a, b) => a.rank - b.rank || b.top.updatedAt.localeCompare(a.top.updatedAt))
-    .map((subtree) => subtree.key);
-  const previous = input.previous;
-  let order: AgentChildOrder;
-  if (previous === null || input.now - previous.sortedAt >= AGENT_CHILD_RESORT_MS) {
-    order = { keys: fresh, sortedAt: input.now };
-  } else {
-    const present = new Set(fresh);
-    const keys = previous.keys.filter((key) => present.has(key));
-    const placed = new Set(keys);
-    fresh.forEach((key, index) => {
-      if (placed.has(key)) return;
-      // After the nearest child a fresh sort puts above this one, else first.
-      let at = 0;
-      for (let above = index - 1; above >= 0; above -= 1) {
-        const position = keys.indexOf(fresh[above]!);
-        if (position >= 0) {
-          at = position + 1;
-          break;
-        }
-      }
-      keys.splice(at, 0, key);
-      placed.add(key);
-    });
-    order =
-      keys.length === previous.keys.length && keys.every((key, i) => key === previous.keys[i])
-        ? previous
-        : { keys, sortedAt: previous.sortedAt };
-  }
-  const rows: AgentChildRun<T>[] = [];
-  let overflow = 0;
-  [...pinned, ...order.keys.map((key) => byKey.get(key)!)].forEach((subtree, index) => {
-    if (index < AGENT_CHILD_LIMIT || subtree.rank === 0) rows.push(...subtree.rows);
-    else {
-      overflow += subtree.rows.length;
-      if (input.expanded) rows.push(...subtree.rows);
-    }
-  });
-  return { order, rows, overflow };
-}
-
 type AgentRunLink = Pick<
   AgentRun,
   "environmentId" | "id" | "parentThreadId" | "parentEnvironmentId"
@@ -724,8 +468,6 @@ export function agentRunParentKey(
   if (environmentId === run.environmentId && run.parentThreadId === run.id) return null;
   return threadKey({ environmentId, id: run.parentThreadId });
 }
-
-const WORKING_STATUSES = new Set(["running", "queued", "attention"]);
 
 /** The fields of a scheduled task that tell whether it will wake a thread. */
 export interface AgentScheduledWake {
@@ -763,11 +505,15 @@ export function selectAgentRunPendingWork(
   const pending = new Map<string, AgentRunPendingWork>();
   const waitingKeys: string[] = [];
   for (const thread of threads) {
-    if (thread.archivedAt !== null) continue;
+    if (thread.archivedAt !== null || thread.settledAt !== null) continue;
     const key = threadKey(thread);
-    const status = agentThreadStatus(thread, scheduledWakeKeys.has(key) ? "waiting" : null);
-    if (status === "waiting") waitingKeys.push(key);
-    if (!WORKING_STATUSES.has(status)) continue;
+    // A guest waiting on the owner is not work under the parent.
+    const status = resolveThreadListStatus({ ...thread, pendingGuestMessageCount: 0 });
+    const bucket = childStatusBucket(status, false);
+    if (bucket === "waiting" || (bucket === "done" && scheduledWakeKeys.has(key)))
+      waitingKeys.push(key);
+    // A question below still needs the user, so it keeps the parent working.
+    if (bucket !== "running" && bucket !== "needsInput") continue;
     let parentKey = parentKeyByKey.get(key) ?? null;
     while (parentKey !== null && pending.get(parentKey) !== "working") {
       pending.set(parentKey, "working");

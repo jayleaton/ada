@@ -1,11 +1,10 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowDownIcon, ArrowUpIcon, Trash2Icon } from "lucide-react";
+import { Trash2Icon } from "lucide-react";
 import type { McpGatewayProfile } from "@t3tools/contracts/settings";
 import { normalizeAgentTags } from "@t3tools/client-runtime/state/agentIdentity";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { AgentIcon } from "./AgentIcon";
 
 /** Every rail tile (New, All, each agent, Scheduled) is this exact size, so the column lines up. */
@@ -44,12 +43,8 @@ export interface AgentRailTileActions {
   readonly editDisabled: boolean;
   /** Null where this connection has no scheduled tasks. */
   readonly scheduleDisabled: boolean | null;
-  readonly moveUpDisabled: boolean;
-  readonly moveDownDisabled: boolean;
   readonly onEdit: () => void;
   readonly onSchedule: () => void;
-  readonly onMoveUp: () => void;
-  readonly onMoveDown: () => void;
   readonly onDelete: () => void;
 }
 
@@ -208,27 +203,7 @@ export function AgentRailTile({
                 </Button>
               )}
             </div>
-            <div className="flex items-center gap-1">
-              <Tooltip>
-                <TooltipTrigger
-                  render={<Button variant="ghost" size="icon-xs" aria-label="Move up" />}
-                  disabled={actions.moveUpDisabled}
-                  onClick={actions.onMoveUp}
-                >
-                  <ArrowUpIcon />
-                </TooltipTrigger>
-                <TooltipPopup side="bottom">Move up</TooltipPopup>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger
-                  render={<Button variant="ghost" size="icon-xs" aria-label="Move down" />}
-                  disabled={actions.moveDownDisabled}
-                  onClick={actions.onMoveDown}
-                >
-                  <ArrowDownIcon />
-                </TooltipTrigger>
-                <TooltipPopup side="bottom">Move down</TooltipPopup>
-              </Tooltip>
+            <div className="flex">
               <Button
                 variant="ghost-destructive"
                 size="xs"

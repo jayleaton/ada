@@ -84,27 +84,20 @@ function ShowMoreChoices({
  */
 export function AgentTaskDialog({
   profiles,
-  orderedProfiles,
   seed,
   onSeedStarted,
   onClose,
 }: {
-  /** Library order, which agent colors are derived from. */
   profiles: readonly McpGatewayProfile[];
-  /** The board's column order, which never-picked agent cards keep. */
-  orderedProfiles: readonly McpGatewayProfile[];
   seed?: AgentTaskSeed;
   /** Called once the seeded chat's first turn starts. */
   onSeedStarted?: () => void;
   onClose: () => void;
 }) {
   const draftKey = seed?.draftKey ?? "agent-task";
-  const [profileId, setProfileId] = useState(
-    () => defaultNewChatProfile(orderedProfiles)?.profileId,
-  );
+  const [profileId, setProfileId] = useState(() => defaultNewChatProfile(profiles)?.profileId);
   const profile =
-    orderedProfiles.find((item) => item.profileId === profileId) ??
-    defaultNewChatProfile(orderedProfiles);
+    profiles.find((item) => item.profileId === profileId) ?? defaultNewChatProfile(profiles);
   const [creating, setCreating] = useState(false);
   const [sending, setSending] = useState(false);
   const busy = creating || sending;
@@ -117,7 +110,7 @@ export function AgentTaskDialog({
   });
   const [history] = useNewChatHistory();
   const [showAllAgents, setShowAllAgents] = useState(false);
-  const sortedProfiles = sortProfilesByNewChatPick(orderedProfiles, history);
+  const sortedProfiles = sortProfilesByNewChatPick(profiles, history);
   const visibleProfiles = showAllAgents
     ? sortedProfiles
     : collapsedNewChatChoices(

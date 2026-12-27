@@ -1,4 +1,4 @@
-import type { AgentThreadStatus } from "./agents.ts";
+import type { ThreadListStatus } from "./threadStatus.ts";
 
 /**
  * How a collapsed parent summarizes its child chats, most actionable first.
@@ -24,21 +24,31 @@ export function countChildStatusBuckets<T>(
   return counts;
 }
 
-/** The bucket of an Agents board child row, from the status that row shows. */
-export function agentChildStatusBucket(status: AgentThreadStatus): ChildStatusBucket {
+/**
+ * A child's bucket, from the status its own row shows. Guest requests wait on the owner, so they
+ * count as input; a settled child is done unless it still asks for something.
+ */
+export function childStatusBucket(status: ThreadListStatus, settled: boolean): ChildStatusBucket {
   switch (status) {
-    case "attention":
+    case "approval":
+    case "input":
+    case "action":
+    case "request":
       return "needsInput";
-    case "running":
-    case "queued":
-      return "running";
-    case "waiting":
-    case "idle":
-      return "waiting";
-    case "error":
-      return "failed";
-    case "done":
+    case "ready":
       return "done";
+    case "preparing":
+    case "working":
+      return settled ? "done" : "running";
+    // Work on a machine this client cannot reach is unfinished, not done.
+    case "connecting":
+    case "reconnecting":
+    case "offline":
+    case "waiting":
+      return settled ? "done" : "waiting";
+    case "failed":
+    case "limited":
+      return settled ? "done" : "failed";
   }
 }
 

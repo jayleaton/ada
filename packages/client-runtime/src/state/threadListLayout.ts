@@ -34,6 +34,7 @@ import { threadLimitRecoveryOwnsSnooze } from "./threadExecution.ts";
 import {
   CHILD_STATUS_BUCKETS,
   emptyChildStatusCounts,
+  childStatusBucket,
   type ChildStatusBucket,
   type ChildStatusCounts,
 } from "./childStatusCounts.ts";
@@ -789,22 +790,12 @@ function layoutThreadGroupSection(input: {
   return { threads: shown, outlines, headings, ends, activeIds };
 }
 
-/**
- * A child chat's bucket in its parent's count line, read from the status its
- * own row shows; matches web's `sidebarChildBucket`. Guest requests wait on the
- * owner, so they count as input; a settled child is done unless it still asks.
- */
+/** A child chat's bucket in its parent's count line. */
 export function threadListChildBucket(
   thread: Parameters<typeof resolveThreadListStatus>[0] &
     Pick<EnvironmentThreadShell, "settledOverride">,
 ): ChildStatusBucket {
-  const status = resolveThreadListStatus(thread);
-  if (status === "approval" || status === "input" || status === "request") return "needsInput";
-  if (thread.settledOverride === "settled") return "done";
-  if (status === "working") return "running";
-  if (status === "waiting") return "waiting";
-  if (status === "failed" || status === "limited") return "failed";
-  return "done";
+  return childStatusBucket(resolveThreadListStatus(thread), thread.settledOverride === "settled");
 }
 
 function threadListKey(thread: Pick<EnvironmentThreadShell, "environmentId" | "id">): string {

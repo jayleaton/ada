@@ -16,7 +16,6 @@ import { AgentPresetPicker } from "./AgentPresetPicker";
 import { AgentRailTile, AgentRailTileBody, agentRailTileClass } from "./AgentRailTile";
 import { visibleAgentProviders } from "./agentModelCatalog";
 import { agentColorFor } from "./agents.logic";
-import { useAgentOrder } from "./useAgentOrder";
 
 type AgentEditorState =
   | { readonly step: "start"; readonly presets: ReadonlyArray<AgentPreset> | null }
@@ -189,7 +188,6 @@ export function AgentsRail({
   activeByProfile: ReadonlyMap<string, number>;
 }) {
   const { profiles, available } = useAgentLibrary();
-  const { orderedProfiles, swapAgents } = useAgentOrder(profiles);
   const { environments } = useEnvironments();
   const machineLabels = new Map(environments.map((env) => [env.environmentId, env.label]));
   const navigate = useNavigate();
@@ -235,38 +233,30 @@ export function AgentsRail({
               />
             </button>
           </RailTooltip>
-          {orderedProfiles.map((profile, index) => {
-            const previous = orderedProfiles[index - 1]?.profileId;
-            const next = orderedProfiles[index + 1]?.profileId;
-            return (
-              <AgentRailTile
-                key={profile.profileId}
-                profile={profile}
-                color={agentColorFor(profile, profiles)}
-                activeCount={activeByProfile.get(profile.profileId) ?? 0}
-                selected={filter === profile.profileId}
-                machineLabels={machineLabels}
-                onSelect={() => onFilterChange(profile.profileId)}
-                actions={{
-                  editDisabled: !available,
-                  scheduleDisabled: scheduledSupported
-                    ? !available || profile.runtimeMode === "read-only"
-                    : null,
-                  moveUpDisabled: previous === undefined,
-                  moveDownDisabled: next === undefined,
-                  onEdit: () => setEditor({ step: "edit", profile }),
-                  onSchedule: () =>
-                    navigate({
-                      to: "/agents/scheduled",
-                      search: { agent: profile.profileId },
-                    }),
-                  onMoveUp: () => swapAgents(profile.profileId, previous),
-                  onMoveDown: () => swapAgents(profile.profileId, next),
-                  onDelete: () => setDeleting(profile),
-                }}
-              />
-            );
-          })}
+          {profiles.map((profile) => (
+            <AgentRailTile
+              key={profile.profileId}
+              profile={profile}
+              color={agentColorFor(profile, profiles)}
+              activeCount={activeByProfile.get(profile.profileId) ?? 0}
+              selected={filter === profile.profileId}
+              machineLabels={machineLabels}
+              onSelect={() => onFilterChange(profile.profileId)}
+              actions={{
+                editDisabled: !available,
+                scheduleDisabled: scheduledSupported
+                  ? !available || profile.runtimeMode === "read-only"
+                  : null,
+                onEdit: () => setEditor({ step: "edit", profile }),
+                onSchedule: () =>
+                  navigate({
+                    to: "/agents/scheduled",
+                    search: { agent: profile.profileId },
+                  }),
+                onDelete: () => setDeleting(profile),
+              }}
+            />
+          ))}
         </nav>
         {scheduledSupported && (
           <RailTooltip label="Scheduled tasks">
