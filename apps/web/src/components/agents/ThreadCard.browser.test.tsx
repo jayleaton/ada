@@ -8,9 +8,15 @@ import { act, render } from "../../../test/render";
 import { v2ThreadShell } from "./agents.testFixtures";
 const openPrLink = vi.hoisted(() => vi.fn((event: MouseEvent) => event.preventDefault()));
 vi.mock("../../state/environments", () => ({
-  useEnvironment: () => ({ connection: { phase: "connected" } }),
-  useEnvironmentProviders: () => new Map(),
+  useEnvironmentConnected: () => true,
+  useEnvironmentMachineKind: () => "server",
+  useEnvironmentResolvedLabel: () => "Machine",
 }));
+vi.mock("../../state/server", async () => {
+  const Atom = await import("effect/reactivity/Atom");
+  const providers = Atom.make([]);
+  return { providersIgnoringCheckedAtAtom: () => providers };
+});
 vi.mock("../../state/entities", () => ({ useProject: () => ({ title: "Project" }) }));
 vi.mock("../../lib/openPullRequestLink", () => ({ useOpenPrLink: () => openPrLink }));
 vi.mock("../ThreadStatusIndicators", () => ({
@@ -291,14 +297,9 @@ describe("agent card settle action", () => {
     settledAt: null,
   } satisfies EnvironmentThreadShell;
 
-  it("offers settle or un-settle only on top-level cards of servers that support it", async () => {
-    const card = (thread: EnvironmentThreadShell, settleSupported = true) => (
-      <ThreadCard
-        thread={thread}
-        settleSupported={settleSupported}
-        onSettleAction={vi.fn()}
-        onContextMenu={vi.fn()}
-      />
+  it("offers settle or un-settle only on top-level cards", async () => {
+    const card = (thread: EnvironmentThreadShell) => (
+      <ThreadCard thread={thread} onSettleAction={vi.fn()} onContextMenu={vi.fn()} />
     );
     const settleButtons = () =>
       [...screen.container.querySelectorAll(".agent-thread-settle")].map((button) =>
@@ -309,8 +310,6 @@ describe("agent card settle action", () => {
     await screen.rerender(card({ ...topLevel, settledAt: "2026-09-10T00:05:00Z" }));
     expect(settleButtons()).toEqual(["Un-settle chat"]);
     await screen.rerender(card({ ...topLevel, parentThreadId: ThreadId.make("parent") }));
-    expect(settleButtons()).toEqual([]);
-    await screen.rerender(card(topLevel, false));
     expect(settleButtons()).toEqual([]);
   });
 });

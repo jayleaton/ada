@@ -1,108 +1,51 @@
-import {
-  agentParentOverrideApplied,
-  applyAgentParentOverrides,
-  type AgentParentOverride,
-} from "@t3tools/client-runtime/state/agents";
+import { createAgentParentStore } from "@t3tools/client-runtime/state/agentBoard";
+import { applyAgentParentOverrides } from "@t3tools/client-runtime/state/agents";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import * as Cause from "effect/Cause";
 import * as Haptics from "expo-haptics";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { useStableCallback } from "../../lib/useStableCallback";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { threadEnvironment } from "../../state/threads";
-import { parentLinkKey, parentRejection } from "./agent-parenting";
+import { parentRejection } from "./agent-parenting";
 import * as Dialog from "../../components/ui/Dialog";
 
-interface PendingParent extends AgentParentOverride {
-  /** The server accepted the change; the entry stays until the shell shows it. */
-  readonly confirmed: boolean;
-  /** Settles only its own entry, so a slow failure cannot undo a newer move. */
-  readonly request: number;
-}
-
 /**
- * Set, change, or clear a chat's parent through the same metadata command web
- * and t3_set_thread_parent use. The board shows the move at once and falls
- * back to the server's link if the command fails, so a rejected move never
- * leaves a half-linked card behind.
+ * Set, change, or clear a chat's parent. The board shows the move at once and
+ * falls back to the server's link if the command fails, so a rejected move
+ * never leaves a half-linked card behind.
  */
 export function useThreadParentActions(threads: readonly EnvironmentThreadShell[]) {
   const updateThreadMetadata = useAtomCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
-  const [pending, setPending] = useState<ReadonlyMap<string, PendingParent>>(new Map());
-  const requests = useRef(0);
-  const change = useCallback((edit: (next: Map<string, PendingParent>) => void) => {
-    setPending((current) => {
-      const next = new Map(current);
-      edit(next);
-      return next;
-    });
-  }, []);
+  const [store] = useState(createAgentParentStore);
+  const pending = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops optimistic links from the store once the streamed server shells show them
+  useEffect(() => store.acknowledge(threads, pending), [store, threads, pending]);
 
-  const landed = threads.filter((thread) => {
-    const override = pending.get(parentLinkKey(thread));
-    return override?.confirmed && agentParentOverrideApplied(thread, override);
-  });
-  if (landed.length > 0) {
-    setPending((current) => {
-      const next = new Map(current);
-      for (const thread of landed) next.delete(parentLinkKey(thread));
-      return next;
-    });
-  }
-
-  const setParent = useCallback(
+  const setParent = useStableCallback(
     async (child: EnvironmentThreadShell, parent: EnvironmentThreadShell | null) => {
-      if (parent) {
-        const rejection = parentRejection(child, parent, threads);
-        if (rejection) {
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-          Dialog.alert("Can't move chat", rejection);
-          return false;
-        }
-      }
-      const key = parentLinkKey(child);
-      const parentEnvironmentId =
-        parent && parent.environmentId !== child.environmentId ? parent.environmentId : null;
-      const request = (requests.current += 1);
-      change((next) =>
-        next.set(key, {
-          parentThreadId: parent?.id ?? null,
-          parentEnvironmentId,
-          confirmed: false,
-          request,
-        }),
-      );
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      const result = await updateThreadMetadata({
-        environmentId: child.environmentId,
-        input: {
-          threadId: child.id,
-          parentThreadId: parent?.id ?? null,
-          ...(parentEnvironmentId === null ? {} : { parentEnvironmentId }),
-        },
-      });
-      if (result._tag === "Failure") {
-        change((next) => {
-          if (next.get(key)?.request === request) next.delete(key);
-        });
-        const error = Cause.squash(result.cause);
-        Dialog.alert(
-          parent ? `Couldn't move under ${parent.title}` : "Couldn't remove from parent",
-          error instanceof Error && error.message.trim().length > 0
-            ? error.message
-            : "The chat was left where it was.",
-        );
+      const rejection = parent && parentRejection(child, parent, threads);
+      if (rejection) {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        Dialog.alert("Can't move chat", rejection);
         return false;
       }
-      change((next) => {
-        const entry = next.get(key);
-        if (entry?.request === request) next.set(key, { ...entry, confirmed: true });
-      });
-      return true;
+      const moved = store.move(child, parent, updateThreadMetadata);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      const result = await moved;
+      if (result._tag === "Success") return true;
+      const error = Cause.squash(result.cause);
+      Dialog.alert(
+        parent ? `Couldn't move under ${parent.title}` : "Couldn't remove from parent",
+        error instanceof Error && error.message.trim().length > 0
+          ? error.message
+          : "The chat was left where it was.",
+      );
+      return false;
     },
-    [threads, updateThreadMetadata, change],
   );
 
   const displayed = useMemo(() => applyAgentParentOverrides(threads, pending), [threads, pending]);

@@ -8,7 +8,6 @@ import {
   planAgentThreadMove,
   agentThreadStatus,
   groupAgentThreads,
-  isAgentChatInFocus,
   selectAgentWorkspaceThreads,
   selectPinnedAgentThreads,
   excludePinnedAgentThreads,
@@ -21,12 +20,14 @@ import {
   agentRunReorderOver,
   applyAgentParentOverrides,
   agentRunLinkBlockedReason,
-  withAgentRunAncestors,
   selectAgentRunPendingWork,
   selectScheduledWakeThreadKeys,
   agentColorFor,
   agentColors,
-  agentIconKey,
+  agentMoveTargetsFor,
+  createAgentMoveTargetIndexer,
+  createAgentsBoardSelector,
+  selectAgentsBoard,
   arrangeAgentChildRuns,
   foldAgentChildRuns,
   agentChildRunParentKeys,
@@ -86,8 +87,8 @@ describe("agent thread grouping", () => {
   });
 });
 
-describe("agent chat focus", () => {
-  const completed = () => ({
+describe("agentThreadStatus", () => {
+  const completed = {
     ...thread("complete", "write"),
     latestRun: {
       runId: RunId.make("run"),
@@ -97,41 +98,27 @@ describe("agent chat focus", () => {
       completedAt: "2026-09-06T00:02:00.000Z",
       assistantMessageId: null,
     },
-  });
-  it("keeps a never-opened completion until it is viewed, and keeps the selected chat", () => {
-    const done = completed();
-    expect(agentThreadStatus(done)).toBe("done");
-    expect(isAgentChatInFocus(done, undefined, false)).toBe(true);
-    expect(isAgentChatInFocus(done, "2026-09-06T00:01:00.000Z", false)).toBe(true);
-    expect(isAgentChatInFocus(done, "2026-09-06T00:03:00.000Z", false)).toBe(false);
-    expect(isAgentChatInFocus(done, "2026-09-06T00:03:00.000Z", true)).toBe(true);
-  });
-  it("shows idle and running chats but respects explicit settlement", () => {
-    expect(isAgentChatInFocus(thread("idle", "write"), undefined, false)).toBe(true);
+  };
+  it("puts a question asked mid-turn above the running turn", () => {
+    expect(agentThreadStatus(completed)).toBe("done");
     const running = {
-      ...completed(),
-      latestRun: { ...completed().latestRun, status: "running" as const, completedAt: null },
+      ...completed,
+      latestRun: { ...completed.latestRun, status: "running" as const, completedAt: null },
     };
     expect(agentThreadStatus(running)).toBe("running");
-    expect(isAgentChatInFocus(running, "2026-09-06T00:03:00.000Z", false)).toBe(true);
-    // A question or approval is asked mid-turn, while the turn is still running.
     expect(agentThreadStatus({ ...running, hasPendingUserInput: true })).toBe("attention");
     expect(agentThreadStatus({ ...running, hasPendingApprovals: true })).toBe("attention");
-    const settled = { ...completed(), settledAt: "2026-09-06T00:03:00.000Z" };
-    expect(isAgentChatInFocus(settled, undefined, false)).toBe(false);
-    expect(isAgentChatInFocus(settled, undefined, true)).toBe(true);
   });
   it("keeps a chat with background work live after its turn completes", () => {
     const watching = {
-      ...completed(),
+      ...completed,
       pendingBackgroundTasks: [
         { taskId: "watch", description: "Watch CI", kind: "monitor" as const },
       ],
     };
     expect(agentThreadStatus(watching)).toBe("waiting");
-    expect(isAgentChatInFocus(watching, "2026-09-06T00:03:00.000Z", false)).toBe(true);
     const delegating = {
-      ...completed(),
+      ...completed,
       pendingBackgroundTasks: [{ taskId: "review", kind: "subagent" as const }],
     };
     expect(agentThreadStatus(delegating)).toBe("running");
@@ -459,6 +446,71 @@ describe("orphaned child chats", () => {
   });
 });
 
+describe("Agents board search and orphaned chats", () => {
+  const run = (id: string, title: string, parent: string | null, agent = false) => ({
+    ...thread(id, agent ? "write" : null),
+    title,
+    parentThreadId: parent === null ? null : ThreadId.make(parent),
+  });
+  // A live agent card with an agentless child, and an agentless chat whose parent is gone.
+  const threads = [
+    run("parent", "Ship parent", null, true),
+    run("child", "Ship child", "parent"),
+    run("stray", "Ship stray parent", "deleted"),
+    run("stray-child", "Ship stray child", "stray"),
+  ];
+  const stray = ["stray > stray-child"];
+
+  it.each([
+    [
+      "keeps a child found alone out of Orphaned while its parent is live",
+      "child",
+      ["child"],
+      stray,
+    ],
+    ["keeps an orphan the search finds in Orphaned", "parent", ["parent > child"], stray],
+    ["nests a child when the search finds both", "ship", ["parent > child"], stray],
+    ["lists nothing when the search finds neither", "missing", [], []],
+  ])("%s", (_, query, cards, orphaned) => {
+    const board = selectAgentsBoard({ threads, pinned: [], filter: null, query });
+    const card = ({ id }: { id: string }) =>
+      [
+        id,
+        ...(board.childrenByKey.get(`local:${id}`)?.live ?? []).map((row) => row.thread.id),
+      ].join(" > ");
+    expect({
+      cards: [...board.lists.pinned, ...board.lists.active, ...board.lists.settled].map(card),
+      orphaned: board.orphaned.map(card),
+    }).toEqual({ cards, orphaned });
+  });
+
+  it("hands back the children and statuses of cards an update did not touch", () => {
+    const other = run("other", "Other", null, true);
+    const otherChild = run("other-child", "Other child", "other");
+    const all = [...threads, other, otherChild];
+    const select = createAgentsBoardSelector();
+    const board = (chats: typeof all, working: string[]) =>
+      select({
+        threads: chats,
+        pinned: [],
+        filter: null,
+        query: "",
+        pendingWork: new Map(working.map((key) => [key, "working"])),
+      });
+    const before = board(all, ["local:child"]);
+    const renamed = all.map((chat) => (chat === otherChild ? { ...chat, title: "New" } : chat));
+    const after = board(renamed, ["local:child", "local:other-child"]);
+    expect(after.childrenByKey.get("local:parent")).toBe(before.childrenByKey.get("local:parent"));
+    expect(after.childWorkByKey.get("local:parent")).toBe(
+      before.childWorkByKey.get("local:parent"),
+    );
+    expect(after.childrenByKey.get("local:other")?.live[0]?.thread.title).toBe("New");
+    expect([...after.childWorkByKey.get("local:other")!]).toEqual([
+      ["local:other-child", "working"],
+    ]);
+  });
+});
+
 describe("children waiting on the user", () => {
   it("lists live children with a link or secret card, not ordinary questions", () => {
     const child = (id: string, userOnly: boolean, settled = false) => ({
@@ -627,17 +679,6 @@ describe("subagents and Agent chats on the board", () => {
     });
     expect(childIds(board, "local:captain-chat")).toEqual([bare.id, launching.id].toSorted());
     expect(agentThreadStatus(launching)).toBe("queued");
-    expect(isAgentChatInFocus(launching, undefined, false)).toBe(true);
-  });
-
-  it("keeps a child's parent card in the open-chat rail", () => {
-    const sidebarThreads = selectAgentSidebarThreads(all);
-    expect(withAgentRunAncestors([linkedCody], sidebarThreads).map((run) => run.id)).toEqual([
-      linkedCody.id,
-      captain.id,
-    ]);
-    const settledCaptain = { ...captain, settledAt: "2026-10-04T07:00:00Z" };
-    expect(withAgentRunAncestors([linkedCody], [settledCaptain, linkedCody])).toEqual([linkedCody]);
   });
 });
 
@@ -877,6 +918,23 @@ describe("agentRunLinkTargets", () => {
     ]);
   });
 
+  it("indexes the same targets for menus, and holds the index until one changes", () => {
+    const shells = all.map((link) => ({ ...thread(link.id, null), ...link }));
+    const indexTargets = createAgentMoveTargetIndexer();
+    const index = indexTargets(shells, shells);
+    for (const link of all) {
+      expect(new Set(agentMoveTargetsFor(link, index).map((target) => target.key))).toEqual(
+        agentRunLinkTargets(link, all),
+      );
+    }
+    const ticked = shells.map((shell) => ({ ...shell, updatedAt: "2026-09-30T00:00:00.000Z" }));
+    expect(indexTargets(ticked, ticked)).toBe(index);
+    const moved = shells.map((shell) =>
+      shell.id === loose.id ? { ...shell, parentThreadId: root.id } : shell,
+    );
+    expect(indexTargets(moved, moved)).not.toBe(index);
+  });
+
   it("resolves parents on another environment by both IDs", () => {
     expect(agentRunParentKey(remoteChild)).toBe("local:child");
     expect(agentRunParentKey(child)).toBe("local:root");
@@ -934,13 +992,6 @@ describe("agent appearance", () => {
     expect(agentColorFor({ ...profile, color: "#123456" }, [profile])).toBe("#123456");
     expect(agentColorFor(second, [profile, second])).toBe(agentColors[1]);
     expect(agentColorFor(second, [])).toBe(agentColors[0]);
-  });
-
-  it("falls back to the orb for missing or unrecognized icons", () => {
-    expect(agentIconKey("shield")).toBe("shield");
-    expect(agentIconKey(undefined)).toBe("orb");
-    expect(agentIconKey("rocket")).toBe("orb");
-    expect(agentIconKey("toString")).toBe("orb");
   });
 });
 

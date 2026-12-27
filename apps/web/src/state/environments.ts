@@ -126,6 +126,19 @@ export function useEnvironmentLabel(environmentId: EnvironmentId | null): string
   );
 }
 
+/** The environment's label as `useEnvironments` resolves it. Other presentation changes do not re-render. */
+export function useEnvironmentResolvedLabel(environmentId: EnvironmentId | null): string | null {
+  return useAtomValue(
+    environmentId === null
+      ? NO_ENVIRONMENT_PRESENTATION_ATOM
+      : environmentPresentations.presentationAtom(environmentId),
+    (presentation) =>
+      presentation === null
+        ? null
+        : resolveEnvironmentLabel(presentation.serverConfig, presentation.entry.target.label),
+  );
+}
+
 /** Whether `environmentId` is connected. Unrelated config updates do not re-render. */
 export function useEnvironmentConnected(environmentId: EnvironmentId | null): boolean {
   return useAtomValue(

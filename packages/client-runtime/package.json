@@ -302,6 +302,7 @@
     "./scheduled-task-archive": "./src/scheduledTaskArchive.ts",
     "./scheduled-task-cron": "./src/scheduledTaskCron.ts",
     "./scheduled-task-destinations": "./src/scheduledTaskDestinations.ts",
+    "./state/agentBoard": "./src/state/agentBoard.ts",
     "./state/agentIdentity": "./src/state/agentIdentity.ts",
     "./state/agents": "./src/state/agents.ts",
     "./state/child-status-counts": "./src/state/childStatusCounts.ts",

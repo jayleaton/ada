@@ -4,7 +4,7 @@ import { scheduledTaskTarget, type ScheduledTask } from "@t3tools/contracts/sche
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { selectScheduledWakeThreadKeys } from "@t3tools/client-runtime/state/agents";
+import { createScheduledWakeThreadKeysAtom } from "@t3tools/client-runtime/state/agentBoard";
 
 import { environmentServerConfigsAtom, serverEnvironment } from "./server";
 
@@ -32,20 +32,11 @@ const agentScheduledTasksAtom = Atom.make((get): ReadonlyArray<EnvironmentSchedu
   return tasks;
 }).pipe(Atom.withLabel("web-agent-scheduled-tasks"));
 
-/**
- * Keys of threads a scheduled task will wake later, so the board reads them as Waiting.
- * Reads every task, profile or not, from the same per-environment subscription.
- */
-const scheduledWakeThreadKeysAtom = Atom.make((get): ReadonlySet<string> => {
-  const tasks: EnvironmentScheduledTask[] = [];
-  for (const [environmentId, config] of get(environmentServerConfigsAtom)) {
-    if (config.environment.capabilities.scheduledTasks !== true) continue;
-    const result = get(serverEnvironment.scheduledTasksLive({ environmentId, input: {} }));
-    const snapshot = Option.getOrUndefined(AsyncResult.value(result));
-    for (const task of snapshot?.tasks ?? []) tasks.push({ environmentId, task });
-  }
-  return selectScheduledWakeThreadKeys(tasks);
-}).pipe(Atom.withLabel("web-scheduled-wake-thread-keys"));
+const scheduledWakeThreadKeysAtom = createScheduledWakeThreadKeysAtom({
+  serverConfigsAtom: () => environmentServerConfigsAtom,
+  scheduledTasksAtom: (environmentId) =>
+    serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
+});
 
 const scheduledTasksSupportedAtom = Atom.make((get) =>
   [...get(environmentServerConfigsAtom).values()].some(

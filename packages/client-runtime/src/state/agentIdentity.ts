@@ -1,7 +1,11 @@
 import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { type AgentContextRecord } from "@t3tools/contracts/composerContext";
 import { type ServerConfig } from "@t3tools/contracts/server";
-import { mergeAgentLibraries, type McpGatewayProfile } from "@t3tools/contracts/settings";
+import {
+  mergeAgentLibraries,
+  type AgentLibrary,
+  type McpGatewayProfile,
+} from "@t3tools/contracts/settings";
 import {
   agentReferenceState,
   type AgentReferenceState,
@@ -16,6 +20,7 @@ import {
   type AgentIconId,
   type AgentLegacyIcon,
 } from "@t3tools/shared/agentIcons";
+import { arrayElementsEqual } from "./entities.ts";
 
 export {
   AGENT_ICON_CATEGORY_LABELS,
@@ -103,10 +108,10 @@ export function agentTagOptions(tags: ReadonlyArray<string>): string[] {
 }
 
 /** Keeps the previous list when a config push leaves every agent as it was, so readers don't re-render. */
-function shareAgentProfiles(
-  previous: ReadonlyArray<McpGatewayProfile> | undefined,
-  next: ReadonlyArray<McpGatewayProfile>,
-): ReadonlyArray<McpGatewayProfile> {
+function shareAgentProfiles<T extends ReadonlyArray<McpGatewayProfile>>(
+  previous: T | undefined,
+  next: T,
+): T {
   if (previous === undefined || previous.length !== next.length) return next;
   const same = previous.every(
     (profile, index) =>
@@ -173,20 +178,31 @@ export function createEnvironmentAgentsAtom(
   });
 }
 
+type AgentLibrarySettings = Parameters<typeof mergeAgentLibraries>[0][number];
+
 /**
- * Every known environment's agents merged, as the Agents board shows them. Atoms are passed
- * as thunks, read on first evaluation, so app modules can build this at import time.
+ * Every known environment's agent library merged, as the Agents board shows it. One merge serves
+ * every reader, and `mcpGatewayProfiles` keeps its identity until an agent changes. `settingsOf`
+ * runs on evaluation, so app modules can build this at import time.
  */
-export function createAgentProfilesAtom(
-  serverConfigsAtom: () => Atom.Atom<ReadonlyMap<EnvironmentId, Pick<ServerConfig, "settings">>>,
+export function createAgentLibraryAtom(
+  settingsOf: (get: Atom.AtomContext) => ReadonlyArray<AgentLibrarySettings>,
 ) {
-  let previous: ReadonlyArray<McpGatewayProfile> | undefined;
-  return Atom.make(
-    (get) =>
-      (previous = shareAgentProfiles(
-        previous,
-        mergeAgentLibraries([...get(serverConfigsAtom()).values()].map((config) => config.settings))
-          .mcpGatewayProfiles,
-      )),
-  ).pipe(Atom.keepAlive, Atom.withLabel("agent-profiles"));
+  let merged:
+    | { readonly from: ReadonlyArray<AgentLibrarySettings>; readonly library: AgentLibrary }
+    | undefined;
+  return Atom.make((get): AgentLibrary => {
+    const from = settingsOf(get);
+    if (merged !== undefined && arrayElementsEqual(merged.from, from)) return merged.library;
+    const next = mergeAgentLibraries(from);
+    const library = {
+      ...next,
+      mcpGatewayProfiles: shareAgentProfiles(
+        merged?.library.mcpGatewayProfiles,
+        next.mcpGatewayProfiles,
+      ),
+    };
+    merged = { from, library };
+    return library;
+  }).pipe(Atom.keepAlive, Atom.withLabel("agent-library"));
 }

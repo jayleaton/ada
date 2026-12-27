@@ -6,6 +6,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { useRouter } from "@tanstack/react-router";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { useThreadActions } from "../../hooks/useThreadActions";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { readLocalApi } from "../../localApi";
@@ -23,7 +24,7 @@ import {
   type AgentRunContextMenu,
   type AgentThreadMenuId,
 } from "./agents.logic";
-import { useAgentThreadShells, useSetAgentRunParent } from "./useAgentRunParenting";
+import { useSetAgentRunParent } from "./useAgentRunParenting";
 
 function failureToast(title: string, error: unknown) {
   toastManager.add(
@@ -42,8 +43,8 @@ function failureToast(title: string, error: unknown) {
  */
 export function useAgentThreadContextMenu(
   visible: readonly EnvironmentThreadShell[],
+  threads: readonly EnvironmentThreadShell[],
 ): AgentRunContextMenu {
-  const threads = useAgentThreadShells();
   const setParent = useSetAgentRunParent();
   const router = useRouter();
   const projects = useProjects();
@@ -85,145 +86,147 @@ export function useAgentThreadContextMenu(
     onError: (error) => failureToast("Failed to copy chat ID", error),
   });
 
-  return async (
-    thread: EnvironmentThreadShell,
-    position: { x: number; y: number },
-    siblings?: readonly EnvironmentThreadShell[],
-  ) => {
-    const api = readLocalApi();
-    const ref = scopeThreadRef(thread.environmentId, thread.id);
-    const current = readThreadShell(ref);
-    if (!api || !current) return;
-    const settled = current.settledAt !== null;
-    const pinned = current.pinnedAt != null;
-    const project = projects.find(
-      (candidate) =>
-        candidate.environmentId === current.environmentId && candidate.id === current.projectId,
-    );
-    const workspacePath = current.worktreePath ?? project?.workspaceRoot ?? null;
-    const planMove = (direction: "up" | "down") => {
-      const refresh = (items: readonly EnvironmentThreadShell[]) =>
-        items.flatMap((item) => {
-          const shell = readThreadShell(scopeThreadRef(item.environmentId, item.id));
-          return shell ? [shell] : [];
-        });
-      const plan = planAgentThreadMove(refresh(visible), refresh(threads), current, direction);
-      return plan;
-    };
-    const items = buildAgentThreadMenuItems({
-      pinned,
-      settled,
-      isChildRow: siblings !== undefined,
-      canMoveUp: !pinned && !settled && !siblings && Boolean(planMove("up")),
-      canMoveDown: !pinned && !settled && !siblings && Boolean(planMove("down")),
-      isRegeneratingTitle: current.titleRegeneration != null,
-      // The board's view, which includes a pending move.
-      hasParent: thread.parentThreadId != null,
-      hasWorkspacePath: workspacePath !== null,
-      hasBranch: Boolean(current.branch),
-    });
-    let action: AgentThreadMenuId | null;
-    try {
-      action = await api.contextMenu.show(items, position);
-    } catch (error) {
-      failureToast("Could not open the chat menu", error);
-      return;
-    }
-    if (!action) return;
-
-    const reportFailure = async (
-      title: string,
-      run: () => Promise<AtomCommandResult<unknown, unknown>>,
+  return useStableCallback(
+    async (
+      thread: EnvironmentThreadShell,
+      position: { x: number; y: number },
+      siblings?: readonly EnvironmentThreadShell[],
     ) => {
-      const result = await run();
-      if (result._tag === "Failure") {
-        failureToast(title, squashAtomCommandFailure(result));
+      const api = readLocalApi();
+      const ref = scopeThreadRef(thread.environmentId, thread.id);
+      const current = readThreadShell(ref);
+      if (!api || !current) return;
+      const settled = current.settledAt !== null;
+      const pinned = current.pinnedAt != null;
+      const project = projects.find(
+        (candidate) =>
+          candidate.environmentId === current.environmentId && candidate.id === current.projectId,
+      );
+      const workspacePath = current.worktreePath ?? project?.workspaceRoot ?? null;
+      const planMove = (direction: "up" | "down") => {
+        const refresh = (items: readonly EnvironmentThreadShell[]) =>
+          items.flatMap((item) => {
+            const shell = readThreadShell(scopeThreadRef(item.environmentId, item.id));
+            return shell ? [shell] : [];
+          });
+        const plan = planAgentThreadMove(refresh(visible), refresh(threads), current, direction);
+        return plan;
+      };
+      const items = buildAgentThreadMenuItems({
+        pinned,
+        settled,
+        isChildRow: siblings !== undefined,
+        canMoveUp: !pinned && !settled && !siblings && Boolean(planMove("up")),
+        canMoveDown: !pinned && !settled && !siblings && Boolean(planMove("down")),
+        isRegeneratingTitle: current.titleRegeneration != null,
+        // The board's view, which includes a pending move.
+        hasParent: thread.parentThreadId != null,
+        hasWorkspacePath: workspacePath !== null,
+        hasBranch: Boolean(current.branch),
+      });
+      let action: AgentThreadMenuId | null;
+      try {
+        action = await api.contextMenu.show(items, position);
+      } catch (error) {
+        failureToast("Could not open the chat menu", error);
+        return;
       }
-    };
+      if (!action) return;
 
-    switch (action) {
-      case "move-up":
-      case "move-down": {
-        const plan = planMove(action === "move-up" ? "up" : "down");
-        if (!plan) return;
-        for (const { thread: target, orderKey } of plan) {
-          const result = await reorderActiveThread(
-            scopeThreadRef(target.environmentId, target.id),
-            orderKey,
-          );
-          if (result._tag === "Failure") {
-            failureToast("Failed to move chat", squashAtomCommandFailure(result));
-            return;
+      const reportFailure = async (
+        title: string,
+        run: () => Promise<AtomCommandResult<unknown, unknown>>,
+      ) => {
+        const result = await run();
+        if (result._tag === "Failure") {
+          failureToast(title, squashAtomCommandFailure(result));
+        }
+      };
+
+      switch (action) {
+        case "move-up":
+        case "move-down": {
+          const plan = planMove(action === "move-up" ? "up" : "down");
+          if (!plan) return;
+          for (const { thread: target, orderKey } of plan) {
+            const result = await reorderActiveThread(
+              scopeThreadRef(target.environmentId, target.id),
+              orderKey,
+            );
+            if (result._tag === "Failure") {
+              failureToast("Failed to move chat", squashAtomCommandFailure(result));
+              return;
+            }
           }
+          return;
         }
-        return;
-      }
-      case "pin":
-        await reportFailure("Failed to pin chat", () => pinThread(ref));
-        return;
-      case "unpin":
-        await reportFailure("Failed to unpin chat", () => confirmAndUnpinThread(ref));
-        return;
-      case "settle":
-        await reportFailure("Failed to settle chat", () => settleThread(ref));
-        return;
-      case "unsettle":
-        await reportFailure("Failed to un-settle chat", () => unsettleThread(ref));
-        return;
-      case "rename": {
-        const title = await requestThreadRename(current.title);
-        if (title === null) return;
-        await reportFailure("Failed to rename chat", () =>
-          updateThreadMetadata({
-            environmentId: ref.environmentId,
-            input: { threadId: ref.threadId, title },
-          }),
-        );
-        return;
-      }
-      case "regenerate-title":
-        await reportFailure("Failed to regenerate chat title", () =>
-          updateThreadMetadata({
-            environmentId: ref.environmentId,
-            input: { threadId: ref.threadId, regenerateTitle: true },
-          }),
-        );
-        return;
-      case "mark-unread":
-        markThreadUnread(scopedThreadKey(ref), current.latestRun?.completedAt);
-        return;
-      case "detach-parent":
-        // Same path as dragging a child out: optimistic, rolled back on failure.
-        await setParent(thread, null);
-        return;
-      case "copy-path":
-        if (workspacePath) copyPathToClipboard(workspacePath, { path: workspacePath });
-        return;
-      case "copy-branch":
-        if (current.branch) copyBranchToClipboard(current.branch, { branch: current.branch });
-        return;
-      case "copy-thread-id":
-        copyThreadIdToClipboard(ref.threadId, { threadId: ref.threadId });
-        return;
-      case "archive": {
-        if (confirmThreadArchive) {
-          const confirmed = await api.dialogs.confirm(`Archive chat "${current.title}"?`);
-          if (!confirmed) return;
+        case "pin":
+          await reportFailure("Failed to pin chat", () => pinThread(ref));
+          return;
+        case "unpin":
+          await reportFailure("Failed to unpin chat", () => confirmAndUnpinThread(ref));
+          return;
+        case "settle":
+          await reportFailure("Failed to settle chat", () => settleThread(ref));
+          return;
+        case "unsettle":
+          await reportFailure("Failed to un-settle chat", () => unsettleThread(ref));
+          return;
+        case "rename": {
+          const title = await requestThreadRename(current.title);
+          if (title === null) return;
+          await reportFailure("Failed to rename chat", () =>
+            updateThreadMetadata({
+              environmentId: ref.environmentId,
+              input: { threadId: ref.threadId, title },
+            }),
+          );
+          return;
         }
-        await reportFailure("Failed to archive chat", () =>
-          archiveThread(ref, {
-            onArchived: () => {
-              void router.navigate({ to: "/agents" });
-            },
-          }),
-        );
-        return;
+        case "regenerate-title":
+          await reportFailure("Failed to regenerate chat title", () =>
+            updateThreadMetadata({
+              environmentId: ref.environmentId,
+              input: { threadId: ref.threadId, regenerateTitle: true },
+            }),
+          );
+          return;
+        case "mark-unread":
+          markThreadUnread(scopedThreadKey(ref), current.latestRun?.completedAt);
+          return;
+        case "detach-parent":
+          // Same path as dragging a child out: optimistic, rolled back on failure.
+          await setParent(thread, null);
+          return;
+        case "copy-path":
+          if (workspacePath) copyPathToClipboard(workspacePath, { path: workspacePath });
+          return;
+        case "copy-branch":
+          if (current.branch) copyBranchToClipboard(current.branch, { branch: current.branch });
+          return;
+        case "copy-thread-id":
+          copyThreadIdToClipboard(ref.threadId, { threadId: ref.threadId });
+          return;
+        case "archive": {
+          if (confirmThreadArchive) {
+            const confirmed = await api.dialogs.confirm(`Archive chat "${current.title}"?`);
+            if (!confirmed) return;
+          }
+          await reportFailure("Failed to archive chat", () =>
+            archiveThread(ref, {
+              onArchived: () => {
+                void router.navigate({ to: "/agents" });
+              },
+            }),
+          );
+          return;
+        }
+        case "delete":
+          await reportFailure("Failed to delete chat", () => confirmAndDeleteThread(ref));
+          return;
       }
-      case "delete":
-        await reportFailure("Failed to delete chat", () => confirmAndDeleteThread(ref));
-        return;
-    }
-  };
+    },
+  );
 }
 
 /**
@@ -234,7 +237,7 @@ export function useAgentThreadContextMenu(
  */
 export function useAgentThreadSettleAction(): (thread: EnvironmentThreadShell) => void {
   const { settleThread, unsettleThread } = useThreadActions();
-  return async (thread: EnvironmentThreadShell) => {
+  return useStableCallback(async (thread: EnvironmentThreadShell) => {
     const ref = scopeThreadRef(thread.environmentId, thread.id);
     const current = readThreadShell(ref) ?? thread;
     const settled = current.settledAt !== null;
@@ -245,5 +248,5 @@ export function useAgentThreadSettleAction(): (thread: EnvironmentThreadShell) =
         squashAtomCommandFailure(result),
       );
     }
-  };
+  });
 }

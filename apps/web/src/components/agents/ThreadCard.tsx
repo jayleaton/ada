@@ -37,6 +37,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { useAtomValue } from "@effect/atom-react";
 import { useDraggable } from "@dnd-kit/core";
 import { AgentRunDragContext, agentChildDragId } from "./agentRunDrag";
 import { Link, useLocation } from "@tanstack/react-router";
@@ -45,7 +46,6 @@ import { PreviewCard, PreviewCardTrigger } from "../ui/preview-card";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { useProject } from "../../state/entities";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import { type McpGatewayProfile } from "@t3tools/contracts/settings";
 import { AgentIcon } from "./AgentIcon";
 import {
@@ -54,7 +54,12 @@ import {
   agentChildSummaryText,
   type AgentChildAvatarEntry,
 } from "./AgentChildSummary";
-import { useEnvironment, useEnvironmentProviders } from "../../state/environments";
+import {
+  useEnvironmentConnected,
+  useEnvironmentMachineKind,
+  useEnvironmentResolvedLabel,
+} from "../../state/environments";
+import { providersIgnoringCheckedAtAtom } from "../../state/server";
 import { AgentChatPreview } from "./AgentChatPreview";
 import { isInsideComposerFloatingLayer } from "../chat/composerEventScope";
 import {
@@ -494,7 +499,8 @@ function AgentThreadPullRequests({ id, thread }: { id: string; thread: Environme
 
 /**
  * Memoized: a drag re-renders every sortable wrapper on each hover change, and
- * the cards themselves only need to render when their run changes.
+ * the cards themselves only need to render when their run changes. Every prop
+ * must keep its identity until then (see createAgentsBoardSelector).
  */
 export const ThreadCard = memo(function ThreadCard({
   thread,
@@ -505,7 +511,6 @@ export const ThreadCard = memo(function ThreadCard({
   pendingWork = null,
   childPendingWork,
   dragging = false,
-  settleSupported = false,
   onSettleAction,
   onContextMenu,
 }: {
@@ -518,11 +523,9 @@ export const ThreadCard = memo(function ThreadCard({
   parentRun?: EnvironmentThreadShell | null | undefined;
   /** Work outside this run's own turn (see selectAgentRunPendingWork). */
   pendingWork?: AgentRunPendingWork | null;
-  /** Statuses of `childRuns` rows; only cards with children need it. */
+  /** Statuses of `childRuns` rows alone, so another card's child never renders this one. */
   childPendingWork?: ReadonlyMap<string, AgentRunPendingWork> | undefined;
   dragging?: boolean;
-  /** The surface's server supports thread.settle/unsettle (version-skew guard). */
-  settleSupported?: boolean;
   /** Runs the shared settle lifecycle for a parent/top-level card. */
   onSettleAction?: (thread: EnvironmentThreadShell) => void;
   thread: EnvironmentThreadShell;
@@ -532,13 +535,15 @@ export const ThreadCard = memo(function ThreadCard({
     select: (location) => isRunPath(location.pathname, thread),
   });
   const m = useMessages();
-  const environment = useEnvironment(thread.environmentId);
+  const environmentLabel = useEnvironmentResolvedLabel(thread.environmentId);
+  const machineKind = useEnvironmentMachineKind(thread.environmentId);
+  const connected = useEnvironmentConnected(thread.environmentId);
   useNowMinute();
   const timestamp = thread.latestUserMessageAt ?? thread.updatedAt;
   const relativeTime = formatCompactRelativeTime(timestamp, m) || undefined;
-  const providers = useEnvironmentProviders().get(thread.environmentId);
-  const provider = providers?.find(
-    (candidate) => candidate.instanceId === thread.modelSelection.instanceId,
+  const { instanceId } = thread.modelSelection;
+  const provider = useAtomValue(providersIgnoringCheckedAtAtom(thread.environmentId), (providers) =>
+    providers.find((candidate) => candidate.instanceId === instanceId),
   );
   const ModelProviderIcon = provider ? PROVIDER_ICON_BY_PROVIDER[provider.driver] : undefined;
   const modelPackageIcon = provider ? providerClients.get(provider.driver)?.icon : undefined;
@@ -561,8 +566,7 @@ export const ThreadCard = memo(function ThreadCard({
   // Only parent/top-level cards get the inline action; a chat that stands on its
   // own card but is somebody's child keeps the right-click menu alone.
   const settled = thread.settledAt !== null;
-  const showSettleAction =
-    onSettleAction != null && settleSupported && thread.parentThreadId == null;
+  const showSettleAction = onSettleAction != null && thread.parentThreadId == null;
   const popupRef = useRef<HTMLDivElement>(null);
   const editing = useRef(false);
   const closePreview = () => {
@@ -643,12 +647,11 @@ export const ThreadCard = memo(function ThreadCard({
           <div className="agent-thread-meta">
             <span className="agent-thread-project">
               <EnvironmentMachineIcon
-                kind={resolveEnvironmentMachineKind(environment?.serverConfig ?? null)}
+                kind={machineKind}
                 className="mr-1 inline-block size-3.5 align-[-2px]"
                 aria-hidden="true"
               />
-              {environment?.label ?? "Machine unavailable"}/
-              {project?.title ?? "Project unavailable"}
+              {environmentLabel ?? "Machine unavailable"}/{project?.title ?? "Project unavailable"}
             </span>
           </div>
           <div className="agent-thread-footer">
@@ -686,9 +689,7 @@ export const ThreadCard = memo(function ThreadCard({
               {agentThreadStatusLabel(status)}
             </span>
           </div>
-          {environment?.connection.phase !== "connected" && (
-            <p className="agent-thread-time">Environment unavailable</p>
-          )}
+          {!connected && <p className="agent-thread-time">Environment unavailable</p>}
         </PreviewCardTrigger>
         {/* The chat preview is this board's own surface, so it builds on the primitive rather
             than restyling the shared PreviewCardPopup. */}
