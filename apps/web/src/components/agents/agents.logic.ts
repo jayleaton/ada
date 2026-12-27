@@ -18,14 +18,11 @@ export function runAgentName(
   };
 }
 
-/**
- * Opens a run's menu. Children pass their siblings: they pin to the top of
- * their parent and, sorted by status, offer no Move up/down.
- */
+/** Opens a run's menu. Child rows pin to the top of their parent and offer no Move up/down. */
 export type AgentRunContextMenu = (
   thread: EnvironmentThreadShell,
   position: { x: number; y: number },
-  siblings?: readonly EnvironmentThreadShell[],
+  isChildRow?: boolean,
 ) => Promise<void>;
 
 /** The `--agent-color` a run's agent draws with: the board's palette color, or muted for a removed agent. */
@@ -72,7 +69,7 @@ export type AgentThreadMenuId =
 export function buildAgentThreadMenuItems(state: {
   readonly pinned: boolean;
   readonly settled: boolean;
-  /** Children pin to the top of their parent and sort by status, so they never move by hand. */
+  /** Children pin to the top of their parent and keep a fixed order, so they never move by hand. */
   readonly isChildRow: boolean;
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;

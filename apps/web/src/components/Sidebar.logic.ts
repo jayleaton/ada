@@ -9,7 +9,10 @@ import {
   resolveThreadWorkingStartedAt,
 } from "@t3tools/client-runtime/state/models";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
-import type { ThreadListSection } from "@t3tools/client-runtime/state/thread-list";
+import {
+  threadListChildBucket,
+  type ThreadListSection,
+} from "@t3tools/client-runtime/state/thread-list";
 import {
   hasUnseenCompletion,
   resolveThreadListStatus,
@@ -1163,23 +1166,6 @@ export function resolveWindowTitleThreadStatus(
 
 export { resolveProjectFolderDot as resolveSidebarFolderDot } from "@t3tools/client-runtime/state/thread-list";
 
-/**
- * A child chat's bucket in its parent's collapsed summary, read from the same
- * status its own row shows. Guest requests wait on the owner, so they count as
- * input; a settled child is done unless it still asks for something.
- */
-export function sidebarChildBucket(
-  thread: ThreadListStatusInput & Pick<SidebarThreadSummary, "settledOverride">,
-): ChildStatusBucket {
-  const status = resolveThreadListStatus(thread);
-  if (status === "approval" || status === "input" || status === "request") return "needsInput";
-  if (thread.settledOverride === "settled") return "done";
-  if (status === "working") return "running";
-  if (status === "waiting") return "waiting";
-  if (status === "failed" || status === "limited") return "failed";
-  return "done";
-}
-
 type SidebarNestingThread = ThreadListStatusInput &
   Pick<
     SidebarThreadSummary,
@@ -1259,7 +1245,7 @@ export function nestSidebarChildThreads<T extends SidebarNestingThread>(input: {
   const countsByParentKey = new Map<string, Record<ChildStatusBucket, number>>();
   for (const [key, thread] of byKey) {
     if (!parentKeyByKey.has(key)) continue;
-    const bucket = sidebarChildBucket(thread);
+    const bucket = threadListChildBucket(thread);
     const seen = new Set<string>();
     for (
       let parentKey = parentKeyByKey.get(key);

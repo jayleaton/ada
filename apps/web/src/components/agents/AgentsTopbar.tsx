@@ -20,7 +20,6 @@ import { AgentSkillsEditor } from "./AgentSkillsEditor";
 import { AgentTaskDialog, type AgentTaskSeed } from "./AgentTaskDialog";
 import { AgentTemplateUpdates } from "./AgentTemplateUpdates";
 import { ServerAgentGatewayStatus } from "./ServerAgentGatewayStatus";
-import { useAgentOrder } from "./useAgentOrder";
 import { useAgentTemplateUpdates } from "./useAgentTemplateUpdates";
 
 function TopbarIconLink({
@@ -51,7 +50,6 @@ export function AgentsTopbar({
   onQueryChange: (query: string) => void;
 }) {
   const { profiles, skills, skillsAvailable, updateSettings } = useAgentLibrary();
-  const { orderedProfiles } = useAgentOrder(profiles);
   const templateUpdates = useAgentTemplateUpdates();
   const { environments } = useEnvironments();
   const toggleWorkspaceView = useToggleWorkspaceView();
@@ -176,7 +174,6 @@ export function AgentsTopbar({
       {merging && (
         <AgentTaskDialog
           profiles={profiles}
-          orderedProfiles={orderedProfiles}
           seed={merging.seed}
           onSeedStarted={() =>
             void updateSettings(

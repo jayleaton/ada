@@ -18,7 +18,6 @@ import { AgentTaskDialog } from "./AgentTaskDialog";
 import { AgentsLoadingNotice } from "./AgentsLoadingNotice";
 import { AgentsRail } from "./AgentsRail";
 import { AgentsTopbar } from "./AgentsTopbar";
-import { useAgentOrder } from "./useAgentOrder";
 import { useAgentsPaneWidths } from "./useAgentsPaneWidths";
 import { RightPanelResizeHandle } from "../preview/RightPanelResizeHandle";
 import {
@@ -26,7 +25,6 @@ import {
   createAgentsBoardSelector,
   groupAgentThreads,
   selectAgentSidebarThreads,
-  selectPinnedAgentThreads,
   selectAgentRunPendingWork,
   type AgentCardChildren,
   type AgentRunContextMenu,
@@ -56,7 +54,6 @@ interface AgentSettledShelf {
 function AgentThreadList({
   threads,
   pinned,
-  orphaned,
   settledShelf,
   onContextMenu,
   onSettleAction,
@@ -70,8 +67,6 @@ function AgentThreadList({
   profiles: readonly McpGatewayProfile[];
   threads: readonly EnvironmentThreadShell[];
   pinned: readonly EnvironmentThreadShell[];
-  /** Child chats without an agent whose parent card is gone; see selectOrphanedAgentRuns. */
-  orphaned: readonly EnvironmentThreadShell[];
   settledShelf: AgentSettledShelf;
   childrenByKey: ReadonlyMap<string, AgentCardChildren<EnvironmentThreadShell>>;
   /** The statuses of each card's own children; see createAgentsBoardSelector. */
@@ -82,14 +77,12 @@ function AgentThreadList({
   onContextMenu: AgentRunContextMenu;
   onSettleAction: (thread: EnvironmentThreadShell) => void;
 }) {
-  const [orphanedOpen, setOrphanedOpen] = useState(true);
-  const renderCard = (thread: EnvironmentThreadShell, dragging = false) => {
+  const renderCard = (thread: EnvironmentThreadShell) => {
     const key = `${thread.environmentId}:${thread.id}`;
     return (
       <ThreadCard
         key={key}
         thread={thread}
-        dragging={dragging}
         profile={profiles.find(
           (profile) => profile.profileId === thread.profileSnapshot?.profileId,
         )}
@@ -121,16 +114,6 @@ function AgentThreadList({
           </div>
         )}
         <SortableAgentThreads threads={threads}>{renderCard}</SortableAgentThreads>
-        {orphaned.length > 0 && (
-          <details
-            className="agent-settled"
-            open={orphanedOpen}
-            onToggle={(event) => setOrphanedOpen(event.currentTarget.open)}
-          >
-            <summary>Orphaned · {orphaned.length}</summary>
-            {orphanedOpen && <div className="agent-thread-list">{orphaned.map(linkableCard)}</div>}
-          </details>
-        )}
         {/* Stays while open, so a shelf that loads no agent chats says so instead of vanishing. */}
         {(settledShelf.threads.length > 0 || settledShelf.canShowMore || settledShelf.open) && (
           <details
@@ -185,7 +168,6 @@ function AgentsUnavailableNotice() {
 
 function NewAgentChatButton() {
   const { profiles, available } = useAgentLibrary();
-  const { orderedProfiles } = useAgentOrder(profiles);
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -193,19 +175,13 @@ function NewAgentChatButton() {
         type="button"
         size="sm"
         aria-haspopup="dialog"
-        disabled={!available || orderedProfiles.length === 0}
+        disabled={!available || profiles.length === 0}
         onClick={() => setOpen(true)}
       >
         <PlusIcon />
         New chat
       </Button>
-      {open && (
-        <AgentTaskDialog
-          profiles={profiles}
-          orderedProfiles={orderedProfiles}
-          onClose={() => setOpen(false)}
-        />
-      )}
+      {open && <AgentTaskDialog profiles={profiles} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -251,9 +227,6 @@ export function AgentsBoard() {
   // Runs another run created fold into that run's card (see nestAgentRuns).
   const board = selectBoard({
     threads: sidebarThreads,
-    // Pinned chats stay at the top of the list no matter which agent filter or
-    // search is active, so they are selected outside the filtered set.
-    pinned: selectPinnedAgentThreads(allThreads),
     filter,
     query,
     pendingWork,
@@ -264,7 +237,7 @@ export function AgentsBoard() {
   const settledCanShowMore =
     listedSettled.length > shownSettled.length ||
     settledShelfFrontier([...settledShelf.environments.values()]) !== null;
-  const visible = [...active, ...shownSettled, ...board.orphaned];
+  const visible = [...active, ...shownSettled];
 
   useOlderSettledShelfGrowth(settledShelf, listedSettled);
   const onThreadContextMenu = useAgentThreadContextMenu(visible, threads);
@@ -287,15 +260,12 @@ export function AgentsBoard() {
         />
         <section className="agents-threads" aria-label="Threads">
           <header>
-            <div className="agents-threads-heading">
-              <h2>
-                Threads
-                {filter !== null
-                  ? ` · ${profiles.find((profile) => profile.profileId === filter)?.name ?? "Agent unavailable"}`
-                  : ""}
-              </h2>
-              <p>Active & unread</p>
-            </div>
+            <h2>
+              Threads
+              {filter !== null
+                ? ` · ${profiles.find((profile) => profile.profileId === filter)?.name ?? "Agent unavailable"}`
+                : ""}
+            </h2>
             <NewAgentChatButton />
           </header>
           {visible.length === 0 && pinned.length === 0 && !settledCanShowMore && (
@@ -311,7 +281,6 @@ export function AgentsBoard() {
             threads={active}
             all={threads}
             pinned={pinned}
-            orphaned={board.orphaned}
             settledShelf={{
               threads: shownSettled,
               open: settledOpen,

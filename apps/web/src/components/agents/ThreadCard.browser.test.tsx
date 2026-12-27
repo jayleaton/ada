@@ -24,13 +24,6 @@ vi.mock("../ThreadStatusIndicators", () => ({
   prStatusIndicator: () => null,
   linkedPullRequestSnapshotStatus: () => null,
 }));
-vi.mock("../ui/preview-card", () => ({
-  PreviewCard: ({ children }: { children: ReactNode }) => children,
-  PreviewCardTrigger: ({ children }: { children: ReactNode }) => <a>{children}</a>,
-}));
-// The chat preview popup portals out of the card; these tests cover the card itself.
-vi.mock("@base-ui/react/preview-card", () => ({ PreviewCard: { Portal: () => null } }));
-vi.mock("./AgentChatPreview", () => ({ AgentChatPreview: () => null }));
 import { ThreadCard } from "./ThreadCard";
 import type { AgentCardChildren } from "./agents.logic";
 
@@ -126,9 +119,19 @@ describe("agent card linked chats", () => {
       ...overrides,
     },
     depth: 0,
-    siblings: [],
   });
+  const runtime = (status: "completed" | "running") => ({
+    status,
+    activeRunId: null,
+    providerInstanceId: parent.providerInstanceId,
+    providerName: null,
+    lastError: null,
+    updatedAt: "2026-09-10T00:00:00Z",
+  });
+  // Finished after the last visit, so its row says Done.
   const done = {
+    runtime: runtime("completed"),
+    lastVisitedAt: "2026-09-09T00:00:00Z",
     latestRun: {
       runId: RunId.make("run"),
       status: "completed",
@@ -140,11 +143,9 @@ describe("agent card linked chats", () => {
   } satisfies Partial<EnvironmentThreadShell>;
   const runs: AgentCardChildren<EnvironmentThreadShell> = {
     live: [
-      ...Array.from({ length: 20 }, (_, index) => child(`Finished worker ${index}`, done)),
-      child("Running worker", {
-        latestRun: { ...done.latestRun, status: "running", completedAt: null },
-      }),
       child("Waiting worker", { hasPendingUserInput: true }),
+      child("Running worker", { runtime: runtime("running") }),
+      ...Array.from({ length: 20 }, (_, index) => child(`Finished worker ${index}`, done)),
     ],
     settled: [
       child("mcp:launch:settled", { title: "Settled worker", settledAt: "2026-09-10T00:00:00Z" }),
@@ -178,8 +179,8 @@ describe("agent card linked chats", () => {
     expect(titles()).toHaveLength(0);
     // Most urgent first, capped at five, the rest as +N; none of them sit inside the toggle.
     expect(avatars().map((avatar) => avatar.getAttribute("aria-label"))).toEqual([
-      "Cody · Waiting worker · Needs input",
-      "Cody · Running worker · In progress",
+      "Cody · Waiting worker · Input",
+      "Cody · Running worker · Working",
       ...Array.from({ length: 3 }, (_, index) => `Cody · Finished worker ${index} · Done`),
     ]);
     expect(container.querySelector(".agent-child-avatars-more")?.textContent).toBe("+18");
@@ -197,12 +198,8 @@ describe("agent card linked chats", () => {
     await act(async () => summary.click());
     expect(summary.getAttribute("aria-expanded")).toBe("true");
     expect(titles().slice(0, 2)).toEqual(["Waiting worker", "Running worker"]);
-    expect(titles()).toHaveLength(8);
-    expect(container.textContent).toContain("Cody");
-    await act(async () => button("Show 14 more").click());
     expect(titles()).toHaveLength(22);
-    await act(async () => button("Show less").click());
-    expect(titles()).toHaveLength(8);
+    expect(container.textContent).toContain("Cody");
     expect(container.textContent).not.toContain("Settled worker");
     await act(async () => button("Settled children").click());
     expect(container.textContent).toContain("Settled worker");
@@ -226,64 +223,27 @@ describe("agent card linked chats", () => {
     ).toContain("Settled worker");
   });
 
-  it("folds a child's own children, folds them all, and raises link cards from deep inside", async () => {
-    localStorage.setItem(
-      "t3code:sidebar:expanded-parents",
-      JSON.stringify([`${parent.environmentId}:${parent.id}`]),
-    );
-    localStorage.removeItem("t3code:agents:folded-child-rows");
-    const lead = child("Lead");
-    const nested = (
-      id: string,
-      depth: number,
-      overrides: Partial<EnvironmentThreadShell> = {},
-    ) => ({
-      ...child(id, overrides),
-      depth,
-    });
+  it("raises link cards from deep inside a closed list", async () => {
+    localStorage.removeItem("t3code:sidebar:expanded-parents");
     const tree: AgentCardChildren<EnvironmentThreadShell> = {
       live: [
-        lead,
-        nested("Helper", 1),
-        nested("Linker", 2, { hasPendingUserInput: true, hasPendingUserOnlyInput: true }),
-        child("Solo"),
+        child("Lead"),
+        {
+          ...child("Linker", { hasPendingUserInput: true, hasPendingUserOnlyInput: true }),
+          depth: 1,
+        },
       ],
       settled: [],
     };
     await using screen = await renderCard(
       <ThreadCard thread={parent} childRuns={tree} onContextMenu={vi.fn()} />,
     );
-    const { container } = screen;
-    const titles = () =>
-      [...container.querySelectorAll(".agent-thread-children .agent-thread-child-title")].map(
-        (title) => title.textContent,
-      );
-    const fold = (title: string) =>
-      container.querySelector<HTMLButtonElement>(
-        `.agent-thread-child-fold[aria-label="Collapse ${title}'s child chats"], .agent-thread-child-fold[aria-label="Expand ${title}'s child chats"]`,
-      )!;
-    const awaiting = () =>
-      [...container.querySelectorAll(".agent-thread-awaiting-row")].map((row) =>
+    expect(screen.container.querySelectorAll(".agent-thread-child")).toHaveLength(0);
+    expect(
+      [...screen.container.querySelectorAll(".agent-thread-awaiting-row")].map((row) =>
         row.getAttribute("aria-label"),
-      );
-    expect(awaiting()).toEqual(["Linker needs a link or secret from you"]);
-    expect(titles()).toEqual(expect.arrayContaining(["Lead", "Helper", "Linker", "Solo"]));
-    expect(container.querySelectorAll(".agent-thread-child-fold")).toHaveLength(2);
-    await act(async () => fold("Helper").click());
-    expect(titles()).not.toContain("Linker");
-    expect(titles()).toContain("Helper");
-    await act(async () => fold("Helper").click());
-    expect(titles()).toContain("Linker");
-    const collapseAll = [
-      ...container.querySelectorAll<HTMLButtonElement>(".agent-thread-children-toggle"),
-    ].find((button) => button.textContent === "Collapse all")!;
-    await act(async () => collapseAll.click());
-    expect(titles()).not.toContain("Helper");
-    expect(collapseAll.textContent).toBe("Expand all");
-    // Folded away, the link card still shows on the card.
-    expect(awaiting()).toHaveLength(1);
-    await act(async () => collapseAll.click());
-    expect(titles()).toContain("Linker");
+      ),
+    ).toEqual(["Linker needs a link or secret from you"]);
   });
 });
 

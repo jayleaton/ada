@@ -76,9 +76,7 @@ const cody: McpGatewayProfile = { ...profile, profileId: "cody", name: "Cody" };
 const profiles = [cody, profile];
 // The hook mocks are not subscriptions, so each render passes a fresh onClose
 // to get past the compiler's memoized form, as a store update would.
-const dialog = () => (
-  <AgentTaskDialog profiles={profiles} orderedProfiles={profiles} onClose={() => onClose()} />
-);
+const dialog = () => <AgentTaskDialog profiles={profiles} onClose={() => onClose()} />;
 const open = () => render(dialog(), { router: false });
 const refresh = (screen: Screen) => screen.rerender(dialog());
 const machineSelect = (screen: Screen) => screen.container.querySelector("select")!;

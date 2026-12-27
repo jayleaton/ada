@@ -334,7 +334,7 @@ export function SortableAgentThreads({
   children,
 }: {
   threads: readonly EnvironmentThreadShell[];
-  children: (thread: EnvironmentThreadShell, dragging: boolean) => ReactNode;
+  children: (thread: EnvironmentThreadShell) => ReactNode;
 }) {
   const { dragging, saving } = useContext(AgentRunDragContext);
   const nestTargetKey = useContext(AgentNestTargetContext);
@@ -344,7 +344,7 @@ export function SortableAgentThreads({
       {threads.map((thread) =>
         !isReorderable(thread) ? (
           <LinkableAgentCard key={keyOf(thread)} thread={thread}>
-            {children(thread, dragging)}
+            {children(thread)}
           </LinkableAgentCard>
         ) : (
           <SortableThreadRow key={keyOf(thread)} id={keyOf(thread)} disabled={saving}>
@@ -363,7 +363,7 @@ export function SortableAgentThreads({
                   userSelect: dragging ? "none" : undefined,
                 }}
               >
-                {children(thread, dragging)}
+                {children(thread)}
               </div>
             )}
           </SortableThreadRow>
