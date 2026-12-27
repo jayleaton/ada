@@ -2277,7 +2277,7 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         scope,
         ...(pluginId === undefined ? {} : { pluginId }),
       });
-      const { controller } = yield* openCodexHarness({
+      const { controller, thread } = yield* openCodexHarness({
         scenario: "agent-skill-isolation",
         runtimePolicy: { hideUserSkills: true },
         client: {
@@ -2312,6 +2312,39 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       assert.deepEqual(startParams?.config?.["skills.config"], [
         { path: "/skills/personal/SKILL.md", enabled: false },
       ]);
+
+      // Unchanged hideUserSkills keeps the loaded thread without unsubscribing.
+      yield* thread.turn("Turn 1.", {
+        runtimePolicy: { ...CODEX_TEST_RUNTIME_POLICY, hideUserSkills: true },
+      });
+      assert.isEmpty(controller.requests().filter((request) => request.method === "thread/resume"));
+
+      // Toggling hideUserSkills off unsubscribes and reloads without skills.config.
+      yield* thread.turn("Turn 2.", {
+        runtimePolicy: { ...CODEX_TEST_RUNTIME_POLICY, hideUserSkills: false },
+      });
+      const resumesAfterUnhide = controller
+        .requests()
+        .filter((request) => request.method === "thread/resume");
+      assert.lengthOf(resumesAfterUnhide, 1);
+      assert.isUndefined(
+        (resumesAfterUnhide[0]?.params as { readonly config?: Record<string, unknown> } | undefined)
+          ?.config?.["skills.config"],
+      );
+
+      // Toggling hideUserSkills back on reloads with skills.config restored.
+      yield* thread.turn("Turn 3.", {
+        runtimePolicy: { ...CODEX_TEST_RUNTIME_POLICY, hideUserSkills: true },
+      });
+      const resumesAfterRehide = controller
+        .requests()
+        .filter((request) => request.method === "thread/resume");
+      assert.lengthOf(resumesAfterRehide, 2);
+      assert.deepEqual(
+        (resumesAfterRehide[1]?.params as { readonly config?: Record<string, unknown> } | undefined)
+          ?.config?.["skills.config"],
+        [{ path: "/skills/personal/SKILL.md", enabled: false }],
+      );
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 

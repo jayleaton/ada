@@ -2,12 +2,17 @@
 
 The Agents board is a profile-indexed view of native V2 threads. It must not own
 another run state machine, provider process, event log, or transcript. A profile
-is a settings record; creation resolves its revision and freezes its instructions
-on the native thread. Later library edits affect new threads only. The common
-provider turn boundary supplies these instructions, including after a provider
-switch. The fork supplies them as a delimited prompt prefix, not as a native
-provider system/developer message; provider-specific instruction priority still
-needs acceptance testing.
+is a settings record; creation resolves its revision, pins the thread's initial
+model/options and modes, and records a fallback `profileSnapshot` on the native
+thread. Subsequent turns resolve the profile's live instructions, assigned skills,
+`includeUserSkills`, and display name from `ServerSettings` (falling back to the
+latest delivered content or creation snapshot if the profile is deleted), while
+model/provider/options and `runtimeMode`/`interactionMode` stay per-thread. The
+common provider turn boundary supplies these instructions—re-delivering once when
+the resolved `contentHash` changes and sending a short reminder otherwise—including
+after a provider switch or compaction. The fork supplies them as a delimited prompt
+prefix, not as a native provider system/developer message; provider-specific
+instruction priority still needs acceptance testing.
 
 ## Upstream relationship
 
@@ -89,10 +94,11 @@ upstream protections for active, pinned, or explicitly unsettled work.
 The old local workspace MCP toolkit, V1 lifecycle/approval-batch orchestration,
 and provider-specific profile instruction injection are superseded. Skill resources
 remain content-addressed, thread-scoped files, materialized at the common V2 turn
-boundary. The thread's profile snapshot names its instructions and skills by `contentHash`;
-the content lives once in `profile_snapshots`, because every whole-thread event (a read
-receipt included) repeats the snapshot. The thread-create path stores the row before
-dispatching, so no committed event references a missing one. Events written before the
+boundary. The thread's profile snapshot names its creation-time instructions and skills by `contentHash`;
+each content version (at creation and whenever a live edit is delivered on a turn) lives
+once in `profile_snapshots`, because every whole-thread event (a read receipt included)
+repeats the snapshot. Thread creation and turn start store the row before dispatching or
+marking an attempt running, so no committed event references a missing one. Events written before the
 split still carry the content inline: the event store hashes it while decoding, and fork
 migration 11 stored every such content, so replay resolves the same row. Keep the profile
 snapshot, profile revision/tombstone settings merge, client grant/delivery store,

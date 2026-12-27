@@ -162,7 +162,7 @@ const layerWithPolicy = (
   },
 ) =>
   RuntimePolicy.layerFromProjectStore.pipe(
-    Layer.provide(ServerSettings.layerTest(options?.settings ?? {}, policy)),
+    Layer.provideMerge(ServerSettings.layerTest(options?.settings ?? {}, policy)),
     Layer.provide(options?.agentEnvironment ?? AgentSourceControlEnvironment.layerNone),
     Layer.provide(options?.workspaceFolders ?? layerWorkspaceFoldersTest()),
     Layer.provide(
@@ -298,9 +298,10 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
     }),
   );
 
-  it.effect("hides the user's own skills only when the agent opts out of them", () =>
+  it.effect("hides the user's own skills from live profile settings with snapshot fallback", () =>
     Effect.gen(function* () {
       const policy = yield* RuntimePolicy.RuntimePolicyV2;
+      const settings = yield* ServerSettings.ServerSettingsService;
       const now = yield* DateTime.now;
       const hidden = (profileSnapshot?: OrchestrationV2AppThread["profileSnapshot"]) =>
         policy
@@ -309,7 +310,7 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
             modelSelection,
           })
           .pipe(Effect.map((resolved) => resolved.hideUserSkills));
-      const profile = (includeUserSkills?: boolean) => ({
+      const snapshot = (includeUserSkills?: boolean) => ({
         profileId: "sketch",
         profileName: "Sketch",
         revision: 1,
@@ -321,11 +322,31 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
         },
         ...(includeUserSkills === undefined ? {} : { includeUserSkills }),
       });
+      const liveProfile = (includeUserSkills?: boolean) => ({
+        profileId: "sketch",
+        name: "Sketch",
+        revision: 2,
+        createdAt: "2026-09-01T00:00:00.000Z",
+        updatedAt: "2026-09-01T00:00:00.000Z",
+        runtimeMode: "full-access" as const,
+        interactionMode: "default" as const,
+        ...(includeUserSkills === undefined ? {} : { includeUserSkills }),
+      });
 
       assert.isUndefined(yield* hidden());
-      assert.isUndefined(yield* hidden(profile()));
-      assert.isUndefined(yield* hidden(profile(true)));
-      assert.isTrue(yield* hidden(profile(false)));
+      assert.isUndefined(yield* hidden(snapshot()));
+      assert.isUndefined(yield* hidden(snapshot(true)));
+      assert.isTrue(yield* hidden(snapshot(false)));
+
+      // Live profile setting overrides the creation-time snapshot in both directions.
+      yield* settings.updateSettings({ mcpGatewayProfiles: [liveProfile(false)] });
+      assert.isTrue(yield* hidden(snapshot()));
+      yield* settings.updateSettings({ mcpGatewayProfiles: [liveProfile(true)] });
+      assert.isUndefined(yield* hidden(snapshot(false)));
+
+      // Deleting the live profile falls back to the creation-time snapshot.
+      yield* settings.updateSettings({ mcpGatewayProfiles: [] });
+      assert.isTrue(yield* hidden(snapshot(false)));
     }),
   );
 });

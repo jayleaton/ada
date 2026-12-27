@@ -1251,6 +1251,53 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         personal: "user-invocable-only",
       });
       assert.isUndefined((yield* skillOverrides(false)).skillOverrides);
+
+      // Toggling hideUserSkills mid-thread reopens an idle warm query with updated skillOverrides.
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const h = yield* makeClaudeHarness({
+            settings: { ...DEFAULT_CLAUDE_SETTINGS, homePath: claudeHome },
+            runtimePolicy: { cwd: workspace },
+          });
+          yield* h.startTurn("Turn 1.");
+          yield* h.claude.emitAll([F.init(), F.result()]);
+          yield* h.awaitTerminal(1);
+          assert.equal(h.claude.processCount(), 1);
+          assert.isUndefined(
+            ((h.claude.latestOptions()?.settings ?? {}) as { skillOverrides?: unknown })
+              .skillOverrides,
+          );
+
+          // Unchanged policy reuses the warm process.
+          yield* h.startTurn("Turn 2.");
+          yield* h.claude.emitAll([F.result()]);
+          yield* h.awaitTerminal(2);
+          assert.equal(h.claude.processCount(), 1);
+
+          // Enabling hideUserSkills reopens the idle process with skillOverrides.
+          yield* h.startTurn("Turn 3.", {
+            runtimePolicy: { cwd: workspace, hideUserSkills: true },
+          });
+          yield* h.claude.emitAll([F.init(), F.result()]);
+          yield* h.awaitTerminal(3);
+          assert.equal(h.claude.processCount(), 2);
+          assert.deepEqual(
+            ((h.claude.latestOptions()?.settings ?? {}) as { skillOverrides?: unknown })
+              .skillOverrides,
+            { personal: "user-invocable-only" },
+          );
+
+          // Disabling hideUserSkills reopens again and clears skillOverrides.
+          yield* h.startTurn("Turn 4.", { runtimePolicy: { cwd: workspace } });
+          yield* h.claude.emitAll([F.init(), F.result()]);
+          yield* h.awaitTerminal(4);
+          assert.equal(h.claude.processCount(), 3);
+          assert.isUndefined(
+            ((h.claude.latestOptions()?.settings ?? {}) as { skillOverrides?: unknown })
+              .skillOverrides,
+          );
+        }),
+      );
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 

@@ -1,4 +1,5 @@
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2Run,
@@ -77,7 +78,8 @@ export type Step =
       readonly _tag: "Reconcile";
       readonly trigger: "startup" | "shutdown";
       readonly abortInFlightCalls: boolean;
-    };
+    }
+  | { readonly _tag: "UpdateSettings"; readonly patch: ServerSettingsPatch };
 
 /** Story steps may be grouped; the runner flattens groups so reports point at the inner step. */
 export type Steps = Step | ReadonlyArray<Step>;
@@ -188,6 +190,11 @@ export const reconcile = (
   _tag: "Reconcile",
   trigger,
   abortInFlightCalls: options.abortInFlightCalls === true,
+});
+
+export const updateSettings = (patch: ServerSettingsPatch): Step => ({
+  _tag: "UpdateSettings",
+  patch,
 });
 
 /** The provider receives a turn on `threadId`, accepts it, and reports it running. */

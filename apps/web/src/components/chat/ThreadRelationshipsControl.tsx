@@ -65,6 +65,7 @@ import type { MessageResolver } from "~/i18n/messages";
 
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { useAgentProfiles } from "../../state/agentProfiles";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { readLinkedThreadOpen, useLinkedThreadOpener } from "../../state/linkedThreadView";
 import {
@@ -340,6 +341,7 @@ export function ThreadChildChatsPanel(props: {
 }) {
   const navigate = useNavigate();
   const threadShells = useVisibleThreadShells();
+  const profiles = useAgentProfiles();
   const [visibleCount, setVisibleCount] = useState(THREAD_LINEAGE_INITIAL_COUNT);
   const [collapsed, setCollapsed] = useThreadDetailsSectionCollapsed("children");
   // Shells from every environment: a child on another machine nests here too.
@@ -373,6 +375,11 @@ export function ThreadChildChatsPanel(props: {
               : (child.source.activityRunStatus ?? child.source.status);
           const statusLabel =
             child.settledAt != null ? "Settled" : threadRelationshipStatusLabel(status);
+          const profileName =
+            (child.profileSnapshot?.profileId === undefined
+              ? undefined
+              : profiles.find((profile) => profile.profileId === child.profileSnapshot?.profileId)
+                  ?.name) ?? child.profileSnapshot?.profileName;
           return (
             <li
               key={scopedThreadKey(scopeThreadRef(child.environmentId, child.id))}
@@ -393,9 +400,7 @@ export function ThreadChildChatsPanel(props: {
                 <ThreadRelationshipIcon fallbackIcon={CornerDownRightIcon} status={status} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-left text-sm font-medium leading-4 text-foreground/85">
-                    {child.profileSnapshot?.profileName
-                      ? `${child.profileSnapshot.profileName} · ${child.title}`
-                      : child.title}
+                    {profileName ? `${profileName} · ${child.title}` : child.title}
                   </span>
                 </span>
                 <span className="shrink-0 text-2xs text-muted-foreground">{statusLabel}</span>

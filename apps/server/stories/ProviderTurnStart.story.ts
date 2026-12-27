@@ -5,10 +5,14 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { ProviderSessionId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { AgentSkill } from "@t3tools/contracts/agentSkills";
+import type { McpGatewayProfile } from "@t3tools/contracts/settings";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import { profileSnapshotContent } from "../src/orchestration-v2/AgentProfile.ts";
+import { profileSnapshotContentHash } from "../src/orchestration-v2/ProfileSnapshotContent.ts";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 
 describe("Spec: Provider turn startup", () => {
@@ -620,6 +624,263 @@ describe("Regressions: Provider turn startup", () => {
       Story.turnStarts(
         thread,
         /^(?![\s\S]*MARKER_UPDATE_BODY)[\s\S]*t3_thread_read .*"itemId":"turn-item:message:/,
+      ),
+    );
+  });
+
+  it.effect(
+    "live-updates profile instructions, skills, name, and includeUserSkills on existing threads while keeping per-thread model and modes",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-live-profile-" });
+        const thread = Thread.ref("captain-live");
+        const skillV1: AgentSkill = {
+          skillId: "delegation",
+          name: "t3-agents",
+          description: "Delegation rules v1",
+          content: "# Rules v1",
+          revision: 1,
+          createdAt: "2026-09-01T00:00:00.000Z",
+          updatedAt: "2026-09-01T00:00:00.000Z",
+        };
+        const skillV2: AgentSkill = {
+          ...skillV1,
+          description: "Delegation rules v2",
+          content: "# Rules v2",
+          revision: 2,
+          updatedAt: "2026-09-02T00:00:00.000Z",
+        };
+        const profileV1: McpGatewayProfile = {
+          profileId: "captain",
+          name: "Captain",
+          revision: 1,
+          createdAt: "2026-09-01T00:00:00.000Z",
+          updatedAt: "2026-09-01T00:00:00.000Z",
+          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "test-model" },
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          systemPrompt: "Initial captain rules.",
+          skillIds: [skillV1.skillId],
+        };
+        const initialContent = profileSnapshotContent(profileV1, [skillV1]);
+        const initialSnapshot = {
+          profileId: profileV1.profileId,
+          profileName: profileV1.name,
+          revision: profileV1.revision,
+          contentHash: profileSnapshotContentHash(initialContent),
+          effectiveSource: {
+            modelSelection: "profile" as const,
+            runtimeMode: "profile" as const,
+            interactionMode: "profile" as const,
+            reasoningEffort: "profile" as const,
+          },
+        };
+        const liveStory = Story.make({
+          name: "live-profile-updates",
+          providers: { codex: { supportsResumeTurn: true } },
+          settings: {
+            mcpGatewayProfiles: [profileV1],
+            agentSkills: [skillV1],
+          },
+        });
+        yield* liveStory(
+          Story.when(
+            Thread.create(thread, {
+              worktreePath: cwd,
+              profileSnapshot: initialSnapshot,
+              profileContent: initialContent,
+            }),
+          ),
+          // Turn 1: delivers initial instructions and skill index.
+          Story.when(Thread.send(thread, "Turn 1")),
+          Story.turnStarts(
+            thread,
+            /^<agent_profile_instructions>\nInitial captain rules\.\n<\/agent_profile_instructions>\n\n# Assigned Ada skills[\s\S]*Delegation rules v1[\s\S]*Turn 1$/,
+          ),
+          Story.emit(Provider.turnCompleted(thread)),
+
+          // Turn 2: editing model/mode/color without changing instructions or skills keeps the short reminder and per-thread model/modes.
+          Story.updateSettings({
+            mcpGatewayProfiles: [
+              {
+                ...profileV1,
+                revision: 2,
+                color: "#ff0000",
+                modelSelection: {
+                  instanceId: ProviderInstanceId.make("codex"),
+                  model: "other-model",
+                },
+                runtimeMode: "approval-required",
+                interactionMode: "plan",
+                includeUserSkills: false,
+              },
+            ],
+          }),
+          Story.when(Thread.send(thread, "Turn 2")),
+          Story.call(Provider.startTurn, {
+            threadId: thread,
+            model: "test-model",
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            text: /^<agent_profile_reminder>You are running as the Ada agent "Captain"\. Your latest agent_profile_instructions and assigned skills \(t3-agents\) in this conversation still apply; re-read a skill's SKILL\.md when its trigger applies\.<\/agent_profile_reminder>\n\nTurn 2$/,
+          }),
+          Story.succeed(Provider.startTurn),
+          Story.emit(Provider.turnRunning(thread)),
+          Story.emit(Provider.turnCompleted(thread)),
+
+          // Turn 3: editing instructions, skill body, and name delivers updated instructions once.
+          Story.updateSettings({
+            mcpGatewayProfiles: [
+              {
+                ...profileV1,
+                name: "Fleet Captain",
+                revision: 3,
+                systemPrompt: "Updated captain rules.",
+                includeUserSkills: true,
+              },
+            ],
+            agentSkills: [skillV2],
+          }),
+          Story.when(Thread.send(thread, "Turn 3")),
+          Story.call(Provider.startTurn, {
+            threadId: thread,
+            text: /^<agent_profile_instructions>\nUpdated instructions: these supersede any earlier agent_profile_instructions in this conversation\.\n\nUpdated captain rules\.\n<\/agent_profile_instructions>\n\n# Assigned Ada skills[\s\S]*Delegation rules v2[\s\S]*Turn 3$/,
+          }),
+          Story.succeed(Provider.startTurn),
+          Story.emit(Provider.turnRunning(thread)),
+          Story.emit(Provider.turnCompleted(thread)),
+
+          // Turn 4: unchanged turn reverts to the short reminder with the live renamed profile.
+          Story.when(Thread.send(thread, "Turn 4")),
+          Story.turnStarts(
+            thread,
+            /^<agent_profile_reminder>You are running as the Ada agent "Fleet Captain"\. Your latest agent_profile_instructions and assigned skills \(t3-agents\) in this conversation still apply; re-read a skill's SKILL\.md when its trigger applies\.<\/agent_profile_reminder>\n\nTurn 4$/,
+          ),
+          Story.emit(Provider.turnCompleted(thread)),
+
+          // Turn 5: clearing instructions and removing all skills explicitly supersedes both.
+          Story.updateSettings({
+            mcpGatewayProfiles: [
+              {
+                ...profileV1,
+                name: "Fleet Captain",
+                revision: 4,
+                systemPrompt: undefined,
+                skillIds: [],
+              },
+            ],
+          }),
+          Story.when(Thread.send(thread, "Turn 5")),
+          Story.turnStarts(
+            thread,
+            /^<agent_profile_instructions>\nAgent instructions have been cleared; earlier agent_profile_instructions in this conversation no longer apply\.\n<\/agent_profile_instructions>\n\n# Assigned Ada skills\n\nNo Ada skills are currently assigned; any previous skill assignments are superseded\.\n\nTurn 5$/,
+          ),
+          Story.emit(Provider.turnCompleted(thread)),
+
+          // Turn 6: unchanged after clearing sends bare user text without a reminder.
+          Story.when(Thread.send(thread, "Turn 6")),
+          Story.turnStarts(thread, "Turn 6"),
+          Story.emit(Provider.turnCompleted(thread)),
+
+          // Turn 7 + deletion: after accepting v3 instructions, deleting the profile keeps v3 without failing or reverting to v1.
+          Story.updateSettings({
+            mcpGatewayProfiles: [
+              {
+                ...profileV1,
+                name: "Fleet Captain",
+                revision: 5,
+                systemPrompt: "Final surviving rules.",
+                skillIds: [],
+              },
+            ],
+          }),
+          Story.when(Thread.send(thread, "Turn 7")),
+          Story.turnStarts(
+            thread,
+            /^<agent_profile_instructions>\nFinal surviving rules\.\n<\/agent_profile_instructions>\n\nTurn 7$/,
+          ),
+          Story.emit(Provider.turnCompleted(thread)),
+
+          Story.updateSettings({ mcpGatewayProfiles: [] }),
+          Story.when(Thread.send(thread, "Turn 8")),
+          Story.turnStarts(
+            thread,
+            /^<agent_profile_reminder>You are running as the Ada agent "Captain"\. Your latest agent_profile_instructions in this conversation still apply; re-read a skill's SKILL\.md when its trigger applies\.<\/agent_profile_reminder>\n\nTurn 8$/,
+          ),
+          Story.emit(Provider.turnCompleted(thread)),
+        );
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("turns manual resume into a prompted turn when live agent instructions changed", () => {
+    const thread = Thread.ref("captain-manual-resume");
+    const profileV1: McpGatewayProfile = {
+      profileId: "captain",
+      name: "Captain",
+      revision: 1,
+      createdAt: "2026-09-01T00:00:00.000Z",
+      updatedAt: "2026-09-01T00:00:00.000Z",
+      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "test-model" },
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      systemPrompt: "Rules v1.",
+    };
+    const initialContent = profileSnapshotContent(profileV1, []);
+    const initialSnapshot = {
+      profileId: profileV1.profileId,
+      profileName: profileV1.name,
+      revision: profileV1.revision,
+      contentHash: profileSnapshotContentHash(initialContent),
+      effectiveSource: {
+        modelSelection: "profile" as const,
+        runtimeMode: "profile" as const,
+        interactionMode: "profile" as const,
+        reasoningEffort: "profile" as const,
+      },
+    };
+    const liveStory = Story.make({
+      name: "live-profile-manual-resume",
+      providers: { codex: { supportsResumeTurn: true } },
+      settings: { mcpGatewayProfiles: [profileV1] },
+    });
+    return liveStory(
+      Story.when(
+        Thread.create(thread, {
+          profileSnapshot: initialSnapshot,
+          profileContent: initialContent,
+        }),
+      ),
+      Story.when(Thread.send(thread, "Start work")),
+      Story.turnStarts(
+        thread,
+        "<agent_profile_instructions>\nRules v1.\n</agent_profile_instructions>\n\nStart work",
+      ),
+      Story.emit(Provider.turnInterrupted(thread)),
+
+      // Unchanged profile keeps native resumeTurn.
+      Story.when(Thread.continue(thread)),
+      Story.call(Provider.resumeTurn, { threadId: thread }),
+      Story.succeed(Provider.resumeTurn),
+      Story.emit(Provider.turnRunning(thread)),
+      Story.emit(Provider.turnInterrupted(thread)),
+
+      // Editing the profile before continuing turns resume into a prompted turn that delivers v2 once.
+      Story.updateSettings({
+        mcpGatewayProfiles: [{ ...profileV1, revision: 2, systemPrompt: "Rules v2." }],
+      }),
+      Story.when(Thread.continue(thread)),
+      Story.turnStarts(
+        thread,
+        "<agent_profile_instructions>\nUpdated instructions: these supersede any earlier agent_profile_instructions in this conversation.\n\nRules v2.\n</agent_profile_instructions>\n\nContinue where you left off.",
+      ),
+      Story.emit(Provider.turnCompleted(thread)),
+
+      // Next turn sees v2 already accepted and sends only the short reminder.
+      Story.when(Thread.send(thread, "Follow up")),
+      Story.turnStarts(
+        thread,
+        '<agent_profile_reminder>You are running as the Ada agent "Captain". Your latest agent_profile_instructions in this conversation still apply; re-read a skill\'s SKILL.md when its trigger applies.</agent_profile_reminder>\n\nFollow up',
       ),
     );
   });

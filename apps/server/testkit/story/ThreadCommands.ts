@@ -8,6 +8,7 @@ import {
   RuntimeRequestId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
+import type { ThreadProfileSnapshot } from "@t3tools/contracts/agentProfile";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type {
@@ -31,11 +32,14 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import type * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
+import type { ProfileSnapshotContent } from "../../src/orchestration-v2/ProfileSnapshotContent.ts";
+import type * as ProjectionStore from "../../src/orchestration-v2/ProjectionStore.ts";
 import { clip } from "./Match.ts";
 import { StepFailed } from "./Report.ts";
 
 export interface CommandContext {
   readonly orchestrator: Orchestrator.OrchestratorV2["Service"];
+  readonly projectionStore: ProjectionStore.ProjectionStoreV2["Service"];
   readonly defaultModel: ModelSelection;
   readonly defaultProjectId: ProjectId;
   readonly nextCommandId: (prefix: string) => CommandId;
@@ -170,6 +174,8 @@ export const Thread = {
       readonly interactionMode?: ProviderInteractionMode;
       readonly branch?: string;
       readonly worktreePath?: string;
+      readonly profileSnapshot?: ThreadProfileSnapshot;
+      readonly profileContent?: ProfileSnapshotContent;
       readonly importedNativeThread?: Extract<
         OrchestrationV2Command,
         { type: "thread.create" }
@@ -179,8 +185,13 @@ export const Thread = {
     _tag: "CommandBuilder",
     label: `thread.create (${options.title ?? threadId})`,
     threadId,
-    build: (ctx, tid) =>
-      Effect.succeed({
+    build: Effect.fn("Story.Thread.create")(function* (ctx, tid) {
+      if (options.profileContent !== undefined) {
+        yield* ctx.projectionStore
+          .putProfileSnapshotContent(options.profileContent)
+          .pipe(Effect.mapError((cause) => new StepFailed({ message: String(cause) })));
+      }
+      return {
         type: "thread.create",
         commandId: ctx.nextCommandId("create"),
         threadId: tid,
@@ -191,12 +202,16 @@ export const Thread = {
         interactionMode: options.interactionMode ?? "default",
         branch: options.branch ?? null,
         worktreePath: options.worktreePath ?? null,
+        ...(options.profileSnapshot === undefined
+          ? {}
+          : { profileSnapshot: options.profileSnapshot }),
         ...(options.importedNativeThread === undefined
           ? {}
           : { importedNativeThread: options.importedNativeThread }),
         createdBy: "user",
         creationSource: "web",
-      }),
+      };
+    }),
   }),
 
   send: (threadId: ThreadId, text: string, options: SendOptions = {}): CommandBuilder => ({

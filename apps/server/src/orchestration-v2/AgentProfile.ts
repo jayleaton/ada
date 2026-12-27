@@ -59,6 +59,16 @@ export function labelledProviders(
   );
 }
 
+export function profileSnapshotContent(
+  profile: Pick<McpGatewayProfile, "systemPrompt" | "skillIds">,
+  skills: ReadonlyArray<AgentSkill>,
+): ProfileSnapshotContent {
+  return {
+    ...(profile.systemPrompt === undefined ? {} : { systemPrompt: profile.systemPrompt }),
+    skills: skills.filter((skill) => profile.skillIds?.includes(skill.skillId)),
+  };
+}
+
 export function resolveThreadCreateProfile<
   T extends {
     readonly modelSelection?: McpGatewayProfile["modelSelection"] | undefined;
@@ -168,10 +178,7 @@ export function resolveThreadCreateProfile<
   const source = (
     field: "modelSelection" | "runtimeMode" | "interactionMode" | "reasoningEffort",
   ) => (overrides.has(field) ? ("thread-override" as const) : ("profile" as const));
-  const profileContent: ProfileSnapshotContent = {
-    ...(profile.systemPrompt === undefined ? {} : { systemPrompt: profile.systemPrompt }),
-    skills: skills.filter((skill) => profile.skillIds?.includes(skill.skillId)),
-  };
+  const profileContent = profileSnapshotContent(profile, skills);
   return {
     ...command,
     modelSelection,
@@ -195,18 +202,31 @@ export function resolveThreadCreateProfile<
   };
 }
 
-/** Frozen per-thread instructions follow the thread through provider switches. */
-export function agentProfilePrompt(text: string, systemPrompt: string | undefined): string {
+/** Per-thread instructions follow the thread through provider switches and live profile edits. */
+export function agentProfilePrompt(
+  text: string,
+  systemPrompt: string | undefined,
+  options?: { readonly updated?: boolean; readonly cleared?: boolean },
+): string {
   const instructions = systemPrompt?.trim();
-  return instructions
-    ? `<agent_profile_instructions>\n${instructions}\n</agent_profile_instructions>\n\n${text}`
-    : text;
+  if (instructions) {
+    const body =
+      options?.updated === true
+        ? `Updated instructions: these supersede any earlier agent_profile_instructions in this conversation.\n\n${instructions}`
+        : instructions;
+    return `<agent_profile_instructions>\n${body}\n</agent_profile_instructions>\n\n${text}`;
+  }
+  if (options?.cleared === true) {
+    return `<agent_profile_instructions>\nAgent instructions have been cleared; earlier agent_profile_instructions in this conversation no longer apply.\n</agent_profile_instructions>\n\n${text}`;
+  }
+  return text;
 }
 
 /**
  * Turns that skip the full instructions still name them: hundreds of thousands of tokens later,
- * a model stops honoring per-turn duties it can no longer see. Built only from frozen profile
- * content, so the bytes stay identical turn to turn and keep the provider's prompt cache warm.
+ * a model stops honoring per-turn duties it can no longer see. Built from the thread's current
+ * resolved profile content, so the bytes stay identical turn to turn while unchanged and keep the
+ * provider's prompt cache warm.
  */
 export function agentProfileReminder(
   text: string,
@@ -217,12 +237,18 @@ export function agentProfileReminder(
   const skillNames = content.skills.map((skill) => skill.name);
   const agent = profileName ? `the ${APP_NAME} agent "${profileName}"` : `an ${APP_NAME} agent`;
   const skills = skillNames.length === 0 ? "" : ` and assigned skills (${skillNames.join(", ")})`;
-  return `<agent_profile_reminder>You are running as ${agent}. Your agent_profile_instructions${skills} from the start of this conversation still apply; re-read a skill's SKILL.md when its trigger applies.</agent_profile_reminder>\n\n${text}`;
+  return `<agent_profile_reminder>You are running as ${agent}. Your latest agent_profile_instructions${skills} in this conversation still apply; re-read a skill's SKILL.md when its trigger applies.</agent_profile_reminder>\n\n${text}`;
+}
+
+export interface AgentProfileDeliveryCheck {
+  readonly state: "current" | "initial" | "updated";
+  /** Latest uncompacted hash accepted in this native conversation when `state === "updated"`. */
+  readonly previousContentHash?: string;
 }
 
 /** An accepted prompt remains in the same native conversation until compaction or rollback.
  * Adapters replace the native id when resume fails; resend changed content as authoritative. */
-export function agentInstructionsInContext(input: {
+export function agentProfileDeliveryState(input: {
   readonly profileContentHash: string;
   readonly nativeThreadId: string | undefined;
   readonly run: Pick<OrchestrationV2Run, "providerThreadId">;
@@ -245,8 +271,8 @@ export function agentInstructionsInContext(input: {
   >;
   /** Manual `/compact` runs and runs whose provider reported a compaction. */
   readonly compactedRunIds: ReadonlySet<string>;
-}): boolean {
-  if (input.nativeThreadId === undefined) return false;
+}): AgentProfileDeliveryCheck {
+  if (input.nativeThreadId === undefined) return { state: "initial" };
   const accepted = new Set(
     input.providerTurns
       .filter((turn) => turn.status === "completed" || turn.status === "interrupted")
@@ -274,10 +300,46 @@ export function agentInstructionsInContext(input: {
       (a, b) => a.ordinal - b.ordinal || a.attempt.attemptOrdinal - b.attempt.attemptOrdinal,
     )
     .at(-1);
-  if (latest === undefined || latest.attempt.profileContentHash !== input.profileContentHash)
-    return false;
+  if (latest === undefined) return { state: "initial" };
   // A compaction in the delivering run itself may already have summarized the instructions away.
-  return ![...ordinals].some(
+  const compacted = [...ordinals].some(
     ([runId, ordinal]) => ordinal >= latest.ordinal && input.compactedRunIds.has(runId),
   );
+  if (compacted) return { state: "initial" };
+  if (latest.attempt.profileContentHash === input.profileContentHash) {
+    return { state: "current" };
+  }
+  return { state: "updated", previousContentHash: latest.attempt.profileContentHash! };
+}
+
+/** Latest accepted profile content hash on any non-rolled-back run of this thread. */
+export function latestAcceptedProfileContentHash(input: {
+  readonly runs: ReadonlyArray<Pick<OrchestrationV2Run, "id" | "ordinal" | "status">>;
+  readonly attempts: ReadonlyArray<
+    Pick<OrchestrationV2RunAttempt, "id" | "runId" | "attemptOrdinal" | "profileContentHash">
+  >;
+  readonly providerTurns: ReadonlyArray<
+    Pick<OrchestrationV2ProviderTurn, "runAttemptId" | "status">
+  >;
+}): string | undefined {
+  const accepted = new Set(
+    input.providerTurns
+      .filter((turn) => turn.status === "completed" || turn.status === "interrupted")
+      .map((turn) => turn.runAttemptId),
+  );
+  const ordinals = new Map(
+    input.runs.filter((run) => run.status !== "rolled_back").map((run) => [run.id, run.ordinal]),
+  );
+  return input.attempts
+    .filter(
+      (attempt) =>
+        attempt.profileContentHash !== undefined &&
+        accepted.has(attempt.id) &&
+        ordinals.has(attempt.runId),
+    )
+    .map((attempt) => ({ attempt, ordinal: ordinals.get(attempt.runId)! }))
+    .toSorted(
+      (a, b) => a.ordinal - b.ordinal || a.attempt.attemptOrdinal - b.attempt.attemptOrdinal,
+    )
+    .at(-1)?.attempt.profileContentHash;
 }

@@ -25,8 +25,10 @@ import * as PreviewAgentActivity from "../../src/preview/PreviewAgentActivity.ts
 import * as EffectWorker from "../../src/orchestration-v2/EffectWorker.ts";
 import * as EventSink from "../../src/orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
+import * as ProjectionStore from "../../src/orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "../../src/orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ProviderRuntimeRecoveryService from "../../src/orchestration-v2/ProviderRuntimeRecoveryService.ts";
+import * as ServerSettings from "../../src/serverSettings.ts";
 import * as ProviderReplayHarness from "../ProviderReplayHarness.ts";
 import * as Calls from "./Calls.ts";
 import { isRecord } from "./Match.ts";
@@ -54,7 +56,7 @@ export interface StoryOptions extends Pick<
 > {
   readonly name?: string;
   readonly defaultModel?: ModelSelection;
-  readonly settings?: { readonly backgroundCompactionEnabled?: boolean };
+  readonly settings?: ProviderReplayHarness.ProviderReplayLayerOptions["settings"];
 }
 
 export interface StoryRunner<Key extends string> {
@@ -126,6 +128,8 @@ const run = Effect.fn("Story.run")(function* (
     ).pipe(Layer.provide(Layer.succeed(Quiescence.Quiescence, quiescence.tracker))),
   ).pipe(Effect.orDie);
   const orchestrator = Context.get(runtime, Orchestrator.OrchestratorV2);
+  const projectionStore = Context.get(runtime, ProjectionStore.ProjectionStoreV2);
+  const serverSettings = Context.get(runtime, ServerSettings.ServerSettingsService);
   const eventSink = Context.get(runtime, EventSink.EventSinkV2);
   const worker = Context.get(runtime, EffectWorker.OrchestrationEffectWorkerV2);
   const recovery = Context.get(
@@ -164,6 +168,7 @@ const run = Effect.fn("Story.run")(function* (
   let messageSeq = 0;
   const commandContext: CommandContext = {
     orchestrator,
+    projectionStore,
     defaultModel: defaultModel ?? {
       instanceId: ProviderInstanceId.make(providers[0]?.[0] ?? "codex"),
       model: "test-model",
@@ -462,6 +467,12 @@ const run = Effect.fn("Story.run")(function* (
           .pipe(Effect.mapError((cause) => new StepFailed({ message: cause.message })));
         if (step.trigger === "startup") yield* orchestrator.recoverDelegatedTasks;
         return yield* settle;
+      }
+      case "UpdateSettings": {
+        yield* serverSettings
+          .updateSettings(step.patch)
+          .pipe(Effect.mapError((cause) => new StepFailed({ message: String(cause) })));
+        return;
       }
     }
   });
