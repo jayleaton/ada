@@ -103,9 +103,24 @@ const run = Effect.fn("Story.run")(function* (
     : undefined;
 
   const layerDatabase = SqlitePersistence.layerMemory;
+  const layerServerSettings = ServerSettings.layerTest({
+    promptSuggestionsEnabled: false,
+    responseStreamingMode: harnessOptions.responseStreamingMode ?? "turn",
+    ...(harnessOptions.continueThreadsAfterServerUpdate === undefined
+      ? {}
+      : { continueThreadsAfterServerUpdate: harnessOptions.continueThreadsAfterServerUpdate }),
+    ...(harnessOptions.threadGroupsEnabled === undefined
+      ? {}
+      : { threadGroupsEnabled: harnessOptions.threadGroupsEnabled }),
+    ...settings,
+    providerInstances: Object.fromEntries(
+      adapters.map(({ instanceId, driver }) => [instanceId, { driver, enabled: true }]),
+    ),
+  }).pipe(Layer.orDie);
   const runtime = yield* Layer.build(
-    Layer.merge(
+    Layer.mergeAll(
       layerDatabase,
+      layerServerSettings,
       ProviderReplayHarness.layerWithRegistry(
         { name: storyName },
         ProviderAdapterRegistry.layerFromAdapters(
@@ -116,13 +131,8 @@ const run = Effect.fn("Story.run")(function* (
         {
           ...harnessOptions,
           databaseLayer: layerDatabase,
+          serverSettingsLayer: layerServerSettings,
           runEffectWorker: false,
-          settings: {
-            ...settings,
-            providerInstances: Object.fromEntries(
-              adapters.map(({ instanceId, driver }) => [instanceId, { driver, enabled: true }]),
-            ),
-          },
         },
       ),
     ).pipe(Layer.provide(Layer.succeed(Quiescence.Quiescence, quiescence.tracker))),
