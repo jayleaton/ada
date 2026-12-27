@@ -12,7 +12,9 @@ import type { OrchestrationV2ProviderThread } from "@t3tools/contracts/orchestra
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
   ProviderApprovalDecision,
+  ProviderInteractionMode,
   ProviderUserInputAnswers,
+  RuntimeMode,
 } from "@t3tools/contracts/providerPolicy";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
@@ -45,6 +47,9 @@ export interface StartTurnCallView extends CallViewBase {
   readonly text: string;
   readonly attachments: ReadonlyArray<string>;
   readonly model: string;
+  readonly runtimeMode: RuntimeMode;
+  readonly interactionMode: ProviderInteractionMode;
+  readonly hideUserSkills: boolean;
   readonly cwd: string | null;
   readonly providerThreadId: ProviderThreadId;
   readonly pendingBackgroundTaskIds: ReadonlyArray<string>;

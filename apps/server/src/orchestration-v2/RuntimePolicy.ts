@@ -4,6 +4,7 @@ import { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { isRuntimeModeAbove, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { type ServerSettings as ServerSettingsValue } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -79,8 +80,21 @@ export class RuntimePolicyV2 extends Context.Service<RuntimePolicyV2, RuntimePol
 
 // Claude and Codex honour this; OpenCode, Cursor, Grok, Pi and Antigravity have no per-thread
 // skill filter yet, so their agents still see the user's own skills.
-const hideUserSkills = (thread: OrchestrationV2AppThread) =>
-  thread.profileSnapshot?.includeUserSkills === false ? { hideUserSkills: true } : {};
+const hideUserSkills = (
+  thread: OrchestrationV2AppThread,
+  settings: ServerSettingsValue | undefined,
+) => {
+  const profileId = thread.profileSnapshot?.profileId;
+  const liveProfile =
+    profileId === undefined
+      ? undefined
+      : settings?.mcpGatewayProfiles.find((candidate) => candidate.profileId === profileId);
+  const includeUserSkills =
+    liveProfile !== undefined
+      ? liveProfile.includeUserSkills
+      : thread.profileSnapshot?.includeUserSkills;
+  return includeUserSkills === false ? { hideUserSkills: true } : {};
+};
 
 export function providerRuntimeMode(
   runtimeMode: RuntimeMode,
@@ -183,11 +197,14 @@ export const layerFromProjectStore: Layer.Layer<
               }),
             ),
           ));
+        const settings = yield* serverSettings.getSettings.pipe(
+          Effect.orElseSucceed(() => undefined),
+        );
         const policy = {
           runtimeMode: providerRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes),
           interactionMode: input.thread.interactionMode,
           cwd,
-          ...hideUserSkills(input.thread),
+          ...hideUserSkills(input.thread, settings),
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
         };
         if (input.includeWorkspace === false)
@@ -206,17 +223,12 @@ export const layerFromProjectStore: Layer.Layer<
             ),
           );
         // A GitHub token set on the provider instance itself names who that agent is.
-        const readEnvironment = serverSettings.getSettings.pipe(
-          Effect.map((settings) =>
-            (settings.providerInstances[input.modelSelection.instanceId]?.environment ?? []).some(
-              (variable) => variable.name === "GH_TOKEN" || variable.name === "GITHUB_TOKEN",
-            ),
-          ),
-          Effect.orElseSucceed(() => false),
-          Effect.flatMap((instanceSetsToken) =>
-            instanceSetsToken ? Effect.succeed({}) : agentEnvironment.forCheckout(cwd),
-          ),
-        );
+        const instanceSetsToken = (
+          settings?.providerInstances[input.modelSelection.instanceId]?.environment ?? []
+        ).some((variable) => variable.name === "GH_TOKEN" || variable.name === "GITHUB_TOKEN");
+        const readEnvironment = instanceSetsToken
+          ? Effect.succeed({})
+          : agentEnvironment.forCheckout(cwd);
         const [workspace, environment] = yield* Effect.all([readWorkspace, readEnvironment], {
           concurrency: 2,
         });

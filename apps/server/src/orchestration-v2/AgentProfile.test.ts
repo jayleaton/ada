@@ -4,9 +4,10 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { type ServerProvider } from "@t3tools/contracts/server";
 import { type McpGatewayProfile } from "@t3tools/contracts/settings";
 import {
-  agentInstructionsInContext,
+  agentProfileDeliveryState,
   agentProfilePrompt,
   agentProfileReminder,
+  latestAcceptedProfileContentHash,
   resolveThreadCreateProfile,
 } from "./AgentProfile.ts";
 import { compileClaudeModelSelection } from "../claudeModelOptions.ts";
@@ -69,10 +70,16 @@ describe("V2 profile association", () => {
         skills: [skill("captain-event-loop"), skill("pr")],
       }),
     ).toBe(
-      '<agent_profile_reminder>You are running as the Ada agent "Captain". Your agent_profile_instructions and assigned skills (captain-event-loop, pr) from the start of this conversation still apply; re-read a skill\'s SKILL.md when its trigger applies.</agent_profile_reminder>\n\nWake',
+      '<agent_profile_reminder>You are running as the Ada agent "Captain". Your latest agent_profile_instructions and assigned skills (captain-event-loop, pr) in this conversation still apply; re-read a skill\'s SKILL.md when its trigger applies.</agent_profile_reminder>\n\nWake',
     );
     expect(agentProfileReminder("Wake", "Captain", { systemPrompt: "  ", skills: [] })).toBe(
       "Wake",
+    );
+    expect(agentProfilePrompt("Wake", "New rules.", { updated: true, cleared: true })).toBe(
+      "<agent_profile_instructions>\nUpdated instructions: these supersede any earlier agent_profile_instructions in this conversation.\n\nNew rules.\n</agent_profile_instructions>\n\nWake",
+    );
+    expect(agentProfilePrompt("Wake", undefined, { updated: true, cleared: true })).toBe(
+      "<agent_profile_instructions>\nAgent instructions have been cleared; earlier agent_profile_instructions in this conversation no longer apply.\n</agent_profile_instructions>\n\nWake",
     );
   });
   it("freezes only the selected skill bundles with the profile", () => {
@@ -305,38 +312,61 @@ describe("agent instruction delivery", () => {
   };
 
   it("skips instructions the same native conversation already accepted", () => {
-    expect(agentInstructionsInContext(base)).toBe(true);
+    expect(agentProfileDeliveryState(base)).toEqual({ state: "current" });
   });
 
   it.each([
     ["a fresh native session", { nativeThreadId: undefined }],
     ["a different native session", { nativeThreadId: "native-2" }],
     ["another provider thread", { run: { providerThreadId: ProviderThreadId.make("switched") } }],
-    ["changed profile content", { profileContentHash: "sha256:v2" }],
     ["a later compaction", { compactedRunIds: new Set(["run-2"]) }],
     ["a compaction during the delivering turn", { compactedRunIds: new Set(["run-1"]) }],
     ["a rolled-back delivery", { runs: [turn(1, { status: "rolled_back" }), turn(2), turn(3)] }],
     ["a turn the provider failed", { providerTurns: [accepted(1, "failed"), accepted(2)] }],
-  ])("resends instructions after %s", (_label, overrides) => {
-    expect(agentInstructionsInContext({ ...base, ...overrides })).toBe(false);
+  ])("delivers initial instructions after %s", (_label, overrides) => {
+    expect(agentProfileDeliveryState({ ...base, ...overrides })).toEqual({ state: "initial" });
   });
 
-  it("resends when a newer delivery replaced the current content", () => {
+  it("marks changed profile content as an update carrying the prior hash", () => {
+    expect(agentProfileDeliveryState({ ...base, profileContentHash: "sha256:v2" })).toEqual({
+      state: "updated",
+      previousContentHash: "sha256:v1",
+    });
     expect(
-      agentInstructionsInContext({
+      agentProfileDeliveryState({
         ...base,
         attempts: [attempt(1, "sha256:v1"), attempt(2, "sha256:v2")],
       }),
-    ).toBe(false);
+    ).toEqual({
+      state: "updated",
+      previousContentHash: "sha256:v2",
+    });
   });
 
   it("ignores a compaction that the delivery came after", () => {
     expect(
-      agentInstructionsInContext({
+      agentProfileDeliveryState({
         ...base,
         attempts: [attempt(1), attempt(2, "sha256:v1")],
         compactedRunIds: new Set(["run-1"]),
       }),
-    ).toBe(true);
+    ).toEqual({ state: "current" });
+  });
+
+  it("tracks the latest accepted profile hash across runs while ignoring failed or rolled-back ones", () => {
+    expect(
+      latestAcceptedProfileContentHash({
+        runs: [turn(1), turn(2), turn(3, { status: "rolled_back" })],
+        attempts: [attempt(1, "sha256:v1"), attempt(2, "sha256:v2"), attempt(3, "sha256:v3")],
+        providerTurns: [accepted(1), accepted(2), accepted(3)],
+      }),
+    ).toBe("sha256:v2");
+    expect(
+      latestAcceptedProfileContentHash({
+        runs: [turn(1), turn(2)],
+        attempts: [attempt(1, "sha256:v1"), attempt(2, "sha256:v2")],
+        providerTurns: [accepted(1), accepted(2, "failed")],
+      }),
+    ).toBe("sha256:v1");
   });
 });

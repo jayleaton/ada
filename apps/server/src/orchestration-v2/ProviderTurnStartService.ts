@@ -1,10 +1,16 @@
-import { syncAgentSkillFiles } from "../provider/AgentInstructionFiles.ts";
+import {
+  clearedAssignedSkillIndex,
+  syncAgentSkillFiles,
+} from "../provider/AgentInstructionFiles.ts";
 import * as Path from "effect/Path";
 import {
-  agentInstructionsInContext,
+  agentProfileDeliveryState,
   agentProfilePrompt,
   agentProfileReminder,
+  latestAcceptedProfileContentHash,
+  profileSnapshotContent,
 } from "./AgentProfile.ts";
+import { profileSnapshotContentHash } from "./ProfileSnapshotContent.ts";
 import {
   CommandId,
   RunId,
@@ -3297,20 +3303,130 @@ export const layer: Layer.Layer<
             (hasFullSummary || isForkHistoryOfRewoundRun(handoff)) && !deliveredToTarget(handoff),
         );
       };
+      const compactCommandMessageIds = new Set(
+        projection.messages
+          .filter(
+            (candidate) =>
+              candidate.attachments.length === 0 &&
+              candidate.text.trim().toLowerCase() === "/compact",
+          )
+          .map((candidate) => candidate.id),
+      );
+      const nativeResume = manualResume && unsentResumeMessage === undefined;
+      const profileSnapshot = projection.thread.profileSnapshot;
+      const resolvedProfileResult = yield* Effect.result(
+        Effect.gen(function* () {
+          if (profileSnapshot === undefined) return undefined;
+          const settings = yield* serverSettings.getSettings.pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("Could not read live agent settings; using thread snapshot.", {
+                runId: run.id,
+                profileId: profileSnapshot.profileId,
+                cause,
+              }).pipe(Effect.as(undefined)),
+            ),
+          );
+          const liveProfile = settings?.mcpGatewayProfiles.find(
+            (candidate) => candidate.profileId === profileSnapshot.profileId,
+          );
+          if (liveProfile !== undefined) {
+            const content = profileSnapshotContent(liveProfile, settings?.agentSkills ?? []);
+            return {
+              content,
+              contentHash: profileSnapshotContentHash(content),
+              profileName: liveProfile.name,
+              fromLiveProfile: true,
+            };
+          }
+          const latestHash = latestAcceptedProfileContentHash({
+            runs: projection.runs,
+            attempts: projection.attempts,
+            providerTurns: projection.providerTurns,
+          });
+          const fallbackHash = latestHash ?? profileSnapshot.contentHash;
+          const content =
+            latestHash !== undefined && latestHash !== profileSnapshot.contentHash
+              ? yield* loadProfileContent(latestHash, run.id).pipe(
+                  Effect.catch(() => loadProfileContent(profileSnapshot.contentHash, run.id)),
+                )
+              : yield* loadProfileContent(fallbackHash, run.id);
+          return {
+            content,
+            contentHash: content === undefined ? fallbackHash : profileSnapshotContentHash(content),
+            profileName: profileSnapshot.profileName,
+            fromLiveProfile: false,
+          };
+        }),
+      );
+      if (resolvedProfileResult._tag === "Failure") {
+        if (input.willRetry === true) return yield* resolvedProfileResult.failure;
+        yield* settleStartFailure({
+          signal: "turn-prepare-failure",
+          title: "Turn failed to start",
+          error: resolvedProfileResult.failure,
+        });
+        return;
+      }
+      const resolvedProfile = resolvedProfileResult.success;
+      const profileContentHash = resolvedProfile?.contentHash;
+      const deliveryCheck =
+        profileContentHash === undefined
+          ? undefined
+          : agentProfileDeliveryState({
+              profileContentHash,
+              nativeThreadId: loadedProviderThread.nativeThreadRef?.nativeId ?? undefined,
+              run,
+              runs: projection.runs,
+              attempts: projection.attempts,
+              providerTurns: projection.providerTurns,
+              compactedRunIds: new Set([
+                ...projection.compactedRunIds,
+                ...projection.runs
+                  .filter((source) => compactCommandMessageIds.has(source.userMessageId))
+                  .map((source) => source.id),
+              ]),
+            });
+      // The adapter recognizes a compaction by its exact text, so it never carries instructions.
+      const sendAgentInstructions =
+        profileContentHash !== undefined &&
+        !compactCommandMessageIds.has(providerMessage.id) &&
+        deliveryCheck?.state !== "current";
+      const previousProfileContent =
+        sendAgentInstructions &&
+        deliveryCheck?.state === "updated" &&
+        deliveryCheck.previousContentHash !== undefined
+          ? Option.getOrUndefined(
+              yield* projectionStore
+                .getProfileSnapshotContent(deliveryCheck.previousContentHash)
+                .pipe(Effect.orElseSucceed(() => Option.none())),
+            )
+          : undefined;
+      const profileUpdated = deliveryCheck?.state === "updated";
+      const previousHadInstructions =
+        profileUpdated &&
+        (previousProfileContent === undefined ||
+          Boolean(previousProfileContent.systemPrompt?.trim()));
+      const previousHadSkills =
+        profileUpdated &&
+        (previousProfileContent === undefined || previousProfileContent.skills.length > 0);
+      const hasProfileInstructions = Boolean(resolvedProfile?.content?.systemPrompt?.trim());
+      const hasProfileSkills = (resolvedProfile?.content?.skills.length ?? 0) > 0;
+      const promptForAgentProfile =
+        sendAgentInstructions &&
+        (hasProfileInstructions ||
+          hasProfileSkills ||
+          previousHadInstructions ||
+          previousHadSkills);
       const carriesPendingContext =
         effectiveHandoffs.length > 0 ||
         retryHandoff.handoffs.length > 0 ||
         pendingAttachments(retryHandoff).length > 0 ||
         sideChatHandoffForThread(loadedProviderThread) !== undefined ||
         turnContext !== "" ||
-        noteContinuation;
+        noteContinuation ||
+        (nativeResume && promptForAgentProfile);
       // Pending context turns the resume into a prompted turn, which needs no native resume.
-      if (
-        manualResume &&
-        unsentResumeMessage === undefined &&
-        session.resumeTurn === undefined &&
-        !carriesPendingContext
-      ) {
+      if (nativeResume && session.resumeTurn === undefined && !carriesPendingContext) {
         yield* settleStartFailure({
           signal: "resume-unsupported",
           title: "Native resume is unavailable",
@@ -3347,34 +3463,6 @@ export const layer: Layer.Layer<
         status: "running",
         startedAt: run.startedAt ?? now,
       };
-      const compactCommandMessageIds = new Set(
-        projection.messages
-          .filter(
-            (candidate) =>
-              candidate.attachments.length === 0 &&
-              candidate.text.trim().toLowerCase() === "/compact",
-          )
-          .map((candidate) => candidate.id),
-      );
-      const profileContentHash = projection.thread.profileSnapshot?.contentHash;
-      // The adapter recognizes a compaction by its exact text, so it never carries instructions.
-      const sendAgentInstructions =
-        profileContentHash !== undefined &&
-        !compactCommandMessageIds.has(message.id) &&
-        !agentInstructionsInContext({
-          profileContentHash,
-          nativeThreadId: runningProviderThread.nativeThreadRef?.nativeId ?? undefined,
-          run,
-          runs: projection.runs,
-          attempts: projection.attempts,
-          providerTurns: projection.providerTurns,
-          compactedRunIds: new Set([
-            ...projection.compactedRunIds,
-            ...projection.runs
-              .filter((source) => compactCommandMessageIds.has(source.userMessageId))
-              .map((source) => source.id),
-          ]),
-        });
       const runningAttempt: OrchestrationV2RunAttempt = {
         ...attempt,
         ...(runningProviderThread.nativeThreadRef?.nativeId == null
@@ -3402,10 +3490,15 @@ export const layer: Layer.Layer<
             threadId: projection.thread.id,
             cwd: resolvedRuntimePolicy.cwd ?? undefined,
           });
-          const profileContent = yield* loadProfileContent(
-            projection.thread.profileSnapshot?.contentHash,
-            run.id,
-          );
+          const profileContent = resolvedProfile?.content;
+          if (
+            resolvedProfile?.fromLiveProfile === true &&
+            sendAgentInstructions &&
+            profileContent !== undefined &&
+            profileContentHash !== projection.thread.profileSnapshot?.contentHash
+          ) {
+            yield* projectionStore.putProfileSnapshotContent(profileContent);
+          }
           const skillIndex = profileContent?.skills.length
             ? yield* syncAgentSkillFiles({
                 cwd:
@@ -3419,19 +3512,19 @@ export const layer: Layer.Layer<
                 Effect.provideService(Path.Path, path),
               )
             : "";
+          const skillSection = skillIndex || (previousHadSkills ? clearedAssignedSkillIndex() : "");
           const withProfile = (text: string) =>
             sendAgentInstructions
               ? agentProfilePrompt(
-                  skillIndex ? `${skillIndex}\n\n${text}` : text,
+                  skillSection ? `${skillSection}\n\n${text}` : text,
                   profileContent?.systemPrompt,
+                  previousHadInstructions ? { updated: true, cleared: true } : undefined,
                 )
               : profileContent === undefined || compactCommandMessageIds.has(providerMessage.id)
                 ? text
-                : agentProfileReminder(
-                    text,
-                    projection.thread.profileSnapshot?.profileName,
-                    profileContent,
-                  );
+                : agentProfileReminder(text, resolvedProfile?.profileName, profileContent);
+          const basePromptText =
+            nativeResume && promptMessage.text === "" ? RESUME_PROMPT : promptMessage.text;
           // Carried steers already arrive joined with the message in promptText.
           return withOutputInstructions(
             carriedSteerMessageIds.length > 0
@@ -3439,7 +3532,7 @@ export const layer: Layer.Layer<
               : withMessageSenderNote(
                   promptMessage,
                   yield* userTextForProvider({
-                    text: withProfile(promptMessage.text),
+                    text: withProfile(basePromptText),
                     records: promptMessage.context?.records ?? [],
                   }),
                 ),
@@ -3720,8 +3813,11 @@ export const layer: Layer.Layer<
                   (missed) =>
                     !turnInput.message.attachments.some((current) => current.id === missed.id),
                 );
-          // Like pending history, pending images need a prompt; native resume carries none.
-          const prompted = context !== "" || missedAttachments.length > 0;
+          // Like pending history, pending images and profile updates need a prompt; native resume carries none.
+          const prompted =
+            context !== "" ||
+            missedAttachments.length > 0 ||
+            (turnInput.resume === true && promptForAgentProfile);
           // A resume that must be prompted still needs a request, or the agent has nothing to do.
           // A resume has no text of its own; any other start may have steers joined to it.
           const ownText = turnInput.resume ? userText : turnInput.message.text;

@@ -8579,6 +8579,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       runId: RunId,
       providerThread: OrchestrationV2ProviderThread | undefined,
       handoffs: OrchestrationV2ThreadProjection["contextHandoffs"],
+      options: {
+        readonly hasProfile: boolean;
+        readonly compactedRunIds: ReadonlyArray<RunId>;
+      },
     ) {
       const providerId = providerThread?.id;
       const nativeId = providerThread?.nativeThreadRef?.nativeId;
@@ -8638,6 +8642,51 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               AND source.status <> 'rolled_back'
             ORDER BY ${sql.literal(PROVIDER_TURN_USAGE_UPDATED_AT.replaceAll("payload_json", "turn.payload_json"))} DESC, turn.ordinal ASC LIMIT 1
           )
+          ${
+            !options.hasProfile
+              ? sql``
+              : sql`
+          UNION ALL
+          SELECT run_id FROM (
+            SELECT source.run_id FROM orchestration_v2_projection_runs AS source
+              INDEXED BY orchestration_v2_projection_runs_thread_ordinal_idx
+            INNER JOIN orchestration_v2_projection_run_attempts AS attempt ON attempt.run_id = source.run_id
+            WHERE source.thread_id = ${threadId}
+              AND source.status <> 'rolled_back'
+              AND attempt.provider_thread_id = ${providerId}
+              AND json_extract(attempt.payload_json, '$.nativeThreadId') = ${nativeId}
+              AND json_extract(attempt.payload_json, '$.profileContentHash') IS NOT NULL
+              AND EXISTS (
+                SELECT 1 FROM orchestration_v2_projection_provider_turns AS turn
+                  INDEXED BY orchestration_v2_projection_provider_turns_attempt_idx
+                WHERE turn.run_attempt_id = attempt.attempt_id
+                  AND turn.status IN ('completed', 'interrupted')
+              )
+            ORDER BY source.ordinal DESC, attempt.attempt_ordinal DESC LIMIT 1
+          )
+          UNION ALL
+          SELECT run_id FROM (
+            SELECT source.run_id FROM orchestration_v2_projection_runs AS source
+              INDEXED BY orchestration_v2_projection_runs_thread_ordinal_idx
+            INNER JOIN orchestration_v2_projection_run_attempts AS attempt ON attempt.run_id = source.run_id
+            WHERE source.thread_id = ${threadId}
+              AND source.status <> 'rolled_back'
+              AND json_extract(attempt.payload_json, '$.profileContentHash') IS NOT NULL
+              AND EXISTS (
+                SELECT 1 FROM orchestration_v2_projection_provider_turns AS turn
+                  INDEXED BY orchestration_v2_projection_provider_turns_attempt_idx
+                WHERE turn.run_attempt_id = attempt.attempt_id
+                  AND turn.status IN ('completed', 'interrupted')
+              )
+            ORDER BY source.ordinal DESC, attempt.attempt_ordinal DESC LIMIT 1
+          )
+          ${
+            options.compactedRunIds.length === 0
+              ? sql``
+              : sql`UNION ALL SELECT value FROM json_each(${encodeIdList(options.compactedRunIds)})`
+          }
+          `
+          }
         )`
         }
         ORDER BY ordinal ASC
@@ -8737,11 +8786,21 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               FROM orchestration_v2_projection_context_handoffs
               WHERE thread_id = ${threadId} ORDER BY rowid ASC
             `.pipe(Effect.flatMap(decodeRows(decodeContextHandoffPayload, threadId)));
+            const compacted = yield* sql<{ run_id: RunId }>`
+              SELECT DISTINCT run_id FROM orchestration_v2_projection_turn_items
+              WHERE thread_id = ${threadId} AND type = 'compaction' AND run_id IS NOT NULL
+            `;
+            const compactedRunIds = compacted.map((row) => row.run_id);
+            const turnStartRecordOptions = {
+              hasProfile: thread.profileSnapshot !== undefined,
+              compactedRunIds,
+            };
             const recent = yield* turnStartRecords(
               threadId,
               runId,
               providerThread,
               contextHandoffs,
+              turnStartRecordOptions,
             );
             const deferred = yield* sql<PayloadRow>`
               SELECT payload_json FROM orchestration_v2_projection_messages
@@ -8805,7 +8864,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                       DateTime.toEpochMillis(last.requestedAt),
                 ));
             const { runs, attempts, providerTurns, omittedCompletedRuns } = needsHistory
-              ? yield* turnStartRecords(threadId, runId, undefined, contextHandoffs)
+              ? yield* turnStartRecords(
+                  threadId,
+                  runId,
+                  undefined,
+                  contextHandoffs,
+                  turnStartRecordOptions,
+                )
               : recent;
             // contextBoundaryOrdinal checks fresh-context prompts to ignore scheduled fresh runs.
             const freshContextRunIds = runs
@@ -8843,10 +8908,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               SELECT payload_json FROM orchestration_v2_projection_messages
               WHERE +thread_id = ${threadId} AND message_id IN ${sql.in(messageIds)}
             `.pipe(Effect.flatMap(decodeRows(decodeMessagePayload, threadId)));
-            const compacted = yield* sql<{ run_id: RunId }>`
-              SELECT DISTINCT run_id FROM orchestration_v2_projection_turn_items
-              WHERE thread_id = ${threadId} AND type = 'compaction' AND run_id IS NOT NULL
-            `;
             const conversation = yield* sql<{ present: number }>`
               SELECT EXISTS(
                 SELECT 1 FROM orchestration_v2_projection_messages
@@ -8860,7 +8921,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               hasConversation:
                 conversation[0]?.present === 1 ||
                 inheritsForkConversation({ thread, contextTransfers, contextHandoffs }),
-              compactedRunIds: compacted.map((row) => row.run_id),
+              compactedRunIds,
               thread,
               runs,
               attempts,

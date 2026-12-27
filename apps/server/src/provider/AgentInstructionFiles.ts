@@ -32,6 +32,9 @@ export const assignedSkillIndex = (entries: ReadonlyArray<string>) =>
     ? ""
     : `# Assigned ${APP_NAME} skills\n\nRead the SKILL.md file for each relevant skill before using it. Resolve its relative references, scripts, and assets from that SKILL.md directory. These are the current assignments; previous skill assignments are superseded.\n\n${entries.join("\n")}`;
 
+export const clearedAssignedSkillIndex = () =>
+  `# Assigned ${APP_NAME} skills\n\nNo ${APP_NAME} skills are currently assigned; any previous skill assignments are superseded.`;
+
 export function agentInstructionRelativePath(threadId: string): string {
   const key = NodeCrypto.createHash("sha256").update(threadId).digest("hex");
   return `.agents/t3/${key}/AGENT.md`;
