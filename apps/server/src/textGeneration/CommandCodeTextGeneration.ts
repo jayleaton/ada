@@ -167,9 +167,13 @@ export const makeCommandCodeTextGeneration = Effect.fn("makeCommandCodeTextGener
     Effect.fn("CommandCodeTextGeneration.generateThreadTitle")(function* (input) {
       const { prompt, outputSchema } = buildThreadTitlePrompt({
         message: input.message,
+        projectTitle: input.projectTitle,
         previousTitle: input.previousTitle,
+        forkSource: input.forkSource,
         linkedContext: input.linkedContext,
         attachments: input.attachments,
+        instructions: input.instructions,
+        titleStyle: input.titleStyle,
       });
 
       const generated = yield* runCommandCodeJson({

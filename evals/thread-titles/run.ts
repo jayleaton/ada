@@ -106,6 +106,7 @@ await Effect.runPromise(
           message,
           ...("projectTitle" in fixture ? { projectTitle: fixture.projectTitle } : {}),
           ...("instructions" in fixture ? { instructions: fixture.instructions } : {}),
+          ...("titleStyle" in fixture ? { titleStyle: fixture.titleStyle } : {}),
           previousTitle: values.initial ? undefined : fixture.previousTitle,
           attachments,
           linkedContext,

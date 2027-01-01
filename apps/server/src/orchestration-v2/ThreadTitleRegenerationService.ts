@@ -13,7 +13,7 @@ import type {
   OrchestrationV2AppThread,
   OrchestrationV2ConversationMessage,
 } from "@t3tools/contracts/orchestrationV2";
-import type { ServerSettingsError } from "@t3tools/contracts/settings";
+import type { McpGatewayProfile, ServerSettingsError } from "@t3tools/contracts/settings";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -76,6 +76,25 @@ function failureMessage(cause: Cause.Cause<unknown>): string {
   const detail = output.slice(output.lastIndexOf("\n") + 1).trimStart();
   if (detail.length <= MAX_FAILURE_MESSAGE_LENGTH) return detail;
   return `${graphemePrefix(detail, MAX_FAILURE_MESSAGE_LENGTH - 1)}…`;
+}
+
+const isCaptainName = (value: string | null | undefined) =>
+  value?.trim().toLowerCase() === "captain";
+
+function isCaptainThread(
+  profileSnapshot: OrchestrationV2AppThread["profileSnapshot"],
+  profiles: ReadonlyArray<McpGatewayProfile>,
+): boolean {
+  if (profileSnapshot === undefined) return false;
+  if (isCaptainName(profileSnapshot.profileId) || isCaptainName(profileSnapshot.profileName)) {
+    return true;
+  }
+  if (profileSnapshot.profileId === null) return false;
+  const liveProfile = profiles.find((profile) => profile.profileId === profileSnapshot.profileId);
+  return (
+    liveProfile !== undefined &&
+    (isCaptainName(liveProfile.name) || isCaptainName(liveProfile.template?.id))
+  );
 }
 
 const make = Effect.gen(function* () {
@@ -213,10 +232,14 @@ const make = Effect.gen(function* () {
           message: "This thread has no messages to title yet.",
         };
       }
-      const settings = resolveProjectSettings(
-        yield* serverSettings.getSettings,
-        projection.thread.projectId,
-      ).settings;
+      const allSettings = yield* serverSettings.getSettings;
+      const settings = resolveProjectSettings(allSettings, projection.thread.projectId).settings;
+      const titleStyle = isCaptainThread(
+        projection.thread.profileSnapshot,
+        allSettings.mcpGatewayProfiles,
+      )
+        ? ("captain" as const)
+        : undefined;
       // Storage cleanup removes worktrees but keeps the path; CLIs cannot spawn in a missing cwd.
       const worktreePath = projection.thread.worktreePath;
       const worktreeExists =
@@ -230,6 +253,7 @@ const make = Effect.gen(function* () {
         ...(input.kind.type === "regenerate" ? { previousTitle: projection.thread.title } : {}),
         ...(inherited === undefined ? {} : { forkSource: inherited }),
         instructions: settings.threadTitleInstructions,
+        ...(titleStyle === undefined ? {} : { titleStyle }),
         modelSelection: settings.textGenerationModelSelection,
         projectId: projection.thread.projectId,
       });

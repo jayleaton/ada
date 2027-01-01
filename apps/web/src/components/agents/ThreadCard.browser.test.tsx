@@ -12,10 +12,10 @@ vi.mock("../../state/environments", () => ({
   useEnvironmentMachineKind: () => "server",
   useEnvironmentResolvedLabel: () => "Machine",
 }));
+const mockProviders = vi.hoisted(() => ({ value: [] as unknown[] }));
 vi.mock("../../state/server", async () => {
   const Atom = await import("effect/reactivity/Atom");
-  const providers = Atom.make([]);
-  return { providersIgnoringCheckedAtAtom: () => providers };
+  return { providersIgnoringCheckedAtAtom: () => Atom.make(mockProviders.value) };
 });
 const liveTimestamp = vi.hoisted(() => ({ value: null as string | null }));
 const overviewShells = vi.hoisted(() => ({ value: [] as EnvironmentThreadShell[] }));
@@ -29,9 +29,6 @@ vi.mock("../../state/agentProfiles", () => ({
 }));
 vi.mock("../../state/scheduledTasks", () => ({
   useScheduledWakeThreadKeys: () => new Set<string>(),
-}));
-vi.mock("../ProjectFavicon", () => ({
-  ProjectFavicon: () => <span data-testid="project-favicon" />,
 }));
 vi.mock("../../lib/openPullRequestLink", () => ({ useOpenPrLink: () => openPrLink }));
 vi.mock("../ThreadStatusIndicators", () => ({
@@ -84,10 +81,12 @@ describe("agent card PR navigation", () => {
       } satisfies EnvironmentThreadShell;
       await using screen = await renderCard(<ThreadCard thread={thread} onContextMenu={vi.fn()} />);
       const { container } = screen;
-      // Collapsed card shows the project badge, and keeps PRs + machine/repo inside the dropdown.
-      expect(container.querySelector(".agent-thread-project-badge")?.textContent).toContain(
-        "Project",
-      );
+      // Collapsed card stays 2-line without a project badge row or inline project icon, keeping PRs + machine/repo inside the dropdown.
+      expect(container.querySelector(".agent-thread-project-row")).toBeNull();
+      expect(container.querySelector(".agent-thread-project-badge")).toBeNull();
+      expect(
+        container.querySelector(".agent-thread-headline .agent-thread-project-icon"),
+      ).toBeNull();
       expect(container.querySelector(".agent-thread-prs-toggle")).toBeNull();
       expect(container.querySelector(".agent-thread-expanded-meta")).toBeNull();
       expect(container.querySelector(`a[href="${reference.url}"]`)).toBeNull();
@@ -211,9 +210,8 @@ describe("agent card linked chats", () => {
       "23 child chats: 1 needs input · 1 running · 21 done",
     );
     expect(summaryText.textContent).toBe("1 needs input · 1 running · 21 done");
-    expect(container.querySelector(".agent-thread-project-badge")?.textContent).toContain(
-      "Project",
-    );
+    expect(container.querySelector(".agent-thread-project-row")).toBeNull();
+    expect(container.querySelector(".agent-thread-headline .agent-thread-project-icon")).toBeNull();
     expect(titles()).toHaveLength(0);
     // Most urgent first, capped at five, the rest as +N; none of them sit inside the chevron toggle.
     expect(avatars().map((avatar) => avatar.getAttribute("aria-label"))).toEqual([
@@ -310,6 +308,50 @@ describe("agent card context menu and settle placement", () => {
     updatedAt: "2026-09-10T00:00:00Z",
     settledAt: null,
   } satisfies EnvironmentThreadShell;
+
+  it("renders agent, model, pin, and title inline on line 1 without a project row or project icon", async () => {
+    const captainThread = {
+      ...topLevel,
+      pinnedAt: "2026-09-10T00:00:00Z",
+      profileSnapshot: {
+        profileId: "captain",
+        profileName: "Captain",
+        revision: 1,
+        effectiveSource: {
+          modelSelection: "profile",
+          runtimeMode: "profile",
+          interactionMode: "profile",
+          reasoningEffort: "profile",
+        },
+      } satisfies EnvironmentThreadShell["profileSnapshot"],
+    } satisfies EnvironmentThreadShell;
+    mockProviders.value = [
+      {
+        instanceId: captainThread.modelSelection.instanceId,
+        driver: "codex",
+        models: [{ slug: captainThread.modelSelection.model, name: "GPT-5.4" }],
+      },
+    ];
+    try {
+      await using screen = await renderCard(
+        <ThreadCard thread={captainThread} onContextMenu={vi.fn()} />,
+      );
+      const { container } = screen;
+      expect(container.querySelector(".agent-thread-project-row")).toBeNull();
+      expect(container.querySelector(".agent-thread-project-badge")).toBeNull();
+      const headline = container.querySelector(".agent-thread-headline")!;
+      const classes = [...headline.children].map((child) => child.getAttribute("class") ?? "");
+      expect(classes).toEqual([
+        "agent-thread-agent-icon",
+        "agent-thread-model",
+        expect.stringContaining("agent-thread-pin"),
+        "agent-thread-title-text",
+      ]);
+      expect(headline.querySelector(".agent-thread-project-icon")).toBeNull();
+    } finally {
+      mockProviders.value = [];
+    }
+  });
 
   it("omits an inline settle button on the card face and keeps keyboard context menu access", async () => {
     const onContextMenu = vi.fn(async () => {});

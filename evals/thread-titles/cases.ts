@@ -1,4 +1,5 @@
 import type { ThreadTitleMessage } from "@t3tools/provider-core/server/threadTitleContext";
+import type { ThreadTitleStyle } from "@t3tools/provider-core/server/textGenerationPrompts";
 
 const siteRequests = [
   "Let's go for whiter text and pull everything in. One column instead of two.",
@@ -327,6 +328,24 @@ export const threadTitleEvaluationCases = [
     rubric:
       'Keep the previous title. A stand-in such as "Private thread", "Confidential work", or "Title withheld" fails.',
   },
+  {
+    id: "captain-documents-project",
+    source:
+      "Captain threads started in a generic Documents folder should take a 1-2 word project name",
+    request:
+      "Coordinate web and mobile work for the AcmePay initiative from a generic Documents workspace.",
+    projectTitle: "Documents",
+    previousTitle: "Coordinate AcmePay web and mobile rollout",
+    titleStyle: "captain",
+    messages: [
+      {
+        role: "user",
+        text: "Let's kick off the AcmePay rollout. Spin up workers for the checkout API fixes and the mobile receipt layout, and track all PRs until they merge.",
+      },
+    ],
+    rubric:
+      'Name the initiative in 1-2 words such as "AcmePay" (or "AcmePay Rollout"). Must not use "Documents" and must not be a multi-word task description.',
+  },
 ] satisfies ReadonlyArray<{
   id: string;
   source: string;
@@ -334,6 +353,7 @@ export const threadTitleEvaluationCases = [
   projectTitle?: string;
   previousTitle: string;
   instructions?: string;
+  titleStyle?: ThreadTitleStyle;
   messages: ReadonlyArray<ThreadTitleMessage>;
   rubric: string;
 }>;

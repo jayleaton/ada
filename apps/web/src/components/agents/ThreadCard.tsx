@@ -13,7 +13,6 @@ import { ProviderPackageIcon } from "../chat/ProviderPackageIcon";
 import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
 import { providerClients } from "../settings/providerDriverMeta";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
-import { ProjectFavicon } from "../ProjectFavicon";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import {
   ChevronDownIcon,
@@ -121,23 +120,6 @@ function AgentRunStatus({
       {!showDoneFallback && <TopStatusIcon icon={presentation.icon} />}
       {presentation.label}
     </span>
-  );
-}
-
-/** Isolated project atom subscription so collapsed cards show project identity without churn. */
-function AgentCardProjectBadge({ thread }: { thread: EnvironmentThreadShell }) {
-  const project = useProject(scopeProjectRef(thread.environmentId, thread.projectId));
-  if (!project) return null;
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="agent-thread-project-badge" />}>
-        <ProjectFavicon project={project} className="size-3.5 shrink-0" defer />
-        <span className="agent-thread-project-name" dir="ltr">
-          {project.title}
-        </span>
-      </TooltipTrigger>
-      <TooltipPopup side="top">{project.title}</TooltipPopup>
-    </Tooltip>
   );
 }
 
@@ -723,12 +705,9 @@ export const ThreadCard = memo(function ThreadCard({
             </span>
             <AgentThreadRelativeTime thread={thread} />
           </div>
-          {hasChildren ? (
-            <>
-              <div className="agent-thread-project-row">
-                <AgentCardProjectBadge thread={thread} />
-              </div>
-              <div className="agent-child-summary">
+          <div className="agent-child-summary">
+            {hasChildren ? (
+              <>
                 {avatars && (
                   <AgentChildAvatarStack
                     avatars={avatars.shown}
@@ -737,16 +716,13 @@ export const ThreadCard = memo(function ThreadCard({
                   />
                 )}
                 {counts && <AgentChildSummaryText counts={counts} />}
-              </div>
-            </>
-          ) : (
-            <div className="agent-child-summary">
-              <AgentCardProjectBadge thread={thread} />
+              </>
+            ) : (
               <div className="agent-thread-inline-status">
                 <AgentRunStatus thread={thread} pendingWork={pendingWork} />
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </Link>
         <Tooltip>
           <TooltipTrigger

@@ -387,6 +387,8 @@ export function buildBranchNamePrompt(input: BranchNamePromptInput) {
   return { prompt, outputSchema };
 }
 
+export type ThreadTitleStyle = "captain";
+
 export interface ThreadTitlePromptInput {
   linkedContext?: string | undefined;
   message: string;
@@ -395,6 +397,7 @@ export interface ThreadTitlePromptInput {
   forkSource?: ThreadTitleForkSource | undefined;
   attachments?: ReadonlyArray<ChatAttachment> | undefined;
   instructions?: string | undefined;
+  titleStyle?: ThreadTitleStyle | undefined;
 }
 
 /** The thread a fork branched from, and its conversation up to the fork point. */
@@ -404,16 +407,29 @@ export interface ThreadTitleForkSource {
 }
 
 // The UI shows the project beside the title; naming it lets small models actually omit it.
-function avoidRule(projectTitle: string | undefined, others: string): string {
+function avoidRule(
+  projectTitle: string | undefined,
+  others: string,
+  titleStyle?: ThreadTitleStyle,
+): string {
+  if (titleStyle === "captain") {
+    return `- Avoid ${others}.`;
+  }
   const name = projectTitle?.trim();
   return name
     ? `- Never include the project name (${JSON.stringify(name)}); the UI already shows it next to the title. Avoid ${others}.`
     : `- Avoid project names already visible in the UI, ${others}.`;
 }
 
-function titleStyleRules(hasInstructions: boolean): string {
+function titleStyleRules(hasInstructions: boolean, titleStyle?: ThreadTitleStyle): string {
   if (hasInstructions) {
     return "- Follow the user's title instructions at the end of this prompt. Where they conflict with these rules, including on length and format, they win.";
+  }
+  if (titleStyle === "captain") {
+    return `- Write a concise 1-2 word project, product, or initiative name in the user's language. Prefer 1 word when a single name identifies it (e.g. "Ada", "Homelab", "Billing", "Docs", "PRs"); use 2 words only when a short qualifier is needed (e.g. "Mobile App", "Auth Rollout").
+- Name the project or domain this Captain owns, not a task description, verb phrase, or individual bug/change.
+- The sidebar shows only a small project icon beside this title, so using the project name itself is expected when it names the initiative. When started in a generic workspace folder (such as "Documents" or "Desktop"), infer the actual project or initiative name from the messages instead of using the folder name.
+- Never clip a word or use ellipses.`;
   }
   return `- Write a natural, specific sidebar label in the user's language, in sentence case. Aim for 24 characters and 2-4 words.
 - Before shortening, identify what would make a similar title wrong. Keep that distinction: the affected platform rather than the working one, an exact code name, or both sides of a comparison. Use “vs” for a true comparison.
@@ -424,29 +440,42 @@ function titleStyleRules(hasInstructions: boolean): string {
 function initialThreadTitlePrompt(
   projectTitle: string | undefined,
   hasInstructions: boolean,
+  titleStyle?: ThreadTitleStyle,
 ): string {
-  return `Generate a title that will help the user recognize this ${APP_NAME} thread weeks later.
-Return JSON with keys title and needsRefinement.
-Set needsRefinement to true only if the subject is still unknown, such as an unresolved link, "fix this", or an unexplained attachment. Otherwise set it to false.
+  const framing =
+    titleStyle === "captain"
+      ? `Before answering, silently identify:
+- Project or initiative: What product, system, or ongoing domain is this Captain thread dedicated to?
+- Incidental instructions: What only describes individual tasks, steps, or how agents should work?
 
-Before answering, silently reduce the request to:
+Title the project or initiative in 1-2 words. Discard incidental task details and workflow instructions.`
+      : `Before answering, silently reduce the request to:
 - Subject: What system, feature, or problem is this really about?
 - Outcome: What does the user ultimately want to understand or change?
 - Incidental instructions: What only describes how the agent should do the work?
 
-Title the subject and outcome. Discard incidental instructions.
+Title the subject and outcome. Discard incidental instructions.`;
+  const productRule =
+    titleStyle === "captain"
+      ? "- Name the project or initiative itself, not the specific task, mock, plan, report, branch, or PR."
+      : "- Name the product change, not the mock, plan, report, branch, or PR used to produce it.";
+  return `Generate a title that will help the user recognize this ${APP_NAME} thread weeks later.
+Return JSON with keys title and needsRefinement.
+Set needsRefinement to true only if the subject is still unknown, such as an unresolved link, "fix this", or an unexplained attachment. Otherwise set it to false.
+
+${framing}
 
 Editorial rules:
-${titleStyleRules(hasInstructions)}
+${titleStyleRules(hasInstructions, titleStyle)}
 - Capture the umbrella goal when the request lists several symptoms or steps.
 - When asked about thread behavior, never include the referenced titles' topics. "[Fix login] why didn't this thread start?" means "Thread startup failure". Use linked topics only for requests about that work.
-- Name the product change, not the mock, plan, report, branch, or PR used to produce it.
+${productRule}
 - Models, subagents, tools, output formats, and monitoring instructions do not belong in the title unless they are themselves the topic.
 - For reviews, name what is being reviewed and the relevant concern. Avoid generic titles such as "Review PR 123" when linked or attached context reveals the subject.
 - For research, name the question domain rather than the requested research process.
 - Do not claim the work is complete.
 - Do not copy and truncate the user's message.
-${avoidRule(projectTitle, "quotes, labels, filler, and trailing punctuation")}
+${avoidRule(projectTitle, "quotes, labels, filler, and trailing punctuation", titleStyle)}
 - Use attached images as primary context for UI issues.
 - When a URL or attachment is the only source of the subject, use available tools to inspect it directly.
 - Local git history is not evidence of what a linked PR or issue is about. Never title the thread after branch names, commit messages, or merged commits found in the checkout.
@@ -457,7 +486,22 @@ function regenerateThreadTitlePrompt(
   previousTitle: string,
   projectTitle: string | undefined,
   hasInstructions: boolean,
+  titleStyle?: ThreadTitleStyle,
 ): string {
+  const stepFour =
+    titleStyle === "captain"
+      ? "4. Title the durable project, product, or initiative in 1-2 words, not the current task or workflow state."
+      : "4. Title the durable subject and desired outcome, not the current workflow state.";
+  const examples =
+    titleStyle === "captain"
+      ? `Examples of the distinction:
+- A thread started in "Documents" coordinating work on the Acme app becomes "Acme," not "Documents" or "Fix Acme login flow."
+- A thread managing homelab ingress and server upgrades remains "Homelab," not "Update homelab ingress configs."
+- A thread coordinating ongoing PR reviews and releases becomes "PRs" or "Release PRs," not "Review and merge open pull requests."`
+      : `Examples of the distinction:
+- A subagent-monitoring review that finds a Codex roster bug remains "Subagent monitoring risks," not "Codex roster bug."
+- A vague failing-test request later identified as a lazy thread-feed mismatch becomes "Lazy thread feed test," not "Mobile feed regressions."
+- A QR-sharing overhaul that ends with CI and merge work remains about QR sharing, not the PR lifecycle.`;
   return `Regenerate the title for an existing ${APP_NAME} thread so the user can recognize it weeks later.
 The previous title was ${JSON.stringify(previousTitle)}.
 Return JSON with keys title, needsRefinement, and declined. Set needsRefinement to false.
@@ -467,10 +511,10 @@ Determine the title in this order:
 1. Read all USER messages first, from first to last, and find the durable subject they share. When the user explicitly switches to a new goal, the new goal is the subject. When the requests grew past the opening one into a broader body of work, such as many changes across one product, that broader work is the subject; the opening and latest requests are each only part of it. Weigh how many requests touch a topic, not how much text, assistant output, or linked context one request has.
 2. Use ASSISTANT messages to resolve vague links, unnamed code, and discovered product nouns. A USER ${JSON.stringify(VOICE_MESSAGE)} asked for what the ASSISTANT's reply to it shows; title that request, never the recording. Do not promote one assistant finding into the thread subject unless the user adopts it as a new goal.
 3. Compare that subject with the previous title. Preserve accurate scope words, especially when earlier content is truncated. Replace the previous title when it is generic, artifact-based, a completion update, or contradicted by the thread.
-4. Title the durable subject and desired outcome, not the current workflow state.
+${stepFour}
 
 Editorial rules:
-${titleStyleRules(hasInstructions)}
+${titleStyleRules(hasInstructions, titleStyle)}
 - Preserve the umbrella subject when later messages focus on one finding, provider, platform, or implementation detail.
 - When asked about thread behavior, never include the referenced titles' topics. "[Fix login] why didn't this thread start?" means "Thread startup failure". Use linked topics only for requests about that work.
 - A thread progressing through research, planning, implementation, review, CI, merge, and monitoring has usually not changed subjects.
@@ -481,17 +525,14 @@ ${titleStyleRules(hasInstructions)}
 - For research, name the question domain rather than the research process.
 - Do not claim the work is complete.
 - Do not copy and truncate a thread message.
-${avoidRule(projectTitle, "PR numbers, quotes, labels, filler, and trailing punctuation")}
+${avoidRule(projectTitle, "PR numbers, quotes, labels, filler, and trailing punctuation", titleStyle)}
 - Use attached images as primary context for UI issues.
 - When a URL or attachment is the only source of the subject, use available tools to inspect it directly.
 - Local git history is not evidence of what a linked PR or issue is about. Never title the thread after branch names, commit messages, or merged commits found in the checkout.
 - If a linked PR or issue cannot be read, fall back to the user's stated action plus its number, such as "PR 8588 takeover". This is the one case where a PR or issue number belongs in the title.
 - Keep the previous title unchanged if it still covers the thread and follows the title rules. Otherwise preserve the accurate details while correcting the scope or style.
 
-Examples of the distinction:
-- A subagent-monitoring review that finds a Codex roster bug remains "Subagent monitoring risks," not "Codex roster bug."
-- A vague failing-test request later identified as a lazy thread-feed mismatch becomes "Lazy thread feed test," not "Mobile feed regressions."
-- A QR-sharing overhaul that ends with CI and merge work remains about QR sharing, not the PR lifecycle.`;
+${examples}`;
 }
 
 function preserveMessageEnd(message: string): string {
@@ -541,12 +582,12 @@ export function buildThreadTitlePrompt(input: ThreadTitlePromptInput) {
   if (input.previousTitle === undefined) {
     const message = limitTitleMessage(input.message, 8_000);
     const label = input.forkSource === undefined ? "User message" : "User message after the fork";
-    prompt = `${initialThreadTitlePrompt(input.projectTitle, hasInstructions)}${forkSourceSection(input.forkSource)}\n\n${label}:\n${message}${threadTitlePromptSuffix(input)}`;
+    prompt = `${initialThreadTitlePrompt(input.projectTitle, hasInstructions, input.titleStyle)}${forkSourceSection(input.forkSource)}\n\n${label}:\n${message}${threadTitlePromptSuffix(input)}`;
   } else {
     const message = preserveMessageEnd(input.message);
     const label =
       input.forkSource === undefined ? "Thread contents" : "Thread contents after the fork";
-    prompt = `${regenerateThreadTitlePrompt(input.previousTitle, input.projectTitle, hasInstructions)}${forkSourceSection(input.forkSource)}\n\n${label}:\n${message}${threadTitlePromptSuffix(input)}`;
+    prompt = `${regenerateThreadTitlePrompt(input.previousTitle, input.projectTitle, hasInstructions, input.titleStyle)}${forkSourceSection(input.forkSource)}\n\n${label}:\n${message}${threadTitlePromptSuffix(input)}`;
   }
   const titleFields = {
     title: Schema.String,
