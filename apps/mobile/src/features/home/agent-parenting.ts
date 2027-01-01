@@ -1,7 +1,9 @@
 import {
   agentRunLinkBlockedReason,
   agentRunLinkTargets,
+  type AgentMoveTargetIndex,
 } from "@t3tools/client-runtime/state/agents";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 
 /** The fields the shared link rules read from a thread shell. */
 type ParentLink = Parameters<typeof agentRunLinkTargets>[0];
@@ -14,6 +16,23 @@ export interface DropCard {
   readonly key: string;
   readonly top: number;
   readonly bottom: number;
+}
+
+type MoveTargetIndexer = (
+  topLevel: readonly EnvironmentThreadShell[],
+  all: readonly EnvironmentThreadShell[],
+) => AgentMoveTargetIndex;
+
+/** Menu targets stay visible, but ancestry eligibility comes from every live chat. */
+export function buildAgentMoveTargetIndex(
+  indexMoveTargets: MoveTargetIndexer,
+  topLevel: readonly EnvironmentThreadShell[],
+  completeThreads: readonly EnvironmentThreadShell[],
+): AgentMoveTargetIndex {
+  return indexMoveTargets(
+    topLevel,
+    completeThreads.filter((thread) => thread.archivedAt === null),
+  );
 }
 
 export type ParentDrop =

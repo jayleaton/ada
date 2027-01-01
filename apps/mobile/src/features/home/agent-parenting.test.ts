@@ -1,7 +1,12 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import {
+  agentMoveTargetsFor,
+  createAgentMoveTargetIndexer,
+} from "@t3tools/client-runtime/state/agents";
 import { describe, expect, it } from "vite-plus/test";
 
-import { parentRejection, resolveParentDrop } from "./agent-parenting";
+import { buildAgentMoveTargetIndex, parentRejection, resolveParentDrop } from "./agent-parenting";
 
 const run = (id: string, parentThreadId: string | null = null) => ({
   environmentId: EnvironmentId.make("env"),
@@ -71,6 +76,29 @@ describe("resolveParentDrop", () => {
         linkTargets: new Set<string>(),
       }),
     ).toEqual({ kind: "rejected", targetKey: "env:b" });
+  });
+});
+
+describe("agent move target menu index", () => {
+  const shell = (id: string, parentThreadId: string | null = null) =>
+    ({
+      environmentId: EnvironmentId.make("env"),
+      id: ThreadId.make(id),
+      title: `chat ${id}`,
+      parentThreadId: parentThreadId === null ? null : ThreadId.make(parentThreadId),
+      parentEnvironmentId: null,
+      archivedAt: null,
+    }) as unknown as EnvironmentThreadShell;
+
+  it("hides a descendant behind a hidden ancestor while keeping visible candidates", () => {
+    const root = shell("root");
+    const hidden = shell("hidden", "root");
+    const leaf = shell("leaf", "hidden");
+    const indexMoveTargets = createAgentMoveTargetIndexer();
+    const index = buildAgentMoveTargetIndex(indexMoveTargets, [root, leaf], [root, hidden, leaf]);
+    expect(index.targets.map(({ key }) => key)).toEqual(["env:root", "env:leaf"]);
+    expect(agentMoveTargetsFor(root, index).map(({ key }) => key)).not.toContain("env:leaf");
+    expect(agentMoveTargetsFor(leaf, index).map(({ key }) => key)).toContain("env:root");
   });
 });
 

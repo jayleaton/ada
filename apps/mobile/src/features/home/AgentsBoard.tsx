@@ -72,7 +72,7 @@ import {
   useAgentCardDragState,
   type AgentCardDragSubject,
 } from "./AgentCardDrag";
-import type { ParentDrop } from "./agent-parenting";
+import { buildAgentMoveTargetIndex, type ParentDrop } from "./agent-parenting";
 import { useThreadParentActions } from "./useThreadParentActions";
 import * as Dialog from "../../components/ui/Dialog";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
@@ -404,9 +404,15 @@ export function AgentsBoard(props: {
   const onSelectThread = useStableCallback(props.onSelectThread);
   // The menu offers the open top-level chats, the same cards a drag can reach.
   const [indexMoveTargets] = useState(createAgentMoveTargetIndexer);
+  const completeThreads = readThreadGraph();
   const moveTargetIndex = useMemo(
-    () => indexMoveTargets([...board.lists.pinned, ...board.lists.active], linkable),
-    [indexMoveTargets, board.lists.pinned, board.lists.active, linkable],
+    () =>
+      buildAgentMoveTargetIndex(
+        indexMoveTargets,
+        [...board.lists.pinned, ...board.lists.active],
+        completeThreads,
+      ),
+    [indexMoveTargets, board.lists.pinned, board.lists.active, completeThreads],
   );
   const selectedProfile = profiles.find((profile) => profile.profileId === profileId);
   const renderRow = useCallback(

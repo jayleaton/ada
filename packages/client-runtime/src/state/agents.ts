@@ -151,6 +151,14 @@ export function excludePinnedAgentThreads<T extends { environmentId: string; id:
   return threads.filter((thread) => !pinnedKeys.has(threadKey(thread)));
 }
 
+/** Board rows from a roster captured earlier that are still visible now. */
+export function selectVisibleAgentThreads<T extends { environmentId: string; id: string }>(
+  members: readonly T[],
+  visibleKeys: ReadonlySet<string>,
+): readonly T[] {
+  return members.filter((thread) => visibleKeys.has(threadKey(thread)));
+}
+
 type AgentThreadMovePlan = ReadonlyArray<{
   readonly thread: EnvironmentThreadShell;
   readonly orderKey: string;
@@ -703,6 +711,16 @@ export function agentMoveTargetsFor(
     (target) =>
       target.key !== key && target.key !== currentParent && !target.ancestorKeys.includes(key),
   );
+}
+
+/** The run at `targetKey`, if `child` may still link under it in `all` now. */
+export function agentRunLinkTarget<T extends AgentRunLink>(
+  child: AgentRunLink,
+  targetKey: string,
+  all: readonly T[],
+): T | null {
+  if (!agentRunLinkTargets(child, all).has(targetKey)) return null;
+  return all.find((run) => threadKey(run) === targetKey) ?? null;
 }
 
 /** Why `child` cannot link under `target`, a card agentRunLinkTargets left out. */

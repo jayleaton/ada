@@ -24,6 +24,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
   agentRunDropZone,
   agentRunLinkBlockedReason,
+  agentRunLinkTarget,
   agentRunLinkTargets,
   agentRunReorderOver,
 } from "./agents.logic";
@@ -223,7 +224,7 @@ export function AgentRunDragArea({
     const byKey = new Map(all.map((thread) => [keyOf(thread), thread]));
     const run = byKey.get(draggedId) ?? runByKey.get(draggedId);
     if (targetKey !== null) {
-      const target = byKey.get(targetKey) ?? runByKey.get(targetKey);
+      const target = run ? agentRunLinkTarget(run, targetKey, all) : null;
       if (run && target) await linkRun(run, target);
       return;
     }

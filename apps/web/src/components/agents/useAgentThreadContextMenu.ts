@@ -10,7 +10,7 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { useThreadActions } from "../../hooks/useThreadActions";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { readLocalApi } from "../../localApi";
-import { readThreadShell, useProjects } from "../../state/entities";
+import { readThreadShell, readVisibleThreadShells, useProjects } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -20,10 +20,14 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
   buildAgentThreadMenuItems,
   planAgentThreadMoves,
+  selectVisibleAgentThreads,
   type AgentRunContextMenu,
   type AgentThreadMenuId,
 } from "./agents.logic";
 import { readAgentThreadShells, useSetAgentRunParent } from "./useAgentRunParenting";
+
+const shellKey = (thread: { environmentId: string; id: string }) =>
+  `${thread.environmentId}:${thread.id}`;
 
 function failureToast(title: string, error: unknown) {
   toastManager.add(
@@ -101,16 +105,20 @@ export function useAgentThreadContextMenu(
           candidate.environmentId === current.environmentId && candidate.id === current.projectId,
       );
       const workspacePath = current.worktreePath ?? project?.workspaceRoot ?? null;
-      const planMoves = (moved: EnvironmentThreadShell) => {
+      const planMoves = (
+        moved: EnvironmentThreadShell,
+        members: readonly EnvironmentThreadShell[],
+      ) => {
         const all = readAgentThreadShells();
-        const byKey = new Map(all.map((shell) => [`${shell.environmentId}:${shell.id}`, shell]));
-        const freshVisible = visible.flatMap((item) => {
-          const shell = byKey.get(`${item.environmentId}:${item.id}`);
+        const byKey = new Map(all.map((shell) => [shellKey(shell), shell]));
+        const visibleKeys = new Set(readVisibleThreadShells().map(shellKey));
+        const freshVisible = selectVisibleAgentThreads(members, visibleKeys).flatMap((item) => {
+          const shell = byKey.get(shellKey(item));
           return shell ? [shell] : [];
         });
         return planAgentThreadMoves(freshVisible, all, moved);
       };
-      const moves = !pinned && !settled && !isChildRow ? planMoves(current) : null;
+      const moves = !pinned && !settled && !isChildRow ? planMoves(current, visible) : null;
       const items = buildAgentThreadMenuItems({
         pinned,
         settled,
@@ -146,7 +154,9 @@ export function useAgentThreadContextMenu(
         case "move-up":
         case "move-down": {
           const fresh = readThreadShell(ref);
-          const plan = fresh ? planMoves(fresh)[action === "move-up" ? "up" : "down"] : null;
+          const plan = fresh
+            ? planMoves(fresh, visible)[action === "move-up" ? "up" : "down"]
+            : null;
           if (!plan) return;
           for (const { thread: target, orderKey } of plan) {
             const result = await reorderActiveThread(

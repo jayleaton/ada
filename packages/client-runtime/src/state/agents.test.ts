@@ -11,11 +11,13 @@ import {
   resolveAgentRunStatus,
   groupAgentThreads,
   selectAgentWorkspaceThreads,
+  selectVisibleAgentThreads,
   selectPinnedAgentThreads,
   excludePinnedAgentThreads,
   resolveAgentTaskProject,
   nestAgentRuns,
   selectAgentSidebarThreads,
+  agentRunLinkTarget,
   agentRunLinkTargets,
   agentRunParentKey,
   agentRunDropZone,
@@ -273,17 +275,36 @@ describe("agent active card order", () => {
   });
 
   it("plans both adjacent moves from one stack and keeps hidden order keys reserved", () => {
+    const items = [older, newer];
+    const plainDown = planAgentThreadMoves(items, items, newer).down!;
+    const reservedKey = plainDown.find(({ thread: item }) => item.id === newer.id)!.orderKey;
+    expect(plainDown.map(({ orderKey }) => orderKey)).toContain(reservedKey);
     const hidden = {
       ...thread("hidden", "write"),
-      activeOrderKey: "m1",
+      activeOrderKey: reservedKey,
     };
-    const items = [older, newer];
     const moves = planAgentThreadMoves(items, [...items, hidden], older);
     expect(moves.up?.map(({ thread: item }) => item.id)).toEqual(["older", "newer"]);
     expect(moves.down).toBeNull();
     const fromNewer = planAgentThreadMoves(items, [...items, hidden], newer);
     expect(fromNewer.up).toBeNull();
     expect(fromNewer.down?.map(({ thread: item }) => item.id)).toEqual(["older", "newer"]);
+    expect(fromNewer.down?.some(({ orderKey }) => orderKey === reservedKey)).toBe(false);
+  });
+
+  it("drops a row hidden after the menu opened while keeping hidden order keys reserved", () => {
+    const hidden = {
+      ...thread("hidden", "write"),
+      activeOrderKey: "n",
+    };
+    const members = [older, newer];
+    const stillVisible = selectVisibleAgentThreads(members, new Set(["local:newer"]));
+    expect(stillVisible.map(({ id }) => id)).toEqual(["newer"]);
+    expect(planAgentThreadMoves(stillVisible, [...members, hidden], older)).toEqual({
+      up: null,
+      down: null,
+    });
+    expect(planAgentThreadMoves(stillVisible, [...members, hidden], newer).down).toBeNull();
   });
 });
 
@@ -373,16 +394,20 @@ describe("nestAgentRuns", () => {
   });
 
   it("nests a wide sibling family in newest-first order", () => {
-    const children = Array.from({ length: 250 }, (_, index) =>
-      run(`child-${index}`, "coordinator", { minute: index % 60 }),
-    );
+    const start = DateTime.makeUnsafe("2026-09-25T00:00:00.000Z");
+    const children = Array.from({ length: 250 }, (_, index) => ({
+      ...run(`child-${String(index).padStart(3, "0")}`, "coordinator"),
+      createdAt: DateTime.formatIso(DateTime.add(start, { seconds: index })),
+    }));
     const nested = nestAgentRuns({
       lists: { pinned: [], active: [coordinator, ...children], settled: [] },
       all: [coordinator, ...children],
     });
     expect(ids(nested.lists.active)).toEqual(["coordinator"]);
     const live = nested.childrenByKey.get("local:coordinator")?.live ?? [];
-    expect(live).toHaveLength(children.length);
+    expect(live.map(({ thread: child }) => child.id)).toEqual(
+      children.map((child) => child.id).toReversed(),
+    );
     expect(live.every((child) => child.depth === 0)).toBe(true);
   });
 });
@@ -888,6 +913,17 @@ describe("agentRunLinkTargets", () => {
     expect(agentRunParentKey(remoteChild)).toBe("local:child");
     expect(agentRunParentKey(child)).toBe("local:root");
     expect(agentRunParentKey(root)).toBeNull();
+  });
+
+  it("rejects a drop target that became a descendant through a hidden remote ancestor", () => {
+    const target = run("target", null, "remote");
+    const before = [root, child, loose, target];
+    expect(agentRunLinkTarget(root, "remote:target", before)?.id).toBe(target.id);
+    const hiddenAncestor = run("hidden-ancestor", "root", "remote", "local");
+    const reparented = run("target", "hidden-ancestor", "remote", "remote");
+    const after = [root, child, loose, hiddenAncestor, reparented];
+    expect(agentRunLinkTarget(root, "remote:target", after)).toBeNull();
+    expect(agentRunLinkTarget(loose, "local:child", after)?.id).toBe(child.id);
   });
 });
 
