@@ -24,6 +24,7 @@ import * as ProjectStore from "./ProjectStore.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
+import * as Orchestrator from "./Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import * as ThreadTitleRegeneration from "./ThreadTitleRegenerationService.ts";
@@ -57,6 +58,7 @@ const adapter = {
 function makeHarness(
   options: {
     readonly generateTitle?: TextGeneration.TextGeneration["Service"]["generateThreadTitle"];
+    readonly settings?: ProviderReplayHarness.ProviderReplayLayerOptions["settings"];
   } = {},
 ) {
   const layerDatabase = SqlitePersistence.layerMemory;
@@ -70,6 +72,7 @@ function makeHarness(
       databaseLayer: layerDatabase,
       runEffectWorker: false,
       textGeneration: { generateThreadTitle },
+      ...(options.settings === undefined ? {} : { settings: options.settings }),
     },
   );
   const createdAt = "2026-06-20T00:00:00.000Z";
@@ -113,11 +116,22 @@ function createThread(input: {
   readonly command: string;
   readonly thread: string;
   readonly worktreePath?: string;
+  readonly profileSnapshot?: {
+    readonly profileId: string | null;
+    readonly profileName: string | null;
+    readonly revision: number | null;
+    readonly effectiveSource: {
+      readonly modelSelection: "profile" | "thread-override" | "fallback";
+      readonly runtimeMode: "profile" | "thread-override" | "fallback";
+      readonly interactionMode: "profile" | "thread-override" | "fallback";
+      readonly reasoningEffort: "profile" | "thread-override" | "fallback";
+    };
+  };
 }) {
   return Effect.gen(function* () {
-    const threads = yield* ThreadManagement.ThreadManagementService;
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
     const threadId = ThreadId.make(input.thread);
-    yield* threads.dispatch({
+    yield* orchestrator.dispatch({
       type: "thread.create",
       commandId: CommandId.make(input.command),
       threadId,
@@ -128,6 +142,7 @@ function createThread(input: {
       interactionMode: "default",
       branch: null,
       worktreePath: input.worktreePath ?? null,
+      ...(input.profileSnapshot === undefined ? {} : { profileSnapshot: input.profileSnapshot }),
       createdBy: "user",
       creationSource: "web",
     });
@@ -640,6 +655,105 @@ describe("ThreadTitleRegenerationService", () => {
         yield* Fiber.interrupt(fiber);
 
         assert.isNotOk(projection.thread.titleRegeneration);
+      }).pipe(Effect.provide(harness.layer));
+    }),
+  );
+
+  it.effect("passes captain titleStyle only for Captain threads", () =>
+    Effect.gen(function* () {
+      const baseProfile = {
+        revision: 1,
+        modelSelection,
+        runtimeMode: "full-access" as const,
+        interactionMode: "default" as const,
+        createdAt: "2026-06-20T00:00:00.000Z",
+        updatedAt: "2026-06-20T00:00:00.000Z",
+      };
+      const harness = makeHarness({
+        generateTitle: () => Effect.succeed({ title: "Homelab" }),
+        settings: {
+          mcpGatewayProfiles: [
+            { ...baseProfile, profileId: "captain", name: "Captain" },
+            {
+              ...baseProfile,
+              profileId: "lead-custom",
+              name: "Project Lead",
+              template: { id: "captain", digest: "a".repeat(64), version: "1.0.0" },
+            },
+            { ...baseProfile, profileId: "cody", name: "Cody" },
+          ],
+        },
+      });
+      yield* Effect.gen(function* () {
+        const service = yield* ThreadTitleRegeneration.ThreadTitleRegenerationService;
+        const effectiveSource = {
+          modelSelection: "profile",
+          runtimeMode: "profile",
+          interactionMode: "profile",
+          reasoningEffort: "profile",
+        } as const;
+        const cases = [
+          {
+            key: "captain-id",
+            profileSnapshot: {
+              profileId: "captain",
+              profileName: "Captain",
+              revision: 1,
+              effectiveSource,
+            },
+            expectedStyle: "captain",
+          },
+          {
+            key: "captain-template",
+            profileSnapshot: {
+              profileId: "lead-custom",
+              profileName: "Project Lead",
+              revision: 1,
+              effectiveSource,
+            },
+            expectedStyle: "captain",
+          },
+          {
+            key: "cody",
+            profileSnapshot: {
+              profileId: "cody",
+              profileName: "Cody",
+              revision: 1,
+              effectiveSource,
+            },
+            expectedStyle: undefined,
+          },
+          {
+            key: "plain",
+            profileSnapshot: undefined,
+            expectedStyle: undefined,
+          },
+        ] as const;
+
+        for (const [index, testCase] of cases.entries()) {
+          const threadId = yield* createThread({
+            command: `command:title:style:${testCase.key}:create`,
+            thread: `thread:title:style:${testCase.key}`,
+            ...(testCase.profileSnapshot === undefined
+              ? {}
+              : { profileSnapshot: testCase.profileSnapshot }),
+          });
+          yield* dispatchUserMessage({
+            command: `command:title:style:${testCase.key}:message`,
+            threadId,
+            text: "Coordinate the Homelab cluster ingress and server upgrades.",
+          });
+          const requestId = yield* armRegeneration({
+            command: `command:title:style:${testCase.key}:regen`,
+            threadId,
+          });
+          yield* service.execute({ threadId, requestId, kind: { type: "regenerate" } });
+          assert.equal(
+            harness.generateThreadTitle.mock.calls[index]?.[0]?.titleStyle,
+            testCase.expectedStyle,
+            testCase.key,
+          );
+        }
       }).pipe(Effect.provide(harness.layer));
     }),
   );

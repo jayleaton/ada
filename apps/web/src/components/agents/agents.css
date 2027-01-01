@@ -402,32 +402,6 @@
 .agent-thread-container[data-expanded="true"] .agent-thread {
   border-radius: 11px 11px 0 0;
 }
-.agent-thread-project-row {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  margin-top: -4px;
-}
-.agent-thread-project-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  max-width: 100%;
-  padding: 2px 7px 2px 5px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--muted) 75%, transparent);
-  color: var(--muted-foreground);
-  font-size: 11px;
-  line-height: 1.35;
-}
-.agent-thread-project-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 500;
-}
 .agent-thread-expanded {
   border-top: 1px solid var(--border);
 }
@@ -728,9 +702,11 @@
 .agents-thread-view {
   height: 100%;
 }
-.agent-thread-model {
+.agent-thread-model,
+.agent-thread-project-icon {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   flex-shrink: 0;
   color: var(--muted-foreground);
 }
@@ -927,7 +903,7 @@
   flex-shrink: 0;
   color: var(--muted-foreground);
 }
-/* A card's bottom line: runner dots + counts (or project + status) inside the card link.
+/* A card's bottom line: runner dots + counts (or status) inside the card link.
    Only the chevron button on the bottom-right toggles the dropdown. */
 .agent-child-summary {
   display: flex;

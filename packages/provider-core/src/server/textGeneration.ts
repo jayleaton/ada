@@ -8,7 +8,11 @@ import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
 
 import type { TextGenerationPolicy } from "./textGenerationPolicy.ts";
-import type { ChangeProducer, ThreadTitleForkSource } from "./textGenerationPrompts.ts";
+import type {
+  ChangeProducer,
+  ThreadTitleForkSource,
+  ThreadTitleStyle,
+} from "./textGenerationPrompts.ts";
 
 export interface CommitMessageGenerationInput {
   cwd: string;
@@ -71,6 +75,7 @@ export interface ThreadTitleGenerationInput {
   forkSource?: ThreadTitleForkSource | undefined;
   attachments?: ReadonlyArray<ChatAttachment> | undefined;
   instructions?: string | undefined;
+  titleStyle?: ThreadTitleStyle | undefined;
   modelSelection: ModelSelection;
   projectId?: ProjectId | null | undefined;
 }

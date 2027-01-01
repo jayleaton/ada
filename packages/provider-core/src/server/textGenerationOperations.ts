@@ -213,6 +213,7 @@ export function fromRunner(
         linkedContext: input.linkedContext,
         attachments: input.attachments,
         instructions: input.instructions,
+        titleStyle: input.titleStyle,
       }),
     });
     return {

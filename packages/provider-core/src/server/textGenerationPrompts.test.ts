@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildPrContentPrompt } from "./textGenerationPrompts.ts";
+import { buildPrContentPrompt, buildThreadTitlePrompt } from "./textGenerationPrompts.ts";
 import { normalizeCliError } from "./textGenerationUtils.ts";
 
 describe("normalizeCliError", () => {
@@ -40,5 +40,45 @@ describe("buildPrContentPrompt", () => {
     });
     expect(prompt).toContain("Always leave the PR/MR description completely empty.");
     expect(prompt).not.toContain(requiredHeadings);
+  });
+});
+
+describe("buildThreadTitlePrompt", () => {
+  it("asks Captain threads for a 1-2 word project or initiative name without forbidding the project name", () => {
+    const initial = buildThreadTitlePrompt({
+      message: "Coordinate the Acme web redesign and iOS sync fixes.",
+      projectTitle: "Documents",
+      titleStyle: "captain",
+    }).prompt;
+    expect(initial).toContain("1-2 word project, product, or initiative name");
+    expect(initial).toContain('generic workspace folder (such as "Documents" or "Desktop")');
+    expect(initial).not.toContain('Never include the project name ("Documents")');
+
+    const regenerated = buildThreadTitlePrompt({
+      message: "USER:\nCoordinate the Acme web redesign and iOS sync fixes.",
+      previousTitle: "Documents",
+      projectTitle: "Acme",
+      titleStyle: "captain",
+    }).prompt;
+    expect(regenerated).toContain("1-2 word project, product, or initiative name");
+    expect(regenerated).not.toContain('Never include the project name ("Acme")');
+  });
+
+  it("keeps standard 2-4 word non-project rules for regular threads and lets custom user instructions override", () => {
+    const standard = buildThreadTitlePrompt({
+      message: "Fix flaky login redirect",
+      projectTitle: "Acme",
+    }).prompt;
+    expect(standard).toContain("Aim for 24 characters and 2-4 words.");
+    expect(standard).toContain('Never include the project name ("Acme")');
+
+    const customCaptain = buildThreadTitlePrompt({
+      message: "Coordinate the Acme release",
+      projectTitle: "Acme",
+      titleStyle: "captain",
+      instructions: "Always prefix titles with [OPS].",
+    }).prompt;
+    expect(customCaptain).toContain("Follow the user's title instructions");
+    expect(customCaptain).toContain("Always prefix titles with [OPS].");
   });
 });

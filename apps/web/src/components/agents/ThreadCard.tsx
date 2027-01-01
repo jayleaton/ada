@@ -124,19 +124,20 @@ function AgentRunStatus({
   );
 }
 
-/** Isolated project atom subscription so collapsed cards show project identity without churn. */
-function AgentCardProjectBadge({ thread }: { thread: EnvironmentThreadShell }) {
+/** Isolated project atom subscription so collapsed cards show project logo inline without churn. */
+function AgentCardProjectIcon({ thread }: { thread: EnvironmentThreadShell }) {
   const project = useProject(scopeProjectRef(thread.environmentId, thread.projectId));
   if (!project) return null;
   return (
     <Tooltip>
-      <TooltipTrigger render={<span className="agent-thread-project-badge" />}>
+      <TooltipTrigger
+        render={
+          <span className="agent-thread-project-icon" aria-label={`Project: ${project.title}`} />
+        }
+      >
         <ProjectFavicon project={project} className="size-3.5 shrink-0" defer />
-        <span className="agent-thread-project-name" dir="ltr">
-          {project.title}
-        </span>
       </TooltipTrigger>
-      <TooltipPopup side="top">{project.title}</TooltipPopup>
+      <TooltipPopup>{project.title}</TooltipPopup>
     </Tooltip>
   );
 }
@@ -714,6 +715,7 @@ export const ThreadCard = memo(function ThreadCard({
                   <TooltipPopup>{modelLabel}</TooltipPopup>
                 </Tooltip>
               )}
+              <AgentCardProjectIcon thread={thread} />
               {thread.pinnedAt != null && (
                 <PinIcon aria-label="Pinned" className="agent-thread-pin" size={11} />
               )}
@@ -723,12 +725,9 @@ export const ThreadCard = memo(function ThreadCard({
             </span>
             <AgentThreadRelativeTime thread={thread} />
           </div>
-          {hasChildren ? (
-            <>
-              <div className="agent-thread-project-row">
-                <AgentCardProjectBadge thread={thread} />
-              </div>
-              <div className="agent-child-summary">
+          <div className="agent-child-summary">
+            {hasChildren ? (
+              <>
                 {avatars && (
                   <AgentChildAvatarStack
                     avatars={avatars.shown}
@@ -737,16 +736,13 @@ export const ThreadCard = memo(function ThreadCard({
                   />
                 )}
                 {counts && <AgentChildSummaryText counts={counts} />}
-              </div>
-            </>
-          ) : (
-            <div className="agent-child-summary">
-              <AgentCardProjectBadge thread={thread} />
+              </>
+            ) : (
               <div className="agent-thread-inline-status">
                 <AgentRunStatus thread={thread} pendingWork={pendingWork} />
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </Link>
         <Tooltip>
           <TooltipTrigger

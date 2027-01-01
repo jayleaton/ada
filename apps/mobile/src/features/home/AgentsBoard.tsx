@@ -38,6 +38,7 @@ import {
 import { resolveGatewayProfileModelSelection } from "@t3tools/client-runtime/gateway";
 import { normalizeAgentTags } from "@t3tools/client-runtime/state/agentIdentity";
 import { AgentAvatar } from "../../components/AgentAvatar";
+import { ProjectFavicon } from "../../components/ProjectFavicon";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -1006,7 +1007,6 @@ const AgentChatCard = memo(function AgentChatCard(props: AgentChatCardProps) {
   const statusLabel = agentRunStatusLabel(thread, status);
   const meta = [
     agent?.name,
-    project?.title,
     props.environmentLabel,
     props.connected || isConnectionStatus(status) ? null : "Offline",
   ]
@@ -1099,17 +1099,29 @@ const AgentChatCard = memo(function AgentChatCard(props: AgentChatCardProps) {
         >
           <AgentAvatar icon={agent?.icon} color={agent?.color ?? null} size={nested ? 26 : 34} />
           <View className="min-w-0 flex-1">
-            <Text
-              className={cn(
-                "font-t3-medium text-foreground",
-                nested ? "text-sm" : "text-base",
-                thread.settledAt !== null && "text-foreground-muted",
-              )}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-            >
-              {thread.title}
-            </Text>
+            <View className="flex-row items-center gap-1.5">
+              {!nested && project ? (
+                <ProjectFavicon
+                  environmentId={project.environmentId}
+                  projectTitle={project.title}
+                  workspaceRoot={project.workspaceRoot}
+                  faviconPath={project.faviconPath}
+                  projectIcon={project.projectIcon}
+                  size={14}
+                />
+              ) : null}
+              <Text
+                className={cn(
+                  "min-w-0 flex-1 font-t3-medium text-foreground",
+                  nested ? "text-sm" : "text-base",
+                  thread.settledAt !== null && "text-foreground-muted",
+                )}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
+                {thread.title}
+              </Text>
+            </View>
             <View className="mt-1 flex-row items-center gap-1.5">
               {statusLabel ? (
                 <ThreadRowStatus
