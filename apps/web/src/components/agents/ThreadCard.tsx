@@ -13,7 +13,6 @@ import { ProviderPackageIcon } from "../chat/ProviderPackageIcon";
 import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
 import { providerClients } from "../settings/providerDriverMeta";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
-import { ProjectFavicon } from "../ProjectFavicon";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import {
   ChevronDownIcon,
@@ -121,24 +120,6 @@ function AgentRunStatus({
       {!showDoneFallback && <TopStatusIcon icon={presentation.icon} />}
       {presentation.label}
     </span>
-  );
-}
-
-/** Isolated project atom subscription so collapsed cards show project logo inline without churn. */
-function AgentCardProjectIcon({ thread }: { thread: EnvironmentThreadShell }) {
-  const project = useProject(scopeProjectRef(thread.environmentId, thread.projectId));
-  if (!project) return null;
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span className="agent-thread-project-icon" aria-label={`Project: ${project.title}`} />
-        }
-      >
-        <ProjectFavicon project={project} className="size-3.5 shrink-0" defer />
-      </TooltipTrigger>
-      <TooltipPopup>{project.title}</TooltipPopup>
-    </Tooltip>
   );
 }
 
@@ -715,7 +696,6 @@ export const ThreadCard = memo(function ThreadCard({
                   <TooltipPopup>{modelLabel}</TooltipPopup>
                 </Tooltip>
               )}
-              <AgentCardProjectIcon thread={thread} />
               {thread.pinnedAt != null && (
                 <PinIcon aria-label="Pinned" className="agent-thread-pin" size={11} />
               )}

@@ -38,7 +38,6 @@ import {
 import { resolveGatewayProfileModelSelection } from "@t3tools/client-runtime/gateway";
 import { normalizeAgentTags } from "@t3tools/client-runtime/state/agentIdentity";
 import { AgentAvatar } from "../../components/AgentAvatar";
-import { ProjectFavicon } from "../../components/ProjectFavicon";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -54,12 +53,7 @@ import {
   type AgentAppearance,
 } from "../../state/agents";
 import { useStableCallback } from "../../lib/useStableCallback";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import {
-  useAgentMoveTargetParentKeys,
-  useProject,
-  useQuietThreadShells,
-} from "../../state/entities";
+import { useAgentMoveTargetParentKeys, useQuietThreadShells } from "../../state/entities";
 import { useExpandedParents } from "../../state/expanded-parents";
 import { AgentChildSummary, type AgentChildAvatar } from "./AgentChildSummary";
 import { AgentsOverviewSection } from "./AgentsOverviewSection";
@@ -997,7 +991,6 @@ const MOVE_UNDER_PREFIX = "move-under:";
 // Every prop keeps its identity until this card changes, or each board update renders every row.
 const AgentChatCard = memo(function AgentChatCard(props: AgentChatCardProps) {
   const { thread } = props;
-  const project = useProject(scopeProjectRef(thread.environmentId, thread.projectId));
   const agent = threadAgentAppearance(thread.profileSnapshot, props.profiles);
   const moveTargets = agentMoveTargetsFor(thread, props.moveTargetIndex);
   const key = `${thread.environmentId}:${thread.id}`;
@@ -1099,29 +1092,17 @@ const AgentChatCard = memo(function AgentChatCard(props: AgentChatCardProps) {
         >
           <AgentAvatar icon={agent?.icon} color={agent?.color ?? null} size={nested ? 26 : 34} />
           <View className="min-w-0 flex-1">
-            <View className="flex-row items-center gap-1.5">
-              {!nested && project ? (
-                <ProjectFavicon
-                  environmentId={project.environmentId}
-                  projectTitle={project.title}
-                  workspaceRoot={project.workspaceRoot}
-                  faviconPath={project.faviconPath}
-                  projectIcon={project.projectIcon}
-                  size={14}
-                />
-              ) : null}
-              <Text
-                className={cn(
-                  "min-w-0 flex-1 font-t3-medium text-foreground",
-                  nested ? "text-sm" : "text-base",
-                  thread.settledAt !== null && "text-foreground-muted",
-                )}
-                numberOfLines={1}
-                ellipsizeMode="tail"
-              >
-                {thread.title}
-              </Text>
-            </View>
+            <Text
+              className={cn(
+                "font-t3-medium text-foreground",
+                nested ? "text-sm" : "text-base",
+                thread.settledAt !== null && "text-foreground-muted",
+              )}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {thread.title}
+            </Text>
             <View className="mt-1 flex-row items-center gap-1.5">
               {statusLabel ? (
                 <ThreadRowStatus

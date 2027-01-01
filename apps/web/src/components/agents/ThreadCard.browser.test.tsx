@@ -30,9 +30,6 @@ vi.mock("../../state/agentProfiles", () => ({
 vi.mock("../../state/scheduledTasks", () => ({
   useScheduledWakeThreadKeys: () => new Set<string>(),
 }));
-vi.mock("../ProjectFavicon", () => ({
-  ProjectFavicon: () => <span data-testid="project-favicon" />,
-}));
 vi.mock("../../lib/openPullRequestLink", () => ({ useOpenPrLink: () => openPrLink }));
 vi.mock("../ThreadStatusIndicators", () => ({
   useLinkedThreadPullRequest: () => null,
@@ -84,14 +81,12 @@ describe("agent card PR navigation", () => {
       } satisfies EnvironmentThreadShell;
       await using screen = await renderCard(<ThreadCard thread={thread} onContextMenu={vi.fn()} />);
       const { container } = screen;
-      // Collapsed card stays 2-line with inline project logo on line 1, keeping PRs + machine/repo inside the dropdown.
+      // Collapsed card stays 2-line without a project badge row or inline project icon, keeping PRs + machine/repo inside the dropdown.
       expect(container.querySelector(".agent-thread-project-row")).toBeNull();
       expect(container.querySelector(".agent-thread-project-badge")).toBeNull();
-      const projectIcon = container.querySelector<HTMLElement>(
-        ".agent-thread-headline .agent-thread-project-icon",
-      );
-      expect(projectIcon?.getAttribute("aria-label")).toBe("Project: Project");
-      expect(projectIcon?.querySelector('[data-testid="project-favicon"]')).not.toBeNull();
+      expect(
+        container.querySelector(".agent-thread-headline .agent-thread-project-icon"),
+      ).toBeNull();
       expect(container.querySelector(".agent-thread-prs-toggle")).toBeNull();
       expect(container.querySelector(".agent-thread-expanded-meta")).toBeNull();
       expect(container.querySelector(`a[href="${reference.url}"]`)).toBeNull();
@@ -216,11 +211,7 @@ describe("agent card linked chats", () => {
     );
     expect(summaryText.textContent).toBe("1 needs input · 1 running · 21 done");
     expect(container.querySelector(".agent-thread-project-row")).toBeNull();
-    expect(
-      container
-        .querySelector(".agent-thread-headline .agent-thread-project-icon")
-        ?.getAttribute("aria-label"),
-    ).toBe("Project: Project");
+    expect(container.querySelector(".agent-thread-headline .agent-thread-project-icon")).toBeNull();
     expect(titles()).toHaveLength(0);
     // Most urgent first, capped at five, the rest as +N; none of them sit inside the chevron toggle.
     expect(avatars().map((avatar) => avatar.getAttribute("aria-label"))).toEqual([
@@ -318,7 +309,7 @@ describe("agent card context menu and settle placement", () => {
     settledAt: null,
   } satisfies EnvironmentThreadShell;
 
-  it("renders agent, model, project icon, pin, and title inline on line 1 without a separate project row", async () => {
+  it("renders agent, model, pin, and title inline on line 1 without a project row or project icon", async () => {
     const captainThread = {
       ...topLevel,
       pinnedAt: "2026-09-10T00:00:00Z",
@@ -347,18 +338,16 @@ describe("agent card context menu and settle placement", () => {
       );
       const { container } = screen;
       expect(container.querySelector(".agent-thread-project-row")).toBeNull();
+      expect(container.querySelector(".agent-thread-project-badge")).toBeNull();
       const headline = container.querySelector(".agent-thread-headline")!;
       const classes = [...headline.children].map((child) => child.getAttribute("class") ?? "");
       expect(classes).toEqual([
         "agent-thread-agent-icon",
         "agent-thread-model",
-        "agent-thread-project-icon",
         expect.stringContaining("agent-thread-pin"),
         "agent-thread-title-text",
       ]);
-      expect(headline.querySelector(".agent-thread-project-icon")?.getAttribute("aria-label")).toBe(
-        "Project: Project",
-      );
+      expect(headline.querySelector(".agent-thread-project-icon")).toBeNull();
     } finally {
       mockProviders.value = [];
     }

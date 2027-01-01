@@ -702,11 +702,9 @@
 .agents-thread-view {
   height: 100%;
 }
-.agent-thread-model,
-.agent-thread-project-icon {
+.agent-thread-model {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   flex-shrink: 0;
   color: var(--muted-foreground);
 }
