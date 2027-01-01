@@ -35,9 +35,9 @@ import { useAtomValue } from "@effect/atom-react";
 import { useDraggable } from "@dnd-kit/core";
 import { AgentRunDragContext, agentChildDragId } from "./agentRunDrag";
 import { Link, useLocation } from "@tanstack/react-router";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { useProject } from "../../state/entities";
+import { useProject, useThreadShellSelector } from "../../state/entities";
 import { type McpGatewayProfile } from "@t3tools/contracts/settings";
 import { AgentIcon } from "./AgentIcon";
 import {
@@ -489,7 +489,11 @@ export const ThreadCard = memo(function ThreadCard({
   const machineKind = useEnvironmentMachineKind(thread.environmentId);
   const connected = useEnvironmentConnected(thread.environmentId);
   useNowMinute();
-  const timestamp = thread.latestUserMessageAt ?? thread.updatedAt;
+  const liveTimestamp = useThreadShellSelector(
+    scopeThreadRef(thread.environmentId, thread.id),
+    (shell) => (shell === null ? null : (shell.latestUserMessageAt ?? shell.updatedAt)),
+  );
+  const timestamp = liveTimestamp ?? thread.latestUserMessageAt ?? thread.updatedAt;
   const relativeTime = formatCompactRelativeTime(timestamp, m) || undefined;
   const { instanceId } = thread.modelSelection;
   const provider = useAtomValue(providersIgnoringCheckedAtAtom(thread.environmentId), (providers) =>

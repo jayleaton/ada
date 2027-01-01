@@ -2,7 +2,11 @@ import { useEffect, useSyncExternalStore } from "react";
 import { createAgentParentStore } from "@t3tools/client-runtime/state/agentBoard";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { useQuietThreadShells } from "../../state/entities";
+import {
+  readThreadShells,
+  subscribeThreadShells,
+  useQuietThreadShells,
+} from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -12,15 +16,25 @@ import { applyAgentParentOverrides } from "./agents.logic";
 const parentStore = createAgentParentStore();
 
 /**
- * Thread shells with pending parent changes applied (see applyAgentParentOverrides). They hold
- * through streaming ticks unless `live` is set, which search needs for current pull request terms.
+ * Visible quiet thread shells with pending parent changes applied (see
+ * applyAgentParentOverrides). Display arrangement holds through streaming ticks.
  */
-export function useAgentThreadShells(live: boolean): readonly EnvironmentThreadShell[] {
-  const shells = useQuietThreadShells(live);
+export function useAgentThreadShells(): readonly EnvironmentThreadShell[] {
+  const shells = useQuietThreadShells();
   const overrides = useSyncExternalStore(parentStore.subscribe, parentStore.getSnapshot);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- acknowledges shared optimistic links only after streamed server shells confirm the persisted parent
-  useEffect(() => parentStore.acknowledge(shells, overrides), [shells, overrides]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- acknowledges shared optimistic links once complete streamed server shells confirm them, including chats the tag filter hides
+  useEffect(() => {
+    if (overrides.size === 0) return;
+    const acknowledge = () => parentStore.acknowledge(readThreadShells(), overrides);
+    acknowledge();
+    return subscribeThreadShells(acknowledge);
+  }, [overrides]);
   return applyAgentParentOverrides(shells, overrides);
+}
+
+/** Complete live shells with pending parent changes, for action-time rules that reach hidden chats. */
+export function readAgentThreadShells(): readonly EnvironmentThreadShell[] {
+  return applyAgentParentOverrides(readThreadShells(), parentStore.getSnapshot());
 }
 
 /**

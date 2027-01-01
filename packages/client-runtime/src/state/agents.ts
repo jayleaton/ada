@@ -48,6 +48,23 @@ export function groupAgentThreads(
 }
 
 /**
+ * Unsettled chats that show on the Agents board, counted per agent and in total.
+ * Ordinary chats without an agent are left out; threads of a removed agent still
+ * count in the total.
+ */
+export function countActiveAgentThreads(threads: readonly EnvironmentThreadShell[]) {
+  let total = 0;
+  const byProfile = new Map<string, number>();
+  for (const thread of threads) {
+    const profileId = thread.profileSnapshot?.profileId;
+    if (!profileId || thread.settledAt !== null) continue;
+    total += 1;
+    byProfile.set(profileId, (byProfile.get(profileId) ?? 0) + 1);
+  }
+  return { total, byProfile };
+}
+
+/**
  * Work outside a run's own turn: "working" while a run under it is doing its
  * work, "waiting" while the only thing left is a future wake, such as a
  * scheduled run or a child waiting on checks. See selectAgentRunPendingWork.
@@ -134,13 +151,25 @@ export function excludePinnedAgentThreads<T extends { environmentId: string; id:
   return threads.filter((thread) => !pinnedKeys.has(threadKey(thread)));
 }
 
-/** Move within the displayed active stack, retaining hidden threads' reserved keys. */
-export function planAgentThreadMove(
+/** Board rows from a roster captured earlier that are still visible now. */
+export function selectVisibleAgentThreads<T extends { environmentId: string; id: string }>(
+  members: readonly T[],
+  visibleKeys: ReadonlySet<string>,
+): readonly T[] {
+  return members.filter((thread) => visibleKeys.has(threadKey(thread)));
+}
+
+type AgentThreadMovePlan = ReadonlyArray<{
+  readonly thread: EnvironmentThreadShell;
+  readonly orderKey: string;
+}>;
+
+/** Both adjacent moves from one sorted active stack, retaining hidden threads' reserved keys. */
+export function planAgentThreadMoves(
   visible: readonly EnvironmentThreadShell[],
   all: readonly EnvironmentThreadShell[],
   moved: EnvironmentThreadShell,
-  direction: "up" | "down",
-) {
+): { readonly up: AgentThreadMovePlan | null; readonly down: AgentThreadMovePlan | null } {
   const active = sortActiveThreadsByOrderKey(
     visible.filter((thread) => thread.settledAt === null && thread.pinnedAt == null),
   );
@@ -148,16 +177,28 @@ export function planAgentThreadMove(
   const orderedIds = active.map(threadKey);
   const movedId = threadKey(moved);
   const from = orderedIds.indexOf(movedId);
-  const to = from + (direction === "up" ? -1 : 1);
-  if (from < 0 || to < 0 || to >= orderedIds.length) return null;
-  orderedIds.splice(from, 1);
-  orderedIds.splice(to, 0, movedId);
-  const plan = planPinnedReorder({
-    orderedIds,
-    keysById: new Map(all.map((thread) => [threadKey(thread), thread.activeOrderKey])),
-    movedId,
-  });
-  return plan?.map(({ id, orderKey }) => ({ thread: byId.get(id)!, orderKey })) ?? null;
+  if (from < 0) return { up: null, down: null };
+  const keysById = new Map(all.map((thread) => [threadKey(thread), thread.activeOrderKey]));
+  const plan = (direction: "up" | "down"): AgentThreadMovePlan | null => {
+    const to = from + (direction === "up" ? -1 : 1);
+    if (to < 0 || to >= orderedIds.length) return null;
+    const reordered = orderedIds.slice();
+    reordered.splice(from, 1);
+    reordered.splice(to, 0, movedId);
+    const assignments = planPinnedReorder({ orderedIds: reordered, keysById, movedId });
+    return assignments?.map(({ id, orderKey }) => ({ thread: byId.get(id)!, orderKey })) ?? null;
+  };
+  return { up: plan("up"), down: plan("down") };
+}
+
+/** Move within the displayed active stack, retaining hidden threads' reserved keys. */
+export function planAgentThreadMove(
+  visible: readonly EnvironmentThreadShell[],
+  all: readonly EnvironmentThreadShell[],
+  moved: EnvironmentThreadShell,
+  direction: "up" | "down",
+) {
+  return planAgentThreadMoves(visible, all, moved)[direction];
 }
 
 type AgentRun = Pick<
@@ -319,7 +360,9 @@ export function nestAgentRuns<T extends AgentRun>(input: {
   for (const run of runByKey.values()) {
     if (resolveAnchor(run, new Set()) === null) continue;
     const parentKey = parentKeyOf(run)!;
-    childrenByParent.set(parentKey, [...(childrenByParent.get(parentKey) ?? []), run]);
+    const siblings = childrenByParent.get(parentKey);
+    if (siblings) siblings.push(run);
+    else childrenByParent.set(parentKey, [run]);
   }
   const needsUser = (run: T): boolean =>
     input.needsUser?.(run) === true || (childrenByParent.get(threadKey(run)) ?? []).some(needsUser);
@@ -613,11 +656,20 @@ export interface AgentMoveTargetIndex {
   })[];
 }
 
-function indexAgentMoveTargets(
-  topLevel: readonly EnvironmentThreadShell[],
-  all: readonly AgentRunLink[],
+/** Parent key by chat key for the complete set of runs. */
+export function agentRunParentKeys(
+  runs: ReadonlyArray<
+    Pick<AgentRunLink, "environmentId" | "id" | "parentThreadId" | "parentEnvironmentId">
+  >,
+): ReadonlyMap<string, string | null> {
+  return new Map(runs.map((run) => [threadKey(run), agentRunParentKey(run)]));
+}
+
+/** Builds the "Move under" index from visible candidates and complete parent keys. */
+export function agentMoveTargetIndex(
+  topLevel: readonly Pick<EnvironmentThreadShell, "environmentId" | "id" | "title">[],
+  parentKeys: ReadonlyMap<string, string | null>,
 ): AgentMoveTargetIndex {
-  const parentKeys = new Map(all.map((run) => [threadKey(run), agentRunParentKey(run)]));
   const targets = topLevel.map((run) => {
     const key = threadKey(run);
     const ancestorKeys: string[] = [];
@@ -631,6 +683,27 @@ function indexAgentMoveTargets(
     return { key, title: run.title, ancestorKeys };
   });
   return { targets };
+}
+
+/** Applies pending parent changes to complete parent keys, keeping the input when unchanged. */
+export function applyAgentParentOverridesToParentKeys(
+  parentKeys: ReadonlyMap<string, string | null>,
+  overrides: ReadonlyMap<string, AgentParentOverride>,
+): ReadonlyMap<string, string | null> {
+  if (overrides.size === 0) return parentKeys;
+  const next = new Map(parentKeys);
+  let changed = false;
+  for (const [key, override] of overrides) {
+    const parentKey =
+      override.parentThreadId === null
+        ? null
+        : `${override.parentEnvironmentId ?? key.slice(0, key.indexOf(":"))}:${override.parentThreadId}`;
+    if (next.get(key) !== parentKey) {
+      next.set(key, parentKey);
+      changed = true;
+    }
+  }
+  return changed ? next : parentKeys;
 }
 
 const sameMoveTargets = (left: AgentMoveTargetIndex, right: AgentMoveTargetIndex): boolean =>
@@ -650,8 +723,11 @@ const sameMoveTargets = (left: AgentMoveTargetIndex, right: AgentMoveTargetIndex
  */
 export function createAgentMoveTargetIndexer() {
   let held: AgentMoveTargetIndex = { targets: [] };
-  return (topLevel: readonly EnvironmentThreadShell[], all: readonly AgentRunLink[]) => {
-    const next = indexAgentMoveTargets(topLevel, all);
+  return (
+    topLevel: readonly EnvironmentThreadShell[],
+    parentKeys: ReadonlyMap<string, string | null>,
+  ) => {
+    const next = agentMoveTargetIndex(topLevel, parentKeys);
     if (!sameMoveTargets(held, next)) held = next;
     return held;
   };
@@ -668,6 +744,16 @@ export function agentMoveTargetsFor(
     (target) =>
       target.key !== key && target.key !== currentParent && !target.ancestorKeys.includes(key),
   );
+}
+
+/** The run at `targetKey`, if `child` may still link under it in `all` now. */
+export function agentRunLinkTarget<T extends AgentRunLink>(
+  child: AgentRunLink,
+  targetKey: string,
+  all: readonly T[],
+): T | null {
+  if (!agentRunLinkTargets(child, all).has(targetKey)) return null;
+  return all.find((run) => threadKey(run) === targetKey) ?? null;
 }
 
 /** Why `child` cannot link under `target`, a card agentRunLinkTargets left out. */

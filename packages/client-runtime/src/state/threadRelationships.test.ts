@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 
 import {
   deriveThreadRelationshipGraph,
   immediateThreadRelationships,
   resolveMergeBackTargetThreadId,
+  countThreadChildChats,
   selectLatestSubagentsByChildThread,
   threadChildChats,
   threadRelationshipRowStatus,
@@ -27,7 +28,7 @@ describe("thread relationships", () => {
       id: ThreadId,
       fields: {
         parentThreadId?: ThreadId | null;
-        parentEnvironmentId?: string;
+        parentEnvironmentId?: EnvironmentId;
         parentRelationship?: "child" | "subagent" | null;
         spawnedBy?: ThreadId;
         createdAt?: string;
@@ -37,8 +38,9 @@ describe("thread relationships", () => {
       status: "running",
       createdAt: DateTime.makeUnsafe(fields.createdAt ?? "2026-10-01T00:00:00.000Z"),
       lineage: {
+        rootThreadId: id,
         parentThreadId: fields.spawnedBy ?? null,
-        relationshipToParent: fields.spawnedBy ? "subagent" : null,
+        relationshipToParent: fields.spawnedBy ? ("subagent" as const) : null,
       },
       forkedFrom: null,
       ...(fields.parentThreadId === undefined ? {} : { parentThreadId: fields.parentThreadId }),
@@ -116,7 +118,9 @@ describe("thread relationships", () => {
     });
 
     it("lists a child chat on another environment under its parent, as the board nests it", () => {
-      const scoped = (environmentId: string, thread: ReturnType<typeof shell>) => ({
+      const machineA = EnvironmentId.make("machine-a");
+      const machineB = EnvironmentId.make("machine-b");
+      const scoped = (environmentId: EnvironmentId, thread: ReturnType<typeof shell>) => ({
         ...thread,
         environmentId,
         parentThreadId: thread.parentThreadId ?? null,
@@ -124,36 +128,75 @@ describe("thread relationships", () => {
         createdAt: DateTime.formatIso(thread.createdAt),
       });
       const threads = [
-        scoped("machine-a", shell(captain)),
+        scoped(machineA, shell(captain)),
         // Doug runs on machine B, parented to Captain on machine A.
         scoped(
-          "machine-b",
+          machineB,
           shell(doug, {
             parentThreadId: captain,
-            parentEnvironmentId: "machine-a",
+            parentEnvironmentId: machineA,
             parentRelationship: "child",
           }),
         ),
         // Same thread id on machine B without a remote parent is B's own child.
-        scoped("machine-b", shell(cody, { parentThreadId: captain, parentRelationship: "child" })),
+        scoped(machineB, shell(cody, { parentThreadId: captain, parentRelationship: "child" })),
         // A remote subagent link is never a child chat.
         scoped(
-          "machine-b",
+          machineB,
           shell(helper, {
             parentThreadId: captain,
-            parentEnvironmentId: "machine-a",
+            parentEnvironmentId: machineA,
             parentRelationship: "subagent",
             spawnedBy: captain,
           }),
         ),
       ];
-      const childIds = (environmentId: string) =>
-        threadChildChats(threads as never, {
-          environmentId: environmentId as never,
+      const childIds = (environmentId: EnvironmentId) =>
+        threadChildChats(threads, {
+          environmentId,
           threadId: captain,
         }).map((thread) => `${thread.environmentId}:${thread.id}`);
-      expect(childIds("machine-a")).toEqual(["machine-b:doug"]);
-      expect(childIds("machine-b")).toEqual(["machine-b:cody"]);
+      expect(childIds(machineA)).toEqual(["machine-b:doug"]);
+      expect(childIds(machineB)).toEqual(["machine-b:cody"]);
+      expect(
+        countThreadChildChats(
+          threads,
+          { environmentId: machineA, threadId: captain },
+          (thread) => thread.id === doug,
+        ),
+      ).toEqual({ total: 1, working: 1 });
+    });
+
+    it("counts direct children and working states without sorting rows", () => {
+      const local = EnvironmentId.make("local");
+      const parent = { environmentId: local, threadId: captain };
+      const scopedChild = (id: ThreadId, relationship: "child" | "subagent" = "child") => ({
+        id,
+        environmentId: local,
+        parentThreadId: captain,
+        parentEnvironmentId: null,
+        parentRelationship: relationship,
+        lineage: {
+          rootThreadId: captain,
+          parentThreadId: captain,
+          relationshipToParent: null,
+        },
+        createdAt: "2026-10-01T00:00:00.000Z",
+      });
+      const threads = [
+        scopedChild(doug),
+        scopedChild(cody),
+        scopedChild(randy),
+        scopedChild(helper, "subagent"),
+      ];
+      expect(countThreadChildChats(threads, parent, () => true)).toEqual({
+        total: 3,
+        working: 3,
+      });
+      expect(countThreadChildChats(threads, parent, (thread) => thread.id === doug)).toEqual({
+        total: 3,
+        working: 1,
+      });
     });
   });
 

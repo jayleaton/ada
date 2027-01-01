@@ -22,8 +22,8 @@ import { useAgentsPaneWidths } from "./useAgentsPaneWidths";
 import { RightPanelResizeHandle } from "../preview/RightPanelResizeHandle";
 import {
   agentRunParentKey,
+  countActiveAgentThreads,
   createAgentsBoardSelector,
-  groupAgentThreads,
   selectAgentSidebarThreads,
   selectAgentRunPendingWork,
   type AgentCardChildren,
@@ -36,9 +36,6 @@ import { THREAD_LIST_SETTLED_PAGE_COUNT } from "@t3tools/client-runtime/state/th
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
 
 const agentFilterSchema = Schema.NullOr(Schema.String);
-
-const countActive = (threads: readonly EnvironmentThreadShell[]) =>
-  threads.filter((thread) => thread.settledAt === null).length;
 
 /** The Settled shelf: older settled chats load in pages as it grows. */
 interface AgentSettledShelf {
@@ -62,7 +59,6 @@ function AgentThreadList({
   childWorkByKey,
   pendingWork,
   runByKey,
-  all,
 }: {
   profiles: readonly McpGatewayProfile[];
   threads: readonly EnvironmentThreadShell[];
@@ -72,7 +68,6 @@ function AgentThreadList({
   /** The statuses of each card's own children; see createAgentsBoardSelector. */
   childWorkByKey: ReadonlyMap<string, ReadonlyMap<string, AgentRunPendingWork>>;
   pendingWork: ReadonlyMap<string, AgentRunPendingWork>;
-  all: readonly EnvironmentThreadShell[];
   runByKey: ReadonlyMap<string, EnvironmentThreadShell>;
   onContextMenu: AgentRunContextMenu;
   onSettleAction: (thread: EnvironmentThreadShell) => void;
@@ -105,7 +100,7 @@ function AgentThreadList({
     </LinkableAgentCard>
   );
   return (
-    <AgentRunDragArea active={threads} all={all}>
+    <AgentRunDragArea active={threads} runByKey={runByKey}>
       <div className="agent-thread-list">
         {pinned.length > 0 && (
           <div className="agent-pinned" aria-label="Pinned chats">
@@ -209,16 +204,13 @@ export function AgentsBoard() {
   const onSettleAction = useAgentThreadSettleAction();
   const [selectBoard] = useState(createAgentsBoardSelector);
   // Pending parent changes show at once (see useSetAgentRunParent).
-  const threads = useAgentThreadShells(query.trim().length > 0);
+  const threads = useAgentThreadShells();
 
   // React Compiler caches these only while no hook call sits between uses of `threads`.
   // Delegated tasks live in the thread details' Lineage section, never this roster.
   const sidebarThreads = selectAgentSidebarThreads(threads);
-  const { groups, orphaned } = groupAgentThreads(profiles, sidebarThreads);
-  const allThreads = [...groups.values(), orphaned].flat();
-  const activeByProfile = new Map(
-    [...groups].map(([profileId, group]) => [profileId, countActive(group)]),
-  );
+  const { total: activeTotal, byProfile: activeByProfile } =
+    countActiveAgentThreads(sidebarThreads);
   // Every chat, subagents included: children and subagents both keep a parent busy.
   const pendingWork = selectAgentRunPendingWork(threads, scheduledWakeKeys);
   const runByKey = new Map(
@@ -240,7 +232,7 @@ export function AgentsBoard() {
   const visible = [...active, ...shownSettled];
 
   useOlderSettledShelfGrowth(settledShelf, listedSettled);
-  const onThreadContextMenu = useAgentThreadContextMenu(visible, threads);
+  const onThreadContextMenu = useAgentThreadContextMenu(visible);
   return (
     <div className="agents-page" data-thread-selected={selected}>
       <AgentsTopbar query={query} onQueryChange={setQuery} />
@@ -255,7 +247,7 @@ export function AgentsBoard() {
         <AgentsRail
           filter={filter}
           onFilterChange={setFilter}
-          activeTotal={countActive(allThreads)}
+          activeTotal={activeTotal}
           activeByProfile={activeByProfile}
         />
         <section className="agents-threads" aria-label="Threads">
@@ -279,7 +271,6 @@ export function AgentsBoard() {
           )}
           <AgentThreadList
             threads={active}
-            all={threads}
             pinned={pinned}
             settledShelf={{
               threads: shownSettled,

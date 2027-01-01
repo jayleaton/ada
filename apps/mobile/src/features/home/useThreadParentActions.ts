@@ -1,5 +1,8 @@
 import { createAgentParentStore } from "@t3tools/client-runtime/state/agentBoard";
-import { applyAgentParentOverrides } from "@t3tools/client-runtime/state/agents";
+import {
+  applyAgentParentOverrides,
+  type AgentParentOverride,
+} from "@t3tools/client-runtime/state/agents";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import * as Cause from "effect/Cause";
 import * as Haptics from "expo-haptics";
@@ -7,6 +10,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { useStableCallback } from "../../lib/useStableCallback";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { readThreadShells, subscribeThreadShells } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { parentRejection } from "./agent-parenting";
 import * as Dialog from "../../components/ui/Dialog";
@@ -22,12 +26,20 @@ export function useThreadParentActions(threads: readonly EnvironmentThreadShell[
   });
   const [store] = useState(createAgentParentStore);
   const pending = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops optimistic links from the store once the streamed server shells show them
-  useEffect(() => store.acknowledge(threads, pending), [store, threads, pending]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops optimistic links from the store once complete streamed server shells show them, including chats the tag filter hides
+  useEffect(() => {
+    if (pending.size === 0) return;
+    const acknowledge = () => store.acknowledge(readThreadShells(), pending);
+    acknowledge();
+    return subscribeThreadShells(acknowledge);
+  }, [store, pending]);
+  const readThreadGraph = useStableCallback(() =>
+    applyAgentParentOverrides(readThreadShells(), store.getSnapshot()),
+  );
 
   const setParent = useStableCallback(
     async (child: EnvironmentThreadShell, parent: EnvironmentThreadShell | null) => {
-      const rejection = parent && parentRejection(child, parent, threads);
+      const rejection = parent && parentRejection(child, parent, readThreadGraph());
       if (rejection) {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         Dialog.alert("Can't move chat", rejection);
@@ -49,5 +61,6 @@ export function useThreadParentActions(threads: readonly EnvironmentThreadShell[
   );
 
   const displayed = useMemo(() => applyAgentParentOverrides(threads, pending), [threads, pending]);
-  return { threads: displayed, setParent };
+  const parentOverrides: ReadonlyMap<string, AgentParentOverride> = pending;
+  return { threads: displayed, setParent, readThreadGraph, parentOverrides };
 }

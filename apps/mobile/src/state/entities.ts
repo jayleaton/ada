@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { agentRunParentKeys } from "@t3tools/client-runtime/state/agents";
 import { deriveReportedModelSelection } from "@t3tools/client-runtime/state/thread-execution";
 
 import { appAtomRegistry } from "./atom-registry";
@@ -22,6 +23,7 @@ import {
 } from "@t3tools/shared/threadLinks";
 import { relabelThreadLinks } from "@t3tools/shared/threadLinksCopy";
 import * as Schema from "effect/Schema";
+import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { msg, useGT, useMessages } from "gt-react-native";
@@ -133,6 +135,31 @@ export function useQuietThreadShells(): ReadonlyArray<EnvironmentThreadShell> {
   return useAtomValue(environmentThreadShells.quietThreadShellsAtom);
 }
 
+// Complete quiet shells held through streaming ticks, including tag-hidden chats whose
+// ancestry still decides which visible chats a card may move under.
+const completeQuietThreadShellsAtom = quietThreadShellList(
+  environmentThreadShells.threadShellsAtom,
+);
+const agentMoveTargetParentKeysAtom = Atom.make((get): ReadonlyMap<string, string | null> => {
+  const next = agentRunParentKeys(
+    get(completeQuietThreadShellsAtom).filter((thread) => thread.archivedAt === null),
+  );
+  const previous = Option.getOrNull(get.self<ReadonlyMap<string, string | null>>());
+  if (
+    previous !== null &&
+    previous.size === next.size &&
+    [...next].every(([key, parentKey]) => previous.has(key) && previous.get(key) === parentKey)
+  ) {
+    return previous;
+  }
+  return next;
+}).pipe(Atom.withLabel("mobile-agent-move-target-parent-keys"));
+
+/** Complete parent links for menu ancestry, held while parent links stay equal. */
+export function useAgentMoveTargetParentKeys(): ReadonlyMap<string, string | null> {
+  return useAtomValue(agentMoveTargetParentKeysAtom);
+}
+
 // Only the scheduled task destination screen reads this, so it reseeds from live rows on each open.
 const destinationThreadShellsAtom = quietThreadShellList(
   environmentThreadShells.visibleThreadShellsAtom,
@@ -157,6 +184,15 @@ export function usePaletteThreadShells(): ReadonlyArray<EnvironmentThreadShell> 
 
 export function readThreadShell(ref: ScopedThreadRef): EnvironmentThreadShell | null {
   return appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref));
+}
+
+/** Complete live shells, including chats the tag filter hides, for action-time rules. */
+export function readThreadShells(): ReadonlyArray<EnvironmentThreadShell> {
+  return appAtomRegistry.get(environmentThreadShells.threadShellsAtom);
+}
+
+export function subscribeThreadShells(listener: () => void): () => void {
+  return appAtomRegistry.subscribe(environmentThreadShells.threadShellsAtom, listener);
 }
 
 /** Tasks linked environments run for a listed thread, by thread key; lists show them under it. */

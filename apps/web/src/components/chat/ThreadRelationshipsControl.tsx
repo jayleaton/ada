@@ -20,6 +20,7 @@ import {
   threadRelationshipRowStatus,
   orderWebThreadLineageRows,
   resolveMergeBackTargetThreadId,
+  countThreadChildChats,
   threadChildChats,
   selectLatestSubagentsByChildThread,
   type ThreadRelationshipEdge,
@@ -41,6 +42,7 @@ import {
   type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ServerProvider } from "@t3tools/contracts/server";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { deriveSubagentElapsedMs } from "@t3tools/shared/orchestrationTiming";
 import * as Arr from "effect/Array";
 import * as DateTime from "effect/DateTime";
@@ -72,8 +74,8 @@ import {
   useProjects,
   useQuietThreadProjection,
   useQuietThreadShellSelector,
+  useQuietThreadShells,
   useThreadRelationshipShells,
-  useVisibleThreadShells,
   useReopenedRemoteTasks,
   useHiddenThreadKeys,
   useAnyEnvironmentHiding,
@@ -129,6 +131,7 @@ import {
 
 const THREAD_LINEAGE_INITIAL_COUNT = 6;
 const THREAD_LINEAGE_PAGE_COUNT = 12;
+const WORKING_CHILD_CHAT_STATUSES = new Set(["preparing", "starting", "running", "waiting"]);
 
 function resolveThreadLineageWindow<Row>(
   rows: ReadonlyArray<Row>,
@@ -340,75 +343,78 @@ export function ThreadChildChatsPanel(props: {
   readonly threadId: ThreadId;
 }) {
   const navigate = useNavigate();
-  const threadShells = useVisibleThreadShells();
+  const threadShells = useQuietThreadShells();
   const profiles = useAgentProfiles();
   const [visibleCount, setVisibleCount] = useState(THREAD_LINEAGE_INITIAL_COUNT);
   const [collapsed, setCollapsed] = useThreadDetailsSectionCollapsed("children");
-  // Shells from every environment: a child on another machine nests here too.
-  const children = threadChildChats(threadShells, {
+  const isWorking = (child: EnvironmentThreadShell) =>
+    WORKING_CHILD_CHAT_STATUSES.has(child.source.activityRunStatus ?? child.source.status);
+  const parent = {
     environmentId: props.environmentId,
     threadId: props.threadId,
-  });
-  if (children.length === 0) return null;
-  const { visibleRows, hiddenCount } = resolveThreadLineageWindow(children, visibleCount);
-  const working = children.filter(({ source }) =>
-    ["preparing", "starting", "running", "waiting"].includes(
-      source.activityRunStatus ?? source.status,
-    ),
-  ).length;
+  };
+  // Shells from every environment: a child on another machine nests here too.
+  const children = collapsed ? null : threadChildChats(threadShells, parent);
+  const counts = collapsed ? countThreadChildChats(threadShells, parent, isWorking) : null;
+  const total = children?.length ?? counts?.total ?? 0;
+  if (total === 0) return null;
+  const working = children ? children.filter(isWorking).length : (counts?.working ?? 0);
+  const window = children ? resolveThreadLineageWindow(children, visibleCount) : null;
   return (
     <ThreadDetailsSection
       headingId="thread-details-children-heading"
-      title={working > 0 ? `Children · ${working} working` : `Children · ${children.length}`}
+      title={working > 0 ? `Children · ${working} working` : `Children · ${total}`}
       collapsed={collapsed}
       onCollapsedChange={setCollapsed}
       data-thread-children-panel
     >
-      <ThreadLineageRowList
-        hiddenCount={hiddenCount}
-        onShowMore={() => setVisibleCount((count) => count + THREAD_LINEAGE_PAGE_COUNT)}
-      >
-        {visibleRows.map((child) => {
-          const status =
-            child.settledAt != null
-              ? null
-              : (child.source.activityRunStatus ?? child.source.status);
-          const statusLabel =
-            child.settledAt != null ? "Settled" : threadRelationshipStatusLabel(status);
-          const profileName =
-            (child.profileSnapshot?.profileId === undefined
-              ? undefined
-              : profiles.find((profile) => profile.profileId === child.profileSnapshot?.profileId)
-                  ?.name) ?? child.profileSnapshot?.profileName;
-          return (
-            <li
-              key={scopedThreadKey(scopeThreadRef(child.environmentId, child.id))}
-              className="group flex h-8 items-center rounded-lg"
-            >
-              <ThreadDetailsControl
-                size="sm"
-                variant="ghost"
-                part="row"
-                aria-label={`${child.title} ${statusLabel}`}
-                onClick={() =>
-                  void navigate({
-                    to: "/$environmentId/$threadId",
-                    params: buildThreadRouteParams(scopeThreadRef(child.environmentId, child.id)),
-                  })
-                }
+      {window ? (
+        <ThreadLineageRowList
+          hiddenCount={window.hiddenCount}
+          onShowMore={() => setVisibleCount((count) => count + THREAD_LINEAGE_PAGE_COUNT)}
+        >
+          {window.visibleRows.map((child) => {
+            const status =
+              child.settledAt != null
+                ? null
+                : (child.source.activityRunStatus ?? child.source.status);
+            const statusLabel =
+              child.settledAt != null ? "Settled" : threadRelationshipStatusLabel(status);
+            const profileName =
+              (child.profileSnapshot?.profileId === undefined
+                ? undefined
+                : profiles.find((profile) => profile.profileId === child.profileSnapshot?.profileId)
+                    ?.name) ?? child.profileSnapshot?.profileName;
+            return (
+              <li
+                key={scopedThreadKey(scopeThreadRef(child.environmentId, child.id))}
+                className="group flex h-8 items-center rounded-lg"
               >
-                <ThreadRelationshipIcon fallbackIcon={CornerDownRightIcon} status={status} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-left text-sm font-medium leading-4 text-foreground/85">
-                    {profileName ? `${profileName} · ${child.title}` : child.title}
+                <ThreadDetailsControl
+                  size="sm"
+                  variant="ghost"
+                  part="row"
+                  aria-label={`${child.title} ${statusLabel}`}
+                  onClick={() =>
+                    void navigate({
+                      to: "/$environmentId/$threadId",
+                      params: buildThreadRouteParams(scopeThreadRef(child.environmentId, child.id)),
+                    })
+                  }
+                >
+                  <ThreadRelationshipIcon fallbackIcon={CornerDownRightIcon} status={status} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-left text-sm font-medium leading-4 text-foreground/85">
+                      {profileName ? `${profileName} · ${child.title}` : child.title}
+                    </span>
                   </span>
-                </span>
-                <span className="shrink-0 text-2xs text-muted-foreground">{statusLabel}</span>
-              </ThreadDetailsControl>
-            </li>
-          );
-        })}
-      </ThreadLineageRowList>
+                  <span className="shrink-0 text-2xs text-muted-foreground">{statusLabel}</span>
+                </ThreadDetailsControl>
+              </li>
+            );
+          })}
+        </ThreadLineageRowList>
+      ) : null}
     </ThreadDetailsSection>
   );
 }

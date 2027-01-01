@@ -226,27 +226,49 @@ type ChildChatShell = Pick<
   | "createdAt"
 >;
 
-/**
- * Child chats directly under `parent`, oldest first. A child may live on
+type ChildChatParent = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+
+const childChatParentKey = (parent: ChildChatParent) =>
+  `${parent.environmentId}:${parent.threadId}`;
+
+function isChildChatOf<T extends ChildChatShell>(thread: T, parentKey: string): boolean {
+  return agentRunParentKey(thread) === parentKey && threadParentRelationship(thread) === "child";
+}
+
+/** Child chats directly under `parent`, oldest first. A child may live on
  * another environment than its parent, as on the Agents board, so callers pass
  * shells from every environment.
  */
 export function threadChildChats<T extends ChildChatShell>(
   threads: ReadonlyArray<T>,
-  parent: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId },
+  parent: ChildChatParent,
 ): ReadonlyArray<T> {
-  const parentKey = `${parent.environmentId}:${parent.threadId}`;
+  const parentKey = childChatParentKey(parent);
   return threads
-    .filter(
-      (thread) =>
-        agentRunParentKey(thread) === parentKey && threadParentRelationship(thread) === "child",
-    )
+    .filter((thread) => isChildChatOf(thread, parentKey))
     .sort(
       (left, right) =>
         left.createdAt.localeCompare(right.createdAt) ||
         left.environmentId.localeCompare(right.environmentId) ||
         (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
     );
+}
+
+/** Counts direct children without sorting or building rows, for a collapsed header. */
+export function countThreadChildChats<T extends ChildChatShell>(
+  threads: ReadonlyArray<T>,
+  parent: ChildChatParent,
+  isWorking: (thread: T) => boolean,
+): { readonly total: number; readonly working: number } {
+  const parentKey = childChatParentKey(parent);
+  let total = 0;
+  let working = 0;
+  for (const thread of threads) {
+    if (!isChildChatOf(thread, parentKey)) continue;
+    total += 1;
+    if (isWorking(thread)) working += 1;
+  }
+  return { total, working };
 }
 
 export function threadRelationshipRowStatus(

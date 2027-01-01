@@ -5,17 +5,22 @@ import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { v2ThreadShell } from "./agents.testFixtures.ts";
 import * as DateTime from "effect/DateTime";
 import {
+  countActiveAgentThreads,
+  planAgentThreadMoves,
   planAgentThreadMove,
   resolveAgentRunStatus,
   groupAgentThreads,
   selectAgentWorkspaceThreads,
+  selectVisibleAgentThreads,
   selectPinnedAgentThreads,
   excludePinnedAgentThreads,
   resolveAgentTaskProject,
   nestAgentRuns,
   selectAgentSidebarThreads,
+  agentRunLinkTarget,
   agentRunLinkTargets,
   agentRunParentKey,
+  agentRunParentKeys,
   agentRunDropZone,
   agentRunReorderOver,
   applyAgentParentOverrides,
@@ -74,6 +79,25 @@ describe("agent thread grouping", () => {
     expect(result.orphaned).toEqual([orphan]);
     expect(old.modelSelection.model).toBe("old-gpt");
     expect(groupAgentThreads([], [old]).orphaned).toEqual([old]);
+  });
+
+  it("counts unsettled chats per agent and in total, including removed agents", () => {
+    const active = thread("active", "write");
+    const done = thread("done", "write", "2026-09-06T01:00:00.000Z");
+    const removed = thread("removed", "removed");
+    const remote = {
+      ...thread("remote", "review"),
+      environmentId: EnvironmentId.make("remote"),
+    };
+    const ordinary = thread("ordinary", null);
+    expect(countActiveAgentThreads([active, done, removed, remote, ordinary])).toEqual({
+      total: 3,
+      byProfile: new Map([
+        ["write", 1],
+        ["removed", 1],
+        ["review", 1],
+      ]),
+    });
   });
 });
 
@@ -250,6 +274,39 @@ describe("agent active card order", () => {
     ).toEqual(["remote", "local"]);
     expect(planAgentThreadMove(items, items, pinned, "down")).toBeNull();
   });
+
+  it("plans both adjacent moves from one stack and keeps hidden order keys reserved", () => {
+    const items = [older, newer];
+    const plainDown = planAgentThreadMoves(items, items, newer).down!;
+    const reservedKey = plainDown.find(({ thread: item }) => item.id === newer.id)!.orderKey;
+    expect(plainDown.map(({ orderKey }) => orderKey)).toContain(reservedKey);
+    const hidden = {
+      ...thread("hidden", "write"),
+      activeOrderKey: reservedKey,
+    };
+    const moves = planAgentThreadMoves(items, [...items, hidden], older);
+    expect(moves.up?.map(({ thread: item }) => item.id)).toEqual(["older", "newer"]);
+    expect(moves.down).toBeNull();
+    const fromNewer = planAgentThreadMoves(items, [...items, hidden], newer);
+    expect(fromNewer.up).toBeNull();
+    expect(fromNewer.down?.map(({ thread: item }) => item.id)).toEqual(["older", "newer"]);
+    expect(fromNewer.down?.some(({ orderKey }) => orderKey === reservedKey)).toBe(false);
+  });
+
+  it("drops a row hidden after the menu opened while keeping hidden order keys reserved", () => {
+    const hidden = {
+      ...thread("hidden", "write"),
+      activeOrderKey: "n",
+    };
+    const members = [older, newer];
+    const stillVisible = selectVisibleAgentThreads(members, new Set(["local:newer"]));
+    expect(stillVisible.map(({ id }) => id)).toEqual(["newer"]);
+    expect(planAgentThreadMoves(stillVisible, [...members, hidden], older)).toEqual({
+      up: null,
+      down: null,
+    });
+    expect(planAgentThreadMoves(stillVisible, [...members, hidden], newer).down).toBeNull();
+  });
 });
 
 describe("nestAgentRuns", () => {
@@ -335,6 +392,24 @@ describe("nestAgentRuns", () => {
     });
     expect(ids(nested.lists.active)).toEqual(["tests"]);
     expect(nested.childrenByKey.size).toBe(0);
+  });
+
+  it("nests a wide sibling family in newest-first order", () => {
+    const start = DateTime.makeUnsafe("2026-09-25T00:00:00.000Z");
+    const children = Array.from({ length: 250 }, (_, index) => ({
+      ...run(`child-${String(index).padStart(3, "0")}`, "coordinator"),
+      createdAt: DateTime.formatIso(DateTime.add(start, { seconds: index })),
+    }));
+    const nested = nestAgentRuns({
+      lists: { pinned: [], active: [coordinator, ...children], settled: [] },
+      all: [coordinator, ...children],
+    });
+    expect(ids(nested.lists.active)).toEqual(["coordinator"]);
+    const live = nested.childrenByKey.get("local:coordinator")?.live ?? [];
+    expect(live.map(({ thread: child }) => child.id)).toEqual(
+      children.map((child) => child.id).toReversed(),
+    );
+    expect(live.every((child) => child.depth === 0)).toBe(true);
   });
 });
 
@@ -821,24 +896,35 @@ describe("agentRunLinkTargets", () => {
   it("indexes the same targets for menus, and holds the index until one changes", () => {
     const shells = all.map((link) => ({ ...thread(link.id, null), ...link }));
     const indexTargets = createAgentMoveTargetIndexer();
-    const index = indexTargets(shells, shells);
+    const index = indexTargets(shells, agentRunParentKeys(shells));
     for (const link of all) {
       expect(new Set(agentMoveTargetsFor(link, index).map((target) => target.key))).toEqual(
         agentRunLinkTargets(link, all),
       );
     }
     const ticked = shells.map((shell) => ({ ...shell, updatedAt: "2026-09-30T00:00:00.000Z" }));
-    expect(indexTargets(ticked, ticked)).toBe(index);
+    expect(indexTargets(ticked, agentRunParentKeys(ticked))).toBe(index);
     const moved = shells.map((shell) =>
       shell.id === loose.id ? { ...shell, parentThreadId: root.id } : shell,
     );
-    expect(indexTargets(moved, moved)).not.toBe(index);
+    expect(indexTargets(moved, agentRunParentKeys(moved))).not.toBe(index);
   });
 
   it("resolves parents on another environment by both IDs", () => {
     expect(agentRunParentKey(remoteChild)).toBe("local:child");
     expect(agentRunParentKey(child)).toBe("local:root");
     expect(agentRunParentKey(root)).toBeNull();
+  });
+
+  it("rejects a drop target that became a descendant through a hidden remote ancestor", () => {
+    const target = run("target", null, "remote");
+    const before = [root, child, loose, target];
+    expect(agentRunLinkTarget(root, "remote:target", before)?.id).toBe(target.id);
+    const hiddenAncestor = run("hidden-ancestor", "root", "remote", "local");
+    const reparented = run("target", "hidden-ancestor", "remote", "remote");
+    const after = [root, child, loose, hiddenAncestor, reparented];
+    expect(agentRunLinkTarget(root, "remote:target", after)).toBeNull();
+    expect(agentRunLinkTarget(loose, "local:child", after)?.id).toBe(child.id);
   });
 });
 
