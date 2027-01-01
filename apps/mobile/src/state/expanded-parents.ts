@@ -1,5 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import { toggleExpandedParentKey } from "@t3tools/client-runtime/state/child-status-counts";
+import {
+  ensureExpandedParentKey,
+  toggleExpandedParentKey,
+} from "@t3tools/client-runtime/state/child-status-counts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useCallback, useMemo } from "react";
 
@@ -32,5 +35,17 @@ export function useExpandedParents() {
       }),
     [savePreferences],
   );
-  return { expanded, toggle } as const;
+  const ensureExpanded = useCallback(
+    (parentKey: string) =>
+      savePreferences({
+        transform: (current) => ({
+          expandedParentKeys: ensureExpandedParentKey(
+            current.expandedParentKeys ?? NO_EXPANDED_PARENTS,
+            parentKey,
+          ),
+        }),
+      }),
+    [savePreferences],
+  );
+  return { expanded, toggle, ensureExpanded } as const;
 }

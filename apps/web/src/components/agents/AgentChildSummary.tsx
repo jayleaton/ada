@@ -36,19 +36,17 @@ export function agentChildSummaryText(counts: ChildStatusCounts): string {
     .join(" · ");
 }
 
-/** The summary line's text; needs input is called out in the warning colour. */
+/** The summary line's text; active and urgent counts highlight while done stays muted. */
 export function AgentChildSummaryText({ counts }: { readonly counts: ChildStatusCounts }) {
   const parts = CHILD_STATUS_BUCKETS.filter((bucket) => counts[bucket] > 0);
   return (
     <span className="agent-child-summary-text">
       {parts.map((bucket, index) => (
-        <span
-          key={bucket}
-          data-bucket={bucket}
-          style={bucket === "needsInput" ? { color: CHILD_STATUS_COLORS[bucket] } : undefined}
-        >
-          {index > 0 ? " · " : null}
-          {counts[bucket]} {BUCKET_LABELS[bucket]}
+        <span key={bucket}>
+          {index > 0 ? <span className="agent-child-summary-sep"> · </span> : null}
+          <span data-bucket={bucket}>
+            {counts[bucket]} {BUCKET_LABELS[bucket]}
+          </span>
         </span>
       ))}
     </span>

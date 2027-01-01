@@ -1,4 +1,7 @@
-import { toggleExpandedParentKey } from "@t3tools/client-runtime/state/child-status-counts";
+import {
+  ensureExpandedParentKey,
+  toggleExpandedParentKey,
+} from "@t3tools/client-runtime/state/child-status-counts";
 import * as Schema from "effect/Schema";
 
 import { useLocalStorage, writeLocalStorageValue } from "./useLocalStorage";
@@ -19,6 +22,15 @@ export function toggleExpandedParent(parentKey: string) {
   writeLocalStorageValue(
     EXPANDED_PARENTS_KEY,
     (keys) => toggleExpandedParentKey(keys, parentKey),
+    NO_EXPANDED_PARENTS,
+    EXPANDED_PARENTS_SCHEMA,
+  );
+}
+
+export function ensureExpandedParent(parentKey: string) {
+  writeLocalStorageValue(
+    EXPANDED_PARENTS_KEY,
+    (keys) => ensureExpandedParentKey(keys, parentKey),
     NO_EXPANDED_PARENTS,
     EXPANDED_PARENTS_SCHEMA,
   );

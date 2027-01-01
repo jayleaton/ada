@@ -1,6 +1,6 @@
 import { AgentRunDragArea, LinkableAgentCard, SortableAgentThreads } from "./SortableAgentThreads";
 import { ThreadCard } from "./ThreadCard";
-import { useAgentThreadContextMenu, useAgentThreadSettleAction } from "./useAgentThreadContextMenu";
+import { useAgentThreadContextMenu } from "./useAgentThreadContextMenu";
 import * as Schema from "effect/Schema";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { Outlet, useLocation } from "@tanstack/react-router";
@@ -53,7 +53,6 @@ function AgentThreadList({
   pinned,
   settledShelf,
   onContextMenu,
-  onSettleAction,
   profiles,
   childrenByKey,
   childWorkByKey,
@@ -70,7 +69,6 @@ function AgentThreadList({
   pendingWork: ReadonlyMap<string, AgentRunPendingWork>;
   runByKey: ReadonlyMap<string, EnvironmentThreadShell>;
   onContextMenu: AgentRunContextMenu;
-  onSettleAction: (thread: EnvironmentThreadShell) => void;
 }) {
   const renderCard = (thread: EnvironmentThreadShell) => {
     const key = `${thread.environmentId}:${thread.id}`;
@@ -89,7 +87,6 @@ function AgentThreadList({
           const parentKey = agentRunParentKey(thread);
           return parentKey === null ? null : runByKey.get(parentKey);
         })()}
-        onSettleAction={onSettleAction}
         onContextMenu={onContextMenu}
       />
     );
@@ -201,7 +198,6 @@ export function AgentsBoard() {
     expanded: settledOpen,
     visibleCount: settledVisibleCount,
   });
-  const onSettleAction = useAgentThreadSettleAction();
   const [selectBoard] = useState(createAgentsBoardSelector);
   // Pending parent changes show at once (see useSetAgentRunParent).
   const threads = useAgentThreadShells();
@@ -291,7 +287,6 @@ export function AgentsBoard() {
             pendingWork={pendingWork}
             runByKey={runByKey}
             onContextMenu={onThreadContextMenu}
-            onSettleAction={onSettleAction}
           />
         </section>
         <div className="agents-pane-resize" data-pane="threads">

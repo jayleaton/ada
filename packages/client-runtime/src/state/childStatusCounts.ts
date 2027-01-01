@@ -92,3 +92,11 @@ export function toggleExpandedParentKey(
     ? keys.filter((key) => key !== parentKey)
     : [...keys, parentKey].slice(-EXPANDED_PARENTS_LIMIT);
 }
+
+/** Ensures a parent's child chats are open in a saved list of `environmentId:threadId` keys. */
+export function ensureExpandedParentKey(
+  keys: readonly string[],
+  parentKey: string,
+): readonly string[] {
+  return keys.includes(parentKey) ? keys : [...keys, parentKey].slice(-EXPANDED_PARENTS_LIMIT);
+}

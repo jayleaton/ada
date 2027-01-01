@@ -56,6 +56,7 @@ import { useStableCallback } from "../../lib/useStableCallback";
 import { useAgentMoveTargetParentKeys, useQuietThreadShells } from "../../state/entities";
 import { useExpandedParents } from "../../state/expanded-parents";
 import { AgentChildSummary, type AgentChildAvatar } from "./AgentChildSummary";
+import { AgentsOverviewSection } from "./AgentsOverviewSection";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { useEnvironments } from "../../state/environments";
 import { useWorkspaceState } from "../../state/workspace";
@@ -249,7 +250,11 @@ export function AgentsBoard(props: {
   );
   // Each card's child list starts collapsed to one summary line; the choice is
   // saved on the device and shared with the thread sidebar's parent rows.
-  const { expanded: expandedParents, toggle: toggleParent } = useExpandedParents();
+  const {
+    expanded: expandedParents,
+    toggle: toggleParent,
+    ensureExpanded: ensureParentExpanded,
+  } = useExpandedParents();
   const rows = useMemo((): BoardRow[] => {
     const workOf = (thread: EnvironmentThreadShell) =>
       pendingWork.get(`${thread.environmentId}:${thread.id}`) ?? null;
@@ -564,6 +569,14 @@ export function AgentsBoard(props: {
                     activity={activityByProfile.get(selectedProfile.profileId) ?? NO_ACTIVITY}
                     unavailableReason={unavailableReason(selectedProfile)}
                     onStartChat={() => startChat(selectedProfile.profileId)}
+                  />
+                ) : search.length === 0 ? (
+                  <AgentsOverviewSection
+                    threads={threads}
+                    profiles={profiles}
+                    scheduledWakeKeys={scheduledWakeKeys}
+                    onSelectThread={onSelectThread}
+                    onExpandRunners={ensureParentExpanded}
                   />
                 ) : null}
                 <SectionLabel

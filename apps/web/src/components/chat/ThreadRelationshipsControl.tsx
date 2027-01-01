@@ -363,9 +363,10 @@ export function ThreadChildChatsPanel(props: {
   return (
     <ThreadDetailsSection
       headingId="thread-details-children-heading"
-      title={working > 0 ? `Children · ${working} working` : `Children · ${total}`}
+      title={working > 0 ? `Children (${total}) · ${working} working` : `Children (${total})`}
       collapsed={collapsed}
       onCollapsedChange={setCollapsed}
+      chevronPosition="start"
       data-thread-children-panel
     >
       {window ? (

@@ -1773,6 +1773,7 @@ function OpenCommandPaletteDialog(props: {
   }
 
   if (
+    !isAgentsPage(pathname) &&
     activeThread !== null &&
     activeThread.projectId !== null &&
     activeThreadServerConfig?.environment.capabilities.workspaceTodos === true

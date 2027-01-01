@@ -305,6 +305,7 @@
     "./state/agentBoard": "./src/state/agentBoard.ts",
     "./state/agentIdentity": "./src/state/agentIdentity.ts",
     "./state/agents": "./src/state/agents.ts",
+    "./state/agents-overview": "./src/state/agentsOverview.ts",
     "./state/child-status-counts": "./src/state/childStatusCounts.ts",
     "./state/computer": "./src/state/computer.ts",
     "./state/deviceNetwork": "./src/state/deviceNetwork.ts",

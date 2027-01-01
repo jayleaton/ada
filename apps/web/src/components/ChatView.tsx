@@ -425,6 +425,7 @@ import {
   WorkspaceTitlebarControls,
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
+import { AgentsOverviewPanel } from "./agents/AgentsOverviewPanel";
 import { useTodoFocusStore } from "./chat/todoFocusStore";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
@@ -3095,13 +3096,16 @@ export default function ChatView(props: ChatViewProps) {
     composerOnly,
   });
   const todoProjectId =
-    serverConfig?.environment.capabilities.workspaceTodos === true && activeProject
+    !props.showBackToAgents &&
+    serverConfig?.environment.capabilities.workspaceTodos === true &&
+    activeProject
       ? activeProject.id
       : null;
   // The palette and the `todo.add` shortcut ask for the todo input; open the
   // details panel in its current presentation so the section can take focus.
   const todoFocusRequested = useTodoFocusStore(
-    (state) => activeThreadKey !== null && state.threadKey === activeThreadKey,
+    (state) =>
+      todoProjectId !== null && activeThreadKey !== null && state.threadKey === activeThreadKey,
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the details panel for an external TODO focus request
   useEffect(() => {
@@ -4896,6 +4900,7 @@ export default function ChatView(props: ChatViewProps) {
                 <ThreadDetailsPanelHost
                   anchor={threadPanelPopoverAnchorRef}
                   handle={threadPanelPopoverHandle}
+                  secondaryCard={props.showBackToAgents ? <AgentsOverviewPanel /> : undefined}
                   forceNewWorktree={multipleModelSelections !== null}
                   environmentId={detailsEnvironmentId}
                   threadId={detailsThreadId}
