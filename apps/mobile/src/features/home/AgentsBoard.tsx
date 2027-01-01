@@ -12,8 +12,9 @@ import {
 import {
   agentRunLinkTargets,
   agentRunParentKey,
-  agentMoveTargetIndex,
   agentMoveTargetsFor,
+  applyAgentParentOverridesToParentKeys,
+  createAgentMoveTargetIndexer,
   createAgentsBoardSelector,
   resolveAgentRunStatus,
   selectAgentChildrenAwaitingUser,
@@ -164,7 +165,8 @@ export function AgentsBoard(props: {
   const m = useMessages();
   const syncedThreads = useQuietThreadShells();
   // Parent moves show at once and roll back if the server rejects them.
-  const { threads, setParent, readThreadGraph } = useThreadParentActions(syncedThreads);
+  const { threads, setParent, readThreadGraph, parentOverrides } =
+    useThreadParentActions(syncedThreads);
   const configs = useAtomValue(environmentServerConfigsAtom);
   const { environments } = useEnvironments();
   const { state: catalogState } = useWorkspaceState();
@@ -403,11 +405,15 @@ export function AgentsBoard(props: {
   });
   const onSelectThread = useStableCallback(props.onSelectThread);
   // The menu offers the open top-level chats, the same cards a drag can reach.
-  const moveTargetParentKeys = useAgentMoveTargetParentKeys();
+  const reactiveParentKeys = useAgentMoveTargetParentKeys();
+  const moveTargetParentKeys = useMemo(
+    () => applyAgentParentOverridesToParentKeys(reactiveParentKeys, parentOverrides),
+    [reactiveParentKeys, parentOverrides],
+  );
+  const [indexMoveTargets] = useState(createAgentMoveTargetIndexer);
   const moveTargetIndex = useMemo(
-    () =>
-      agentMoveTargetIndex([...board.lists.pinned, ...board.lists.active], moveTargetParentKeys),
-    [board.lists.pinned, board.lists.active, moveTargetParentKeys],
+    () => indexMoveTargets([...board.lists.pinned, ...board.lists.active], moveTargetParentKeys),
+    [indexMoveTargets, board.lists.pinned, board.lists.active, moveTargetParentKeys],
   );
   const selectedProfile = profiles.find((profile) => profile.profileId === profileId);
   const renderRow = useCallback(

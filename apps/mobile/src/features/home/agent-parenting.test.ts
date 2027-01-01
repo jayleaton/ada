@@ -4,6 +4,7 @@ import {
   agentMoveTargetIndex,
   agentMoveTargetsFor,
   agentRunParentKeys,
+  applyAgentParentOverridesToParentKeys,
 } from "@t3tools/client-runtime/state/agents";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -111,6 +112,27 @@ describe("agent move target menu index", () => {
     const after = agentMoveTargetIndex([root, leaf], agentRunParentKeys([root, reparented, leaf]));
     expect(agentMoveTargetsFor(root, after).map(({ key }) => key)).not.toContain("env:leaf");
     expect(after.targets.map(({ key }) => key)).toEqual(["env:root", "env:leaf"]);
+  });
+
+  it("reflects a pending detach in menu ancestry before server acknowledgement", () => {
+    const parent = shell("parent");
+    const child = shell("child", "parent");
+    const parentKeys = agentRunParentKeys([parent, child]);
+    expect(
+      agentMoveTargetsFor(parent, agentMoveTargetIndex([parent, child], parentKeys)).map(
+        ({ key }) => key,
+      ),
+    ).not.toContain("env:child");
+    const detached = applyAgentParentOverridesToParentKeys(
+      parentKeys,
+      new Map([["env:child", { parentThreadId: null, parentEnvironmentId: null }]]),
+    );
+    expect(detached.get("env:child")).toBeNull();
+    expect(
+      agentMoveTargetsFor(parent, agentMoveTargetIndex([parent, child], detached)).map(
+        ({ key }) => key,
+      ),
+    ).toContain("env:child");
   });
 });
 

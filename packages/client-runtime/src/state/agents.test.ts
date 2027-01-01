@@ -20,6 +20,7 @@ import {
   agentRunLinkTarget,
   agentRunLinkTargets,
   agentRunParentKey,
+  agentRunParentKeys,
   agentRunDropZone,
   agentRunReorderOver,
   applyAgentParentOverrides,
@@ -895,18 +896,18 @@ describe("agentRunLinkTargets", () => {
   it("indexes the same targets for menus, and holds the index until one changes", () => {
     const shells = all.map((link) => ({ ...thread(link.id, null), ...link }));
     const indexTargets = createAgentMoveTargetIndexer();
-    const index = indexTargets(shells, shells);
+    const index = indexTargets(shells, agentRunParentKeys(shells));
     for (const link of all) {
       expect(new Set(agentMoveTargetsFor(link, index).map((target) => target.key))).toEqual(
         agentRunLinkTargets(link, all),
       );
     }
     const ticked = shells.map((shell) => ({ ...shell, updatedAt: "2026-09-30T00:00:00.000Z" }));
-    expect(indexTargets(ticked, ticked)).toBe(index);
+    expect(indexTargets(ticked, agentRunParentKeys(ticked))).toBe(index);
     const moved = shells.map((shell) =>
       shell.id === loose.id ? { ...shell, parentThreadId: root.id } : shell,
     );
-    expect(indexTargets(moved, moved)).not.toBe(index);
+    expect(indexTargets(moved, agentRunParentKeys(moved))).not.toBe(index);
   });
 
   it("resolves parents on another environment by both IDs", () => {

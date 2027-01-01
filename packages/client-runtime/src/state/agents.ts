@@ -685,11 +685,25 @@ export function agentMoveTargetIndex(
   return { targets };
 }
 
-function indexAgentMoveTargets(
-  topLevel: readonly EnvironmentThreadShell[],
-  all: readonly AgentRunLink[],
-): AgentMoveTargetIndex {
-  return agentMoveTargetIndex(topLevel, agentRunParentKeys(all));
+/** Applies pending parent changes to complete parent keys, keeping the input when unchanged. */
+export function applyAgentParentOverridesToParentKeys(
+  parentKeys: ReadonlyMap<string, string | null>,
+  overrides: ReadonlyMap<string, AgentParentOverride>,
+): ReadonlyMap<string, string | null> {
+  if (overrides.size === 0) return parentKeys;
+  const next = new Map(parentKeys);
+  let changed = false;
+  for (const [key, override] of overrides) {
+    const parentKey =
+      override.parentThreadId === null
+        ? null
+        : `${override.parentEnvironmentId ?? key.slice(0, key.indexOf(":"))}:${override.parentThreadId}`;
+    if (next.get(key) !== parentKey) {
+      next.set(key, parentKey);
+      changed = true;
+    }
+  }
+  return changed ? next : parentKeys;
 }
 
 const sameMoveTargets = (left: AgentMoveTargetIndex, right: AgentMoveTargetIndex): boolean =>
@@ -709,8 +723,11 @@ const sameMoveTargets = (left: AgentMoveTargetIndex, right: AgentMoveTargetIndex
  */
 export function createAgentMoveTargetIndexer() {
   let held: AgentMoveTargetIndex = { targets: [] };
-  return (topLevel: readonly EnvironmentThreadShell[], all: readonly AgentRunLink[]) => {
-    const next = indexAgentMoveTargets(topLevel, all);
+  return (
+    topLevel: readonly EnvironmentThreadShell[],
+    parentKeys: ReadonlyMap<string, string | null>,
+  ) => {
+    const next = agentMoveTargetIndex(topLevel, parentKeys);
     if (!sameMoveTargets(held, next)) held = next;
     return held;
   };

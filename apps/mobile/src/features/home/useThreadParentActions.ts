@@ -1,5 +1,8 @@
 import { createAgentParentStore } from "@t3tools/client-runtime/state/agentBoard";
-import { applyAgentParentOverrides } from "@t3tools/client-runtime/state/agents";
+import {
+  applyAgentParentOverrides,
+  type AgentParentOverride,
+} from "@t3tools/client-runtime/state/agents";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import * as Cause from "effect/Cause";
 import * as Haptics from "expo-haptics";
@@ -58,5 +61,6 @@ export function useThreadParentActions(threads: readonly EnvironmentThreadShell[
   );
 
   const displayed = useMemo(() => applyAgentParentOverrides(threads, pending), [threads, pending]);
-  return { threads: displayed, setParent, readThreadGraph };
+  const parentOverrides: ReadonlyMap<string, AgentParentOverride> = pending;
+  return { threads: displayed, setParent, readThreadGraph, parentOverrides };
 }
