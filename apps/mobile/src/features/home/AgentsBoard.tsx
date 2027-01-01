@@ -53,7 +53,12 @@ import {
   type AgentAppearance,
 } from "../../state/agents";
 import { useStableCallback } from "../../lib/useStableCallback";
-import { useAgentMoveTargetParentKeys, useQuietThreadShells } from "../../state/entities";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import {
+  useAgentMoveTargetParentKeys,
+  useProject,
+  useQuietThreadShells,
+} from "../../state/entities";
 import { useExpandedParents } from "../../state/expanded-parents";
 import { AgentChildSummary, type AgentChildAvatar } from "./AgentChildSummary";
 import { AgentsOverviewSection } from "./AgentsOverviewSection";
@@ -991,6 +996,7 @@ const MOVE_UNDER_PREFIX = "move-under:";
 // Every prop keeps its identity until this card changes, or each board update renders every row.
 const AgentChatCard = memo(function AgentChatCard(props: AgentChatCardProps) {
   const { thread } = props;
+  const project = useProject(scopeProjectRef(thread.environmentId, thread.projectId));
   const agent = threadAgentAppearance(thread.profileSnapshot, props.profiles);
   const moveTargets = agentMoveTargetsFor(thread, props.moveTargetIndex);
   const key = `${thread.environmentId}:${thread.id}`;
@@ -1000,6 +1006,7 @@ const AgentChatCard = memo(function AgentChatCard(props: AgentChatCardProps) {
   const statusLabel = agentRunStatusLabel(thread, status);
   const meta = [
     agent?.name,
+    project?.title,
     props.environmentLabel,
     props.connected || isConnectionStatus(status) ? null : "Offline",
   ]

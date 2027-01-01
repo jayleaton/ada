@@ -16,6 +16,7 @@ import { useAgentProfiles } from "../../state/agentProfiles";
 import { useAgentThreadShells } from "./useAgentRunParenting";
 import { AgentTaskDialog } from "./AgentTaskDialog";
 import { AgentsLoadingNotice } from "./AgentsLoadingNotice";
+import { AgentsOverviewPanel } from "./AgentsOverviewPanel";
 import { AgentsRail } from "./AgentsRail";
 import { AgentsTopbar } from "./AgentsTopbar";
 import { useAgentsPaneWidths } from "./useAgentsPaneWidths";
@@ -294,6 +295,7 @@ export function AgentsBoard() {
         </div>
         <section className="agents-chat-pane">
           <Outlet />
+          <AgentsOverviewPanel />
         </section>
       </main>
     </div>

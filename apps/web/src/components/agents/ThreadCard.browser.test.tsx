@@ -1,7 +1,7 @@
 import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { EnvironmentId, ProjectId, ThreadId, RunId } from "@t3tools/contracts/baseSchemas";
-import type { ReactNode } from "react";
+import { Profiler, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";
@@ -18,9 +18,20 @@ vi.mock("../../state/server", async () => {
   return { providersIgnoringCheckedAtAtom: () => providers };
 });
 const liveTimestamp = vi.hoisted(() => ({ value: null as string | null }));
+const overviewShells = vi.hoisted(() => ({ value: [] as EnvironmentThreadShell[] }));
 vi.mock("../../state/entities", () => ({
   useProject: () => ({ title: "Project" }),
   useThreadShellSelector: () => liveTimestamp.value,
+  useQuietThreadShells: () => overviewShells.value,
+}));
+vi.mock("../../state/agentProfiles", () => ({
+  useAgentProfiles: () => [],
+}));
+vi.mock("../../state/scheduledTasks", () => ({
+  useScheduledWakeThreadKeys: () => new Set<string>(),
+}));
+vi.mock("../ProjectFavicon", () => ({
+  ProjectFavicon: () => <span data-testid="project-favicon" />,
 }));
 vi.mock("../../lib/openPullRequestLink", () => ({ useOpenPrLink: () => openPrLink }));
 vi.mock("../ThreadStatusIndicators", () => ({
@@ -28,6 +39,7 @@ vi.mock("../ThreadStatusIndicators", () => ({
   prStatusIndicator: () => null,
   linkedPullRequestSnapshotStatus: () => null,
 }));
+import { AgentsOverviewPanel } from "./AgentsOverviewPanel";
 import { ThreadCard } from "./ThreadCard";
 import type { AgentCardChildren } from "./agents.logic";
 
@@ -72,7 +84,10 @@ describe("agent card PR navigation", () => {
       } satisfies EnvironmentThreadShell;
       await using screen = await renderCard(<ThreadCard thread={thread} onContextMenu={vi.fn()} />);
       const { container } = screen;
-      // Collapsed card has no standalone PR row or machine/repo line.
+      // Collapsed card shows the project badge, and keeps PRs + machine/repo inside the dropdown.
+      expect(container.querySelector(".agent-thread-project-badge")?.textContent).toContain(
+        "Project",
+      );
       expect(container.querySelector(".agent-thread-prs-toggle")).toBeNull();
       expect(container.querySelector(".agent-thread-expanded-meta")).toBeNull();
       expect(container.querySelector(`a[href="${reference.url}"]`)).toBeNull();
@@ -183,20 +198,24 @@ describe("agent card linked chats", () => {
     const summary = container.querySelector<HTMLButtonElement>(
       '[data-testid="agent-child-runs-toggle"]',
     )!;
+    const summaryText = container.querySelector<HTMLElement>(".agent-child-summary-text")!;
     const titles = () =>
       [...container.querySelectorAll(".agent-thread-child-title")].map(
         (title) => title.textContent,
       );
     const moreButton = () =>
       container.querySelector<HTMLButtonElement>(".agent-thread-children-toggle");
-    const avatars = () => [...container.querySelectorAll<HTMLAnchorElement>(".agent-child-avatar")];
+    const avatars = () => [...container.querySelectorAll<HTMLElement>(".agent-child-avatar")];
     expect(summary.getAttribute("aria-expanded")).toBe("false");
     expect(summary.getAttribute("aria-label")).toBe(
       "23 child chats: 1 needs input · 1 running · 21 done",
     );
-    expect(summary.textContent).toBe("1 needs input · 1 running · 21 done");
+    expect(summaryText.textContent).toBe("1 needs input · 1 running · 21 done");
+    expect(container.querySelector(".agent-thread-project-badge")?.textContent).toContain(
+      "Project",
+    );
     expect(titles()).toHaveLength(0);
-    // Most urgent first, capped at five, the rest as +N; none of them sit inside the toggle.
+    // Most urgent first, capped at five, the rest as +N; none of them sit inside the chevron toggle.
     expect(avatars().map((avatar) => avatar.getAttribute("aria-label"))).toEqual([
       "Cody · Waiting worker · Input",
       "Cody · Running worker · Working",
@@ -204,16 +223,27 @@ describe("agent card linked chats", () => {
     ]);
     expect(container.querySelector(".agent-child-avatars-more")?.textContent).toBe("+18");
     expect(avatars().some((avatar) => summary.contains(avatar))).toBe(false);
+    expect(summary.contains(summaryText)).toBe(false);
+    // Clicking the lower row (runner dots or summary counts) selects the Captain, not the dropdown.
     await act(async () => avatars()[0]!.click());
     expect(decodeURIComponent(screen.router!.state.location.pathname)).toBe(
-      `/agents/${parent.environmentId}/Waiting worker`,
+      `/agents/${parent.environmentId}/${parent.id}`,
     );
     expect(summary.getAttribute("aria-expanded")).toBe("false");
-    // The closed list still shows the open child chat's row, marked current.
+    await act(async () => summaryText.click());
+    expect(summary.getAttribute("aria-expanded")).toBe("false");
+    // Navigating to a child chat still shows its pinned row when the card is collapsed.
+    await act(() =>
+      screen.router!.navigate({
+        to: "/agents/$environmentId/$threadId",
+        params: { environmentId: parent.environmentId, threadId: "Waiting worker" },
+      }),
+    );
     expect(titles()).toEqual(["Waiting worker"]);
     expect(
       container.querySelector('.agent-thread-child[data-current="true"]')?.textContent,
     ).toContain("Waiting worker");
+    // Only clicking the chevron button expands the dropdown.
     await act(async () => summary.click());
     expect(summary.getAttribute("aria-expanded")).toBe("true");
     // Machine/repo info appears inside the expanded dropdown right above runners.
@@ -347,5 +377,131 @@ describe("agent card selection", () => {
     );
     expect(reveal).toHaveBeenCalledOnce();
     reveal.mockRestore();
+  });
+});
+
+describe("AgentsOverviewPanel", () => {
+  it("starts collapsed by default, excludes PRs and false approvals, and never re-renders on thread switches", async () => {
+    localStorage.removeItem("t3code:agents:overview-open");
+    localStorage.removeItem("t3code:agents:overview-dismissed");
+    const base = {
+      ...presentThreadShell(EnvironmentId.make("remote"), v2ThreadShell),
+      profileSnapshot: {
+        profileId: "captain",
+        profileName: "Captain",
+        revision: 1,
+        effectiveSource: {
+          modelSelection: "profile",
+          runtimeMode: "profile",
+          interactionMode: "profile",
+          reasoningEffort: "profile",
+        },
+      } satisfies EnvironmentThreadShell["profileSnapshot"],
+    };
+    const captainPr = {
+      ...base,
+      id: ThreadId.make("captain-pr"),
+      title: "Homelab",
+      updatedAt: "2027-01-01T10:10:00.000Z",
+      latestRun: {
+        runId: RunId.make("run-pr"),
+        status: "completed",
+        requestedAt: "2027-01-01T10:08:00.000Z",
+        startedAt: "2027-01-01T10:08:00.000Z",
+        completedAt: "2027-01-01T10:10:00.000Z",
+        assistantMessageId: null,
+      },
+      pullRequests: [
+        {
+          host: "github.com",
+          repository: "org/homelab",
+          number: 184,
+          url: "https://github.com/org/homelab/pull/184",
+          source: "agent" as const,
+          linkedAt: "2027-01-01T10:09:00.000Z",
+          snapshot: {
+            state: "open" as const,
+            title: "Update ingress",
+            headBranch: "feat/ingress",
+            baseBranch: "main",
+            isDraft: false,
+            updatedAt: "2027-01-01T10:10:00.000Z",
+            syncedAt: "2027-01-01T10:10:00.000Z",
+            reviewDecision: "review-required" as const,
+          },
+          stack: null,
+        },
+      ],
+    } satisfies EnvironmentThreadShell;
+    const captainQuestion = {
+      ...base,
+      id: ThreadId.make("captain-question"),
+      title: "Auth rollout",
+      updatedAt: "2027-01-01T10:09:00.000Z",
+    } satisfies EnvironmentThreadShell;
+    const askingChild = {
+      ...base,
+      id: ThreadId.make("child-question"),
+      title: "API key prompt",
+      parentThreadId: captainQuestion.id,
+      updatedAt: "2027-01-01T10:09:30.000Z",
+      hasPendingUserInput: true,
+      hasPendingUserOnlyInput: true,
+      lineage: {
+        rootThreadId: captainQuestion.id,
+        parentThreadId: captainQuestion.id,
+        relationshipToParent: null,
+      },
+    } satisfies EnvironmentThreadShell;
+    overviewShells.value = [captainPr, captainQuestion, askingChild];
+
+    const onRender = vi.fn();
+    try {
+      await using screen = await renderCard(
+        <Profiler id="agents-overview" onRender={onRender}>
+          <AgentsOverviewPanel />
+        </Profiler>,
+      );
+      const { container } = screen;
+      const toggle = container.querySelector<HTMLButtonElement>(
+        '[data-testid="agents-overview-toggle"]',
+      )!;
+      // Collapsed by default with only the compact header and real needs-attention count (1, not PR).
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(
+        container.querySelector('[data-testid="agents-overview-attention-badge"]')?.textContent,
+      ).toContain("1 needs attention");
+      expect(container.querySelector('[role="tablist"]')).toBeNull();
+
+      // Expand to inspect entries: PRs are absent, Captain update and real child question appear.
+      await act(async () => toggle.click());
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+      expect(container.textContent).toContain("Homelab");
+      expect(container.textContent).toContain("Finished its latest run.");
+      expect(container.textContent).toContain("API key prompt needs a link or secret from you.");
+      expect(container.textContent).not.toContain("PR #184");
+      expect(container.textContent).not.toContain("needs your approval");
+
+      const rendersBeforeSwitch = onRender.mock.calls.length;
+      await act(() =>
+        screen.router!.navigate({
+          to: "/agents/$environmentId/$threadId",
+          params: { environmentId: "remote", threadId: "captain-pr" },
+        }),
+      );
+      await act(() =>
+        screen.router!.navigate({
+          to: "/agents/$environmentId/$threadId",
+          params: { environmentId: "remote", threadId: "captain-question" },
+        }),
+      );
+      // Switching threads must not re-render or reset the Overview panel.
+      expect(onRender.mock.calls.length).toBe(rendersBeforeSwitch);
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    } finally {
+      overviewShells.value = [];
+      localStorage.removeItem("t3code:agents:overview-open");
+      localStorage.removeItem("t3code:agents:overview-dismissed");
+    }
   });
 });

@@ -1,12 +1,12 @@
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import {
-  selectAgentsOverview,
+  createAgentsOverviewSelector,
   type AgentsOverviewItem,
   type AgentsOverviewTone,
 } from "@t3tools/client-runtime/state/agents-overview";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import { T, useGT, useMessages } from "gt-react";
+import { part, plural, T, useGT, useMessages } from "gt-react";
 import {
   ActivityIcon,
   CheckIcon,
@@ -14,30 +14,36 @@ import {
   ChevronRightIcon,
   ClockIcon,
   MoreHorizontalIcon,
+  RotateCcwIcon,
   XIcon,
 } from "lucide-react";
-import { useState, type MouseEvent as ReactMouseEvent } from "react";
+import { memo, useState, type CSSProperties } from "react";
 
 import { ensureExpandedParent } from "../../hooks/useExpandedParents";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { cn } from "../../lib/utils";
 import { useAgentProfiles } from "../../state/agentProfiles";
 import { useQuietThreadShells } from "../../state/entities";
 import { useScheduledWakeThreadKeys } from "../../state/scheduledTasks";
 import { textDirection } from "../../textDirection";
+import {
+  THREAD_DETAILS_CARD_DEFAULT_WIDTH,
+  THREAD_DETAILS_CARD_WIDTH_STORAGE_KEY,
+} from "../chat/threadDetailsCardLayout";
 import { Button } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
+const OVERVIEW_OPEN_STORAGE_KEY = "t3code:agents:overview-open";
 const DISMISSED_OVERVIEW_STORAGE_KEY = "t3code:agents:overview-dismissed";
 const DISMISSED_OVERVIEW_SCHEMA = Schema.Record(Schema.String, Schema.String);
+const STORED_WIDTH_SCHEMA = Schema.NullOr(Schema.Finite);
 const EMPTY_DISMISSED: Record<string, string> = {};
 
 type OverviewTab = "all" | "attention";
 
-/** Isolated minute subscription so relative-time ticks never re-render the timeline. */
+/** Isolated minute subscription so relative-time ticks never re-render the overview. */
 function OverviewRelativeTime({ timestamp }: { readonly timestamp: string }) {
   const m = useMessages();
   useNowMinute();
@@ -47,7 +53,7 @@ function OverviewRelativeTime({ timestamp }: { readonly timestamp: string }) {
       <TooltipTrigger
         render={
           <time
-            className="shrink-0 text-xs tabular-nums text-muted-foreground"
+            className="shrink-0 text-2xs tabular-nums text-muted-foreground"
             dateTime={timestamp}
           />
         }
@@ -74,38 +80,40 @@ function OverviewToneBadge({ tone }: { readonly tone: AgentsOverviewTone }) {
     <span
       aria-hidden="true"
       className={cn(
-        "flex size-6 shrink-0 items-center justify-center rounded-full border bg-background/60",
+        "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border bg-background/60",
         badgeClass,
       )}
     >
       {tone === "warning" ? (
-        <span className="text-xs font-bold leading-none">!</span>
+        <span className="text-2xs font-bold leading-none">!</span>
       ) : tone === "error" ? (
-        <XIcon className="size-3.5" />
+        <XIcon className="size-3" />
       ) : tone === "success" ? (
-        <CheckIcon className="size-3.5" />
+        <CheckIcon className="size-3" />
       ) : tone === "info" ? (
-        <MoreHorizontalIcon className="size-3.5" />
+        <MoreHorizontalIcon className="size-3" />
       ) : (
-        <ClockIcon className="size-3" />
+        <ClockIcon className="size-2.5" />
       )}
     </span>
   );
 }
 
 /**
- * Cross-Captain live overview stacked below Thread Details in the Agents
- * workspace. Driven strictly from quiet visible shells, profiles, and scheduled
- * wakes so opening it never adds per-thread detail subscriptions or polling.
+ * Persistent cross-Captain overview docked in the bottom-right corner of the
+ * Agents workspace. Mounted once above the selected-thread outlet so switching
+ * threads never unmounts, resets, or re-renders it. Collapsed by default so
+ * only the compact header bar and needs-attention count appear until opened.
  */
-export function AgentsOverviewPanel() {
+export const AgentsOverviewPanel = memo(function AgentsOverviewPanel() {
   const gt = useGT();
   const m = useMessages();
   const navigate = useNavigate();
-  const openPrLink = useOpenPrLink();
   const threads = useQuietThreadShells();
   const profiles = useAgentProfiles();
   const scheduledWakeKeys = useScheduledWakeThreadKeys();
+  const [selectOverview] = useState(createAgentsOverviewSelector);
+  const [open, setOpen] = useLocalStorage(OVERVIEW_OPEN_STORAGE_KEY, false, Schema.Boolean);
   const [tab, setTab] = useState<OverviewTab>("all");
   const [showHistory, setShowHistory] = useState(false);
   const [dismissed, setDismissed] = useLocalStorage(
@@ -113,14 +121,20 @@ export function AgentsOverviewPanel() {
     EMPTY_DISMISSED,
     DISMISSED_OVERVIEW_SCHEMA,
   );
+  const [storedDetailsWidth] = useLocalStorage(
+    THREAD_DETAILS_CARD_WIDTH_STORAGE_KEY,
+    null,
+    STORED_WIDTH_SCHEMA,
+  );
 
-  const overview = selectAgentsOverview({
+  const overview = selectOverview({
     threads,
     profiles,
     scheduledWakeKeys,
     dismissedSignatures: dismissed,
   });
 
+  const attentionCount = overview.attentionItems.length;
   const visibleItems = showHistory
     ? overview.historyItems
     : tab === "attention"
@@ -137,14 +151,7 @@ export function AgentsOverviewPanel() {
     );
   };
 
-  const runPrimaryAction = (
-    event: ReactMouseEvent<HTMLButtonElement>,
-    item: AgentsOverviewItem,
-  ) => {
-    if (item.pullRequestUrl !== null) {
-      openPrLink(event, item.pullRequestUrl, undefined, item.thread.environmentId);
-      return;
-    }
+  const openItemTarget = (item: AgentsOverviewItem) => {
     if (item.actionKind === "view-runners") {
       ensureExpandedParent(item.key);
       const card = document.querySelector<HTMLElement>(
@@ -164,174 +171,227 @@ export function AgentsOverviewPanel() {
     });
   };
 
-  return (
-    <section
-      aria-label={gt`Overview`}
-      data-agents-overview-panel
-      className="dropdown-glass isolate contain-paint flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl"
-    >
-      <header className="flex shrink-0 items-center justify-between gap-2 px-3.5 pt-3 pb-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <ActivityIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />
-          <h2 className="truncate text-sm font-semibold text-foreground">
-            <T>Overview</T>
-          </h2>
-        </div>
-        <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <span aria-hidden="true" className="size-2 rounded-full bg-success" />
-          <T>Live</T>
-        </span>
-      </header>
+  const dockStyle =
+    storedDetailsWidth !== null
+      ? ({
+          "--agents-overview-width": `${Math.max(
+            THREAD_DETAILS_CARD_DEFAULT_WIDTH,
+            Math.min(560, storedDetailsWidth),
+          )}px`,
+        } as CSSProperties)
+      : undefined;
 
-      <div
-        role="tablist"
-        aria-label={gt`Overview filter`}
-        className="flex shrink-0 items-center gap-4 border-b border-border/65 px-3.5"
+  return (
+    <aside className="agents-overview-dock" style={dockStyle} aria-label={gt`Overview`}>
+      <section
+        data-agents-overview-panel
+        data-open={open || undefined}
+        className="dropdown-glass isolate contain-paint flex min-h-0 flex-col overflow-hidden rounded-2xl"
       >
         <button
           type="button"
-          role="tab"
-          aria-selected={!showHistory && tab === "all"}
-          onClick={() => {
-            setShowHistory(false);
-            setTab("all");
-          }}
-          className={cn(
-            "-mb-px cursor-pointer border-b-2 pb-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-            !showHistory && tab === "all"
-              ? "border-primary text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground",
-          )}
+          aria-expanded={open}
+          data-testid="agents-overview-toggle"
+          onClick={() => setOpen((current) => !current)}
+          className="flex w-full shrink-0 cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
-          <T>All captains</T>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={!showHistory && tab === "attention"}
-          onClick={() => {
-            setShowHistory(false);
-            setTab("attention");
-          }}
-          className={cn(
-            "-mb-px cursor-pointer border-b-2 pb-2 text-xs font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-            !showHistory && tab === "attention"
-              ? "border-primary text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {overview.attentionItems.length > 0
-            ? gt`Needs attention (${{ count: overview.attentionItems.length }})`
-            : gt`Needs attention`}
-        </button>
-      </div>
-
-      <ScrollArea scrollFade className="min-h-0 flex-1">
-        {visibleItems.length === 0 ? (
-          <p className="px-4 py-6 text-center text-xs text-muted-foreground">
-            {showHistory ? (
-              <T>No dismissed or settled activity yet.</T>
-            ) : tab === "attention" ? (
-              <T>All clear. No captains need attention.</T>
-            ) : (
-              <T>No active captains right now.</T>
-            )}
-          </p>
-        ) : (
-          <ol className="m-0 list-none px-3.5 py-3">
-            {visibleItems.map((item, index) => {
-              const isLast = index === visibleItems.length - 1;
-              return (
-                <li
-                  key={item.key}
-                  data-overview-item-key={item.key}
-                  data-overview-tone={item.tone}
-                  className="flex gap-3"
-                >
-                  <div className="flex w-6 shrink-0 flex-col items-center">
-                    <OverviewToneBadge tone={item.tone} />
-                    {!isLast && (
-                      <span aria-hidden="true" className="my-1.5 w-px flex-1 bg-border/70" />
-                    )}
-                  </div>
-                  <div className={cn("min-w-0 flex-1", !isLast && "pb-4")}>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <Link
-                        to="/agents/$environmentId/$threadId"
-                        params={{
-                          environmentId: item.thread.environmentId,
-                          threadId: item.thread.id,
-                        }}
-                        className="min-w-0 truncate text-sm font-semibold text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                        dir={textDirection(item.title)}
-                      >
-                        {item.title}
-                      </Link>
-                      <OverviewRelativeTime timestamp={item.activityAt} />
-                    </div>
-                    <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                      {m(item.summary)}
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <Button
-                        size="compact"
-                        variant={item.tone === "warning" ? "default" : "outline"}
-                        onClick={(event) => runPrimaryAction(event, item)}
-                      >
-                        {m(item.actionLabel)}
-                      </Button>
-                      {showHistory ? (
-                        item.dismissed ? (
-                          <Button
-                            size="compact"
-                            variant="ghost-muted"
-                            onClick={() => restoreItem(item.key)}
-                          >
-                            <T>Restore</T>
-                          </Button>
-                        ) : null
-                      ) : (
-                        <Button
-                          size="compact"
-                          variant="ghost-muted"
-                          onClick={() => dismissItem(item)}
-                        >
-                          <T>Dismiss</T>
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-      </ScrollArea>
-
-      <footer className="shrink-0 border-t border-border/65 px-2 py-1.5">
-        <button
-          type="button"
-          onClick={() => setShowHistory((current) => !current)}
-          className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        >
-          <span className="inline-flex items-center gap-1.5">
-            {showHistory ? (
-              <>
-                <ChevronLeftIcon aria-hidden="true" className="size-3.5" />
-                <T>Back to live</T>
-              </>
-            ) : (
-              <T>View history</T>
-            )}
-          </span>
-          {!showHistory && (
-            <span className="inline-flex items-center gap-1 tabular-nums">
-              {overview.historyItems.length > 0 ? overview.historyItems.length : null}
-              <ChevronRightIcon aria-hidden="true" className="size-3.5" />
+          <span className="flex min-w-0 items-center gap-2">
+            <ActivityIcon aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+            <span className="truncate text-xs font-semibold text-foreground">
+              <T>Overview</T>
             </span>
-          )}
+          </span>
+          <span className="flex shrink-0 items-center gap-2">
+            {attentionCount > 0 ? (
+              <span
+                data-testid="agents-overview-attention-badge"
+                className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-2xs font-medium tabular-nums text-warning-foreground"
+              >
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
+                {gt`${plural(
+                  { count: attentionCount },
+                  {
+                    one: part`${{ count: attentionCount }} needs attention`,
+                    other: part`${{ count: attentionCount }} need attention`,
+                  },
+                )}`}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-2xs tabular-nums text-muted-foreground">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
+                {overview.items.length > 0
+                  ? gt`${plural(
+                      { count: overview.items.length },
+                      {
+                        one: part`${{ count: overview.items.length }} captain`,
+                        other: part`${{ count: overview.items.length }} captains`,
+                      },
+                    )}`
+                  : gt`All clear`}
+              </span>
+            )}
+            <ChevronRightIcon
+              aria-hidden="true"
+              className={cn(
+                "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                open && "rotate-90",
+              )}
+            />
+          </span>
         </button>
-      </footer>
-    </section>
+
+        {open && (
+          <>
+            <div
+              role="tablist"
+              aria-label={gt`Overview filter`}
+              className="flex shrink-0 items-center gap-4 border-y border-border/65 px-3.5 pt-1.5"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!showHistory && tab === "all"}
+                onClick={() => {
+                  setShowHistory(false);
+                  setTab("all");
+                }}
+                className={cn(
+                  "-mb-px cursor-pointer border-b-2 pb-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  !showHistory && tab === "all"
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <T>All captains</T>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!showHistory && tab === "attention"}
+                onClick={() => {
+                  setShowHistory(false);
+                  setTab("attention");
+                }}
+                className={cn(
+                  "-mb-px cursor-pointer border-b-2 pb-1.5 text-xs font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  !showHistory && tab === "attention"
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {attentionCount > 0
+                  ? gt`Needs attention (${{ count: attentionCount }})`
+                  : gt`Needs attention`}
+              </button>
+            </div>
+
+            <ScrollArea scrollFade className="min-h-0 flex-1">
+              {visibleItems.length === 0 ? (
+                <p className="px-4 py-5 text-center text-xs text-muted-foreground">
+                  {showHistory ? (
+                    <T>No dismissed or settled activity yet.</T>
+                  ) : tab === "attention" ? (
+                    <T>All clear. No captains need attention.</T>
+                  ) : (
+                    <T>No active captains right now.</T>
+                  )}
+                </p>
+              ) : (
+                <ol className="m-0 list-none divide-y divide-border/50 px-3 py-1">
+                  {visibleItems.map((item) => {
+                    const summaryText = m(item.summary);
+                    return (
+                      <li
+                        key={item.key}
+                        data-overview-item-key={item.key}
+                        data-overview-tone={item.tone}
+                        className="group flex items-start gap-2.5 py-2"
+                      >
+                        <OverviewToneBadge tone={item.tone} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openItemTarget(item)}
+                              className="min-w-0 cursor-pointer truncate text-left text-xs font-semibold text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                              dir={textDirection(item.title)}
+                            >
+                              {item.title}
+                            </button>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <OverviewRelativeTime timestamp={item.activityAt} />
+                              {showHistory ? (
+                                item.dismissed ? (
+                                  <button
+                                    type="button"
+                                    aria-label={gt`Restore ${{ title: item.title }}`}
+                                    onClick={() => restoreItem(item.key)}
+                                    className="inline-flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                                  >
+                                    <RotateCcwIcon aria-hidden="true" className="size-3" />
+                                  </button>
+                                ) : null
+                              ) : (
+                                <button
+                                  type="button"
+                                  aria-label={gt`Dismiss ${{ title: item.title }}`}
+                                  onClick={() => dismissItem(item)}
+                                  className="inline-flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-60 transition-opacity hover:bg-accent hover:text-foreground hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                                >
+                                  <XIcon aria-hidden="true" className="size-3" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                            {summaryText}
+                          </p>
+                          {item.needsAttention && !showHistory && (
+                            <div className="mt-1.5 flex items-center gap-2">
+                              <Button
+                                size="compact"
+                                variant="default"
+                                onClick={() => openItemTarget(item)}
+                              >
+                                {m(item.actionLabel)}
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </ScrollArea>
+
+            <footer className="shrink-0 border-t border-border/65 px-2 py-1">
+              <button
+                type="button"
+                onClick={() => setShowHistory((current) => !current)}
+                className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  {showHistory ? (
+                    <>
+                      <ChevronLeftIcon aria-hidden="true" className="size-3.5" />
+                      <T>Back to live</T>
+                    </>
+                  ) : (
+                    <T>View history</T>
+                  )}
+                </span>
+                {!showHistory && (
+                  <span className="inline-flex items-center gap-1 tabular-nums">
+                    {overview.historyItems.length > 0 ? overview.historyItems.length : null}
+                    <ChevronRightIcon aria-hidden="true" className="size-3.5" />
+                  </span>
+                )}
+              </button>
+            </footer>
+          </>
+        )}
+      </section>
+    </aside>
   );
-}
+});

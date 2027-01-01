@@ -60,7 +60,7 @@ export function ThreadDetailsCard({
   handle,
   contentKey,
   onContextMenu,
-  secondaryCard,
+  reserveBottomDock = false,
   children,
 }: {
   threadRef: ScopedThreadRef;
@@ -69,8 +69,8 @@ export function ThreadDetailsCard({
   /** Changes when the set of rendered items changes, so cached heights are measured again. */
   contentKey: string;
   onContextMenu?: MouseEventHandler<HTMLDivElement>;
-  /** Optional card stacked directly below the details card in inline presentation (e.g. Agents Overview). */
-  secondaryCard?: ReactNode;
+  /** Leaves clear middle space above a bottom-docked panel in the Agents workspace. */
+  reserveBottomDock?: boolean | undefined;
   children: (density: "full" | "compact" | "essential") => ReactNode;
 }) {
   const gt = useGT();
@@ -173,12 +173,13 @@ export function ThreadDetailsCard({
     <div
       className={cn(
         "dropdown-glass isolate contain-paint grid max-h-full grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl",
-        secondaryCard && mode === "inline" && "shrink-0",
         mode === "popover" &&
           "max-h-[min(calc(100dvh-6.5rem),calc(var(--available-height,100dvh)-1rem))]",
       )}
       style={
-        placement ? { maxHeight: secondaryCard ? Math.round(height * 0.55) : height } : undefined
+        placement
+          ? { maxHeight: reserveBottomDock ? Math.round(height * 0.55) : height }
+          : undefined
       }
       onContextMenu={onContextMenu}
       data-thread-details-card
@@ -224,20 +225,18 @@ export function ThreadDetailsCard({
           // Skip the return transition to avoid overlapping the rising preview.
           className={cn(
             "absolute z-20",
-            secondaryCard && "flex flex-col gap-3",
             topInset > 0 && "transition-[top] duration-150 ease-out motion-reduce:transition-none",
           )}
           style={{
             right: placement.right,
             top: placement.y,
             width: placement.width,
-            maxHeight: height,
+            maxHeight: reserveBottomDock ? Math.round(height * 0.55) : height,
           }}
           data-density={density}
           data-thread-details-panel="inline"
         >
           {card}
-          {secondaryCard}
           <RightPanelResizeHandle handlers={handlers} />
         </aside>
       ) : null}

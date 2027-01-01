@@ -5,7 +5,6 @@ import {
 } from "@t3tools/client-runtime/state/child-status-counts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { McpGatewayProfile } from "@t3tools/contracts/settings";
-import { Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 
 import { CHILD_STATUS_COLORS } from "../ChildStatusCounts";
@@ -55,7 +54,9 @@ export function AgentChildSummaryText({ counts }: { readonly counts: ChildStatus
 
 /**
  * Who is on a collapsed parent's children: each child's agent, ringed in its
- * state colour, linking to that chat. Static rings only; see agents.css.
+ * state colour with a hover tooltip. Clicking anywhere on the card face selects
+ * the parent Captain; only the card's chevron opens the child list. Static rings
+ * only; see agents.css.
  */
 export function AgentChildAvatarStack({
   avatars,
@@ -75,9 +76,7 @@ export function AgentChildAvatarStack({
           <Tooltip key={`${thread.environmentId}:${thread.id}`}>
             <TooltipTrigger
               render={
-                <Link
-                  to="/agents/$environmentId/$threadId"
-                  params={{ environmentId: thread.environmentId, threadId: thread.id }}
+                <span
                   className="agent-child-avatar"
                   data-bucket={bucket}
                   aria-label={label}
