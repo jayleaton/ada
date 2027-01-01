@@ -13,6 +13,7 @@ import { ProviderPackageIcon } from "../chat/ProviderPackageIcon";
 import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
 import { providerClients } from "../settings/providerDriverMeta";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
+import { ProjectFavicon } from "../ProjectFavicon";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import {
   ChevronDownIcon,
@@ -120,6 +121,23 @@ function AgentRunStatus({
       {!showDoneFallback && <TopStatusIcon icon={presentation.icon} />}
       {presentation.label}
     </span>
+  );
+}
+
+/** Isolated project atom subscription so collapsed cards show project identity without churn. */
+function AgentCardProjectBadge({ thread }: { thread: EnvironmentThreadShell }) {
+  const project = useProject(scopeProjectRef(thread.environmentId, thread.projectId));
+  if (!project) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className="agent-thread-project-badge" />}>
+        <ProjectFavicon project={project} className="size-3.5 shrink-0" defer />
+        <span className="agent-thread-project-name" dir="ltr">
+          {project.title}
+        </span>
+      </TooltipTrigger>
+      <TooltipPopup side="top">{project.title}</TooltipPopup>
+    </Tooltip>
   );
 }
 
@@ -653,70 +671,83 @@ export const ThreadCard = memo(function ThreadCard({
       data-expanded={open || undefined}
       style={{ "--agent-color": agentAccentColor(profile, profiles) } as CSSProperties}
     >
-      <Link
-        to="/agents/$environmentId/$threadId"
-        params={{ environmentId: thread.environmentId, threadId: thread.id }}
-        className="agent-thread"
-        onContextMenu={(event) => {
-          event.preventDefault();
-          void onContextMenu(thread, { x: event.clientX, y: event.clientY });
-        }}
-        onKeyDown={(event) => openKeyboardContextMenu(event, thread, onContextMenu)}
-      >
-        <div className="agent-thread-title">
-          <span className="agent-thread-headline">
-            {thread.profileSnapshot && (
-              <Tooltip>
-                <TooltipTrigger
-                  render={<span className="agent-thread-agent-icon" aria-label={agentLabel} />}
-                >
-                  <AgentIcon icon={profile?.icon} iconId={profile?.iconId} />
-                </TooltipTrigger>
-                <TooltipPopup>{agentLabel}</TooltipPopup>
-              </Tooltip>
-            )}
-            {(ModelProviderIcon || modelPackageIcon) && (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <span className="agent-thread-model" aria-label={`Model: ${modelLabel}`} />
-                  }
-                >
-                  {ModelProviderIcon ? (
-                    <ModelProviderIcon className="size-3.5" aria-hidden="true" />
-                  ) : modelPackageIcon ? (
-                    <ProviderPackageIcon
-                      icon={modelPackageIcon}
-                      className="size-3.5"
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                </TooltipTrigger>
-                <TooltipPopup>{modelLabel}</TooltipPopup>
-              </Tooltip>
-            )}
-            {thread.pinnedAt != null && (
-              <PinIcon aria-label="Pinned" className="agent-thread-pin" size={11} />
-            )}
-            <strong className="agent-thread-title-text" dir={textDirection(thread.title)}>
-              {thread.title}
-            </strong>
-          </span>
-          <AgentThreadRelativeTime thread={thread} />
-        </div>
-      </Link>
-      <div className="agent-child-summary">
-        {avatars ? (
-          <AgentChildAvatarStack
-            avatars={avatars.shown}
-            overflow={avatars.overflow}
-            profiles={profiles}
-          />
-        ) : (
-          <div className="agent-thread-inline-status">
-            <AgentRunStatus thread={thread} pendingWork={pendingWork} />
+      <div className="agent-thread-face">
+        <Link
+          to="/agents/$environmentId/$threadId"
+          params={{ environmentId: thread.environmentId, threadId: thread.id }}
+          className="agent-thread"
+          onContextMenu={(event) => {
+            event.preventDefault();
+            void onContextMenu(thread, { x: event.clientX, y: event.clientY });
+          }}
+          onKeyDown={(event) => openKeyboardContextMenu(event, thread, onContextMenu)}
+        >
+          <div className="agent-thread-title">
+            <span className="agent-thread-headline">
+              {thread.profileSnapshot && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={<span className="agent-thread-agent-icon" aria-label={agentLabel} />}
+                  >
+                    <AgentIcon icon={profile?.icon} iconId={profile?.iconId} />
+                  </TooltipTrigger>
+                  <TooltipPopup>{agentLabel}</TooltipPopup>
+                </Tooltip>
+              )}
+              {(ModelProviderIcon || modelPackageIcon) && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <span className="agent-thread-model" aria-label={`Model: ${modelLabel}`} />
+                    }
+                  >
+                    {ModelProviderIcon ? (
+                      <ModelProviderIcon className="size-3.5" aria-hidden="true" />
+                    ) : modelPackageIcon ? (
+                      <ProviderPackageIcon
+                        icon={modelPackageIcon}
+                        className="size-3.5"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                  </TooltipTrigger>
+                  <TooltipPopup>{modelLabel}</TooltipPopup>
+                </Tooltip>
+              )}
+              {thread.pinnedAt != null && (
+                <PinIcon aria-label="Pinned" className="agent-thread-pin" size={11} />
+              )}
+              <strong className="agent-thread-title-text" dir={textDirection(thread.title)}>
+                {thread.title}
+              </strong>
+            </span>
+            <AgentThreadRelativeTime thread={thread} />
           </div>
-        )}
+          {hasChildren ? (
+            <>
+              <div className="agent-thread-project-row">
+                <AgentCardProjectBadge thread={thread} />
+              </div>
+              <div className="agent-child-summary">
+                {avatars && (
+                  <AgentChildAvatarStack
+                    avatars={avatars.shown}
+                    overflow={avatars.overflow}
+                    profiles={profiles}
+                  />
+                )}
+                {counts && <AgentChildSummaryText counts={counts} />}
+              </div>
+            </>
+          ) : (
+            <div className="agent-child-summary">
+              <AgentCardProjectBadge thread={thread} />
+              <div className="agent-thread-inline-status">
+                <AgentRunStatus thread={thread} pendingWork={pendingWork} />
+              </div>
+            </div>
+          )}
+        </Link>
         <Tooltip>
           <TooltipTrigger
             render={
@@ -727,19 +758,13 @@ export const ThreadCard = memo(function ThreadCard({
                 aria-label={toggleLabel}
                 data-testid="agent-child-runs-toggle"
                 onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => toggleExpandedParent(anchorKey)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  toggleExpandedParent(anchorKey);
+                }}
               />
             }
           >
-            {counts ? (
-              <AgentChildSummaryText counts={counts} />
-            ) : pullRequestCount > 0 ? (
-              <span className="agent-child-summary-text">
-                {pullRequestCount} {pullRequestCount === 1 ? "PR" : "PRs"}
-              </span>
-            ) : (
-              <span className="agent-child-summary-text" />
-            )}
             <ChevronRightIcon
               aria-hidden
               className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")}

@@ -425,7 +425,6 @@ import {
   WorkspaceTitlebarControls,
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
-import { AgentsOverviewPanel } from "./agents/AgentsOverviewPanel";
 import { useTodoFocusStore } from "./chat/todoFocusStore";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
@@ -4900,7 +4899,7 @@ export default function ChatView(props: ChatViewProps) {
                 <ThreadDetailsPanelHost
                   anchor={threadPanelPopoverAnchorRef}
                   handle={threadPanelPopoverHandle}
-                  secondaryCard={props.showBackToAgents ? <AgentsOverviewPanel /> : undefined}
+                  reserveBottomDock={props.showBackToAgents === true}
                   forceNewWorktree={multipleModelSelections !== null}
                   environmentId={detailsEnvironmentId}
                   threadId={detailsThreadId}

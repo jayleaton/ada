@@ -5,9 +5,9 @@ import {
 } from "@t3tools/client-runtime/state/agents-overview";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { McpGatewayProfile } from "@t3tools/contracts/settings";
-import { T, useGT, useMessages } from "gt-react-native";
+import { part, plural, T, useGT, useMessages } from "gt-react-native";
 import { useMemo, useState } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -63,6 +63,7 @@ export function AgentsOverviewSection(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
+  const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<OverviewTab>("all");
   const [showHistory, setShowHistory] = useState(false);
   const [dismissed, setDismissed] = useState<Record<string, string>>({});
@@ -80,6 +81,7 @@ export function AgentsOverviewSection(props: {
 
   if (overview.items.length === 0 && overview.historyItems.length === 0) return null;
 
+  const attentionCount = overview.attentionItems.length;
   const visibleItems = showHistory
     ? overview.historyItems
     : tab === "attention"
@@ -87,10 +89,6 @@ export function AgentsOverviewSection(props: {
       : overview.items;
 
   const runPrimaryAction = (item: AgentsOverviewItem) => {
-    if (item.pullRequestUrl !== null) {
-      void Linking.openURL(item.pullRequestUrl);
-      return;
-    }
     if (item.actionKind === "view-runners") {
       props.onExpandRunners(item.key);
       return;
@@ -100,7 +98,12 @@ export function AgentsOverviewSection(props: {
 
   return (
     <View className="mx-4 mt-4 overflow-hidden rounded-[20px] border border-border-subtle bg-card">
-      <View className="flex-row items-center justify-between px-4 pb-2 pt-3.5">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((current) => !current)}
+        className="flex-row items-center justify-between px-4 py-3 active:opacity-70"
+      >
         <View className="flex-row items-center gap-2">
           <SymbolView
             name="waveform"
@@ -112,175 +115,219 @@ export function AgentsOverviewSection(props: {
             <T>Overview</T>
           </Text>
         </View>
-        <View className="flex-row items-center gap-1.5">
-          <View className="h-2 w-2 rounded-full bg-success-foreground" />
-          <Text className="text-xs text-foreground-muted">
-            <T>Live</T>
-          </Text>
+        <View className="flex-row items-center gap-2">
+          {attentionCount > 0 ? (
+            <View className="flex-row items-center gap-1.5 rounded-full bg-warning px-2.5 py-0.5">
+              <Text className="text-xs font-t3-medium tabular-nums text-warning-foreground">
+                {gt`${plural(
+                  { count: attentionCount },
+                  {
+                    one: part`${{ count: attentionCount }} needs attention`,
+                    other: part`${{ count: attentionCount }} need attention`,
+                  },
+                )}`}
+              </Text>
+            </View>
+          ) : (
+            <View className="flex-row items-center gap-1.5">
+              <View className="h-2 w-2 rounded-full bg-success-foreground" />
+              <Text className="text-xs tabular-nums text-foreground-muted">
+                {overview.items.length > 0
+                  ? gt`${plural(
+                      { count: overview.items.length },
+                      {
+                        one: part`${{ count: overview.items.length }} captain`,
+                        other: part`${{ count: overview.items.length }} captains`,
+                      },
+                    )}`
+                  : gt`All clear`}
+              </Text>
+            </View>
+          )}
+          <SymbolView
+            name={open ? "chevron.down" : "chevron.right"}
+            size={11}
+            tintColorClassName="accent-icon-muted"
+            type="monochrome"
+          />
         </View>
-      </View>
+      </Pressable>
 
-      <View className="flex-row gap-4 border-b border-border-subtle px-4">
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityState={{ selected: !showHistory && tab === "all" }}
-          onPress={() => {
-            setShowHistory(false);
-            setTab("all");
-          }}
-          className={cn(
-            "border-b-2 pb-2",
-            !showHistory && tab === "all" ? "border-primary" : "border-transparent",
-          )}
-        >
-          <Text
-            className={cn(
-              "text-xs font-t3-medium",
-              !showHistory && tab === "all" ? "text-foreground" : "text-foreground-muted",
-            )}
-          >
-            <T>All captains</T>
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityState={{ selected: !showHistory && tab === "attention" }}
-          onPress={() => {
-            setShowHistory(false);
-            setTab("attention");
-          }}
-          className={cn(
-            "border-b-2 pb-2",
-            !showHistory && tab === "attention" ? "border-primary" : "border-transparent",
-          )}
-        >
-          <Text
-            className={cn(
-              "text-xs font-t3-medium tabular-nums",
-              !showHistory && tab === "attention" ? "text-foreground" : "text-foreground-muted",
-            )}
-          >
-            {overview.attentionItems.length > 0
-              ? gt`Needs attention (${{ count: overview.attentionItems.length }})`
-              : gt`Needs attention`}
-          </Text>
-        </Pressable>
-      </View>
+      {open ? (
+        <>
+          <View className="flex-row gap-4 border-y border-border-subtle px-4 pt-2">
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: !showHistory && tab === "all" }}
+              onPress={() => {
+                setShowHistory(false);
+                setTab("all");
+              }}
+              className={cn(
+                "border-b-2 pb-2",
+                !showHistory && tab === "all" ? "border-primary" : "border-transparent",
+              )}
+            >
+              <Text
+                className={cn(
+                  "text-xs font-t3-medium",
+                  !showHistory && tab === "all" ? "text-foreground" : "text-foreground-muted",
+                )}
+              >
+                <T>All captains</T>
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: !showHistory && tab === "attention" }}
+              onPress={() => {
+                setShowHistory(false);
+                setTab("attention");
+              }}
+              className={cn(
+                "border-b-2 pb-2",
+                !showHistory && tab === "attention" ? "border-primary" : "border-transparent",
+              )}
+            >
+              <Text
+                className={cn(
+                  "text-xs font-t3-medium tabular-nums",
+                  !showHistory && tab === "attention" ? "text-foreground" : "text-foreground-muted",
+                )}
+              >
+                {attentionCount > 0
+                  ? gt`Needs attention (${{ count: attentionCount }})`
+                  : gt`Needs attention`}
+              </Text>
+            </Pressable>
+          </View>
 
-      <View className="px-4 py-3">
-        {visibleItems.length === 0 ? (
-          <Text className="py-3 text-center text-xs text-foreground-muted">
-            {showHistory ? (
-              <T>No dismissed or settled activity yet.</T>
-            ) : tab === "attention" ? (
-              <T>All clear. No captains need attention.</T>
+          <View className="px-4 py-2">
+            {visibleItems.length === 0 ? (
+              <Text className="py-3 text-center text-xs text-foreground-muted">
+                {showHistory ? (
+                  <T>No dismissed or settled activity yet.</T>
+                ) : tab === "attention" ? (
+                  <T>All clear. No captains need attention.</T>
+                ) : (
+                  <T>No active captains right now.</T>
+                )}
+              </Text>
             ) : (
-              <T>No active captains right now.</T>
-            )}
-          </Text>
-        ) : (
-          visibleItems.slice(0, 6).map((item, index, list) => {
-            const symbol = toneSymbol(item.tone);
-            const isLast = index === list.length - 1;
-            return (
-              <View key={item.key} className="flex-row gap-3">
-                <View className="w-6 items-center">
+              visibleItems.slice(0, 6).map((item, index) => {
+                const symbol = toneSymbol(item.tone);
+                return (
                   <View
+                    key={item.key}
                     className={cn(
-                      "h-6 w-6 items-center justify-center rounded-full border bg-screen",
-                      symbol.borderClass,
+                      "flex-row items-start gap-2.5 py-2.5",
+                      index > 0 && "border-t border-border-subtle",
                     )}
                   >
-                    <SymbolView
-                      name={symbol.name}
-                      size={11}
-                      tintColorClassName={symbol.tintClass}
-                      type="monochrome"
-                    />
-                  </View>
-                  {!isLast ? <View className="my-1 w-px flex-1 bg-border-subtle" /> : null}
-                </View>
-                <View className={cn("min-w-0 flex-1", !isLast && "pb-3.5")}>
-                  <Pressable onPress={() => props.onSelectThread(item.thread)}>
-                    <Text className="text-sm font-t3-bold text-foreground" numberOfLines={1}>
-                      {item.title}
-                    </Text>
-                  </Pressable>
-                  <Text className="mt-0.5 text-xs text-foreground-muted">{m(item.summary)}</Text>
-                  <View className="mt-2 flex-row items-center gap-2.5">
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => runPrimaryAction(item)}
+                    <View
                       className={cn(
-                        "rounded-lg px-3 py-1.5 active:opacity-70",
-                        item.tone === "warning" ? "bg-primary" : "border border-border bg-screen",
+                        "mt-0.5 h-5 w-5 items-center justify-center rounded-full border bg-screen",
+                        symbol.borderClass,
                       )}
                     >
-                      <Text
-                        className={cn(
-                          "text-xs font-t3-medium",
-                          item.tone === "warning" ? "text-primary-foreground" : "text-foreground",
-                        )}
-                      >
-                        {m(item.actionLabel)}
-                      </Text>
-                    </Pressable>
-                    {showHistory ? (
-                      item.dismissed ? (
+                      <SymbolView
+                        name={symbol.name}
+                        size={10}
+                        tintColorClassName={symbol.tintClass}
+                        type="monochrome"
+                      />
+                    </View>
+                    <View className="min-w-0 flex-1">
+                      <View className="flex-row items-center justify-between gap-2">
                         <Pressable
-                          accessibilityRole="button"
-                          onPress={() =>
-                            setDismissed((current) =>
-                              Object.fromEntries(
-                                Object.entries(current).filter(
-                                  ([candidate]) => candidate !== item.key,
-                                ),
-                              ),
-                            )
-                          }
-                          className="px-1.5 py-1 active:opacity-60"
+                          className="min-w-0 flex-1"
+                          onPress={() => props.onSelectThread(item.targetThread)}
                         >
-                          <Text className="text-xs text-foreground-muted">
-                            <T>Restore</T>
+                          <Text className="text-xs font-t3-bold text-foreground" numberOfLines={1}>
+                            {item.title}
                           </Text>
                         </Pressable>
-                      ) : null
-                    ) : (
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() =>
-                          setDismissed((current) => ({ ...current, [item.key]: item.signature }))
-                        }
-                        className="px-1.5 py-1 active:opacity-60"
-                      >
-                        <Text className="text-xs text-foreground-muted">
-                          <T>Dismiss</T>
-                        </Text>
-                      </Pressable>
-                    )}
+                        {showHistory ? (
+                          item.dismissed ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              onPress={() =>
+                                setDismissed((current) =>
+                                  Object.fromEntries(
+                                    Object.entries(current).filter(
+                                      ([candidate]) => candidate !== item.key,
+                                    ),
+                                  ),
+                                )
+                              }
+                              className="px-1.5 py-0.5 active:opacity-60"
+                            >
+                              <Text className="text-xs text-foreground-muted">
+                                <T>Restore</T>
+                              </Text>
+                            </Pressable>
+                          ) : null
+                        ) : (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={gt`Dismiss ${{ title: item.title }}`}
+                            onPress={() =>
+                              setDismissed((current) => ({
+                                ...current,
+                                [item.key]: item.signature,
+                              }))
+                            }
+                            className="p-1 active:opacity-60"
+                          >
+                            <SymbolView
+                              name="xmark"
+                              size={10}
+                              tintColorClassName="accent-icon-muted"
+                              type="monochrome"
+                            />
+                          </Pressable>
+                        )}
+                      </View>
+                      <Text className="mt-0.5 text-xs text-foreground-muted" numberOfLines={1}>
+                        {m(item.summary)}
+                      </Text>
+                      {item.needsAttention && !showHistory ? (
+                        <View className="mt-2 flex-row items-center">
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => runPrimaryAction(item)}
+                            className="rounded-lg bg-primary px-3 py-1 active:opacity-70"
+                          >
+                            <Text className="text-xs font-t3-medium text-primary-foreground">
+                              {m(item.actionLabel)}
+                            </Text>
+                          </Pressable>
+                        </View>
+                      ) : null}
+                    </View>
                   </View>
-                </View>
-              </View>
-            );
-          })
-        )}
-      </View>
+                );
+              })
+            )}
+          </View>
 
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => setShowHistory((current) => !current)}
-        className="flex-row items-center justify-between border-t border-border-subtle px-4 py-2.5 active:opacity-70"
-      >
-        <Text className="text-xs font-t3-medium text-foreground-muted">
-          {showHistory ? <T>Back to live</T> : <T>View history</T>}
-        </Text>
-        <SymbolView
-          name={showHistory ? "chevron.left" : "chevron.right"}
-          size={11}
-          tintColorClassName="accent-icon-muted"
-          type="monochrome"
-        />
-      </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setShowHistory((current) => !current)}
+            className="flex-row items-center justify-between border-t border-border-subtle px-4 py-2.5 active:opacity-70"
+          >
+            <Text className="text-xs font-t3-medium text-foreground-muted">
+              {showHistory ? <T>Back to live</T> : <T>View history</T>}
+            </Text>
+            <SymbolView
+              name={showHistory ? "chevron.left" : "chevron.right"}
+              size={11}
+              tintColorClassName="accent-icon-muted"
+              type="monochrome"
+            />
+          </Pressable>
+        </>
+      ) : null}
     </View>
   );
 }

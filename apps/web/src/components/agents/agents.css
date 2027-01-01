@@ -125,8 +125,8 @@
 .agent-thread-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px 10px 16px;
+  gap: 10px;
+  padding: 10px 10px 16px;
   overflow: auto;
 }
 .agent-thread-container {
@@ -306,7 +306,7 @@
 .agent-pinned {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
   padding-bottom: 10px;
   margin-bottom: 2px;
@@ -385,9 +385,48 @@
   padding-left: 16px;
 }
 
+.agent-thread-face {
+  position: relative;
+}
 .agent-thread {
-  display: block;
-  padding: 9px 11px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 12px 13px;
+  border-radius: 11px;
+  transition: background-color 0.12s;
+}
+.agent-thread:hover {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.agent-thread-container[data-expanded="true"] .agent-thread {
+  border-radius: 11px 11px 0 0;
+}
+.agent-thread-project-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin-top: -4px;
+}
+.agent-thread-project-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 7px 2px 5px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--muted) 75%, transparent);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.agent-thread-project-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
 }
 .agent-thread-expanded {
   border-top: 1px solid var(--border);
@@ -662,11 +701,29 @@
   width: 0;
 }
 .agents-chat-pane {
+  position: relative;
+  container-type: inline-size;
   flex: 1;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+.agents-overview-dock {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 25;
+  width: var(--agents-overview-width, var(--thread-details-panel-width, 280px));
+  max-width: calc(100% - 24px);
+  max-height: clamp(190px, 34%, 360px);
+  display: flex;
+  flex-direction: column;
+}
+@container (max-width: 1011px) {
+  .agents-page[data-thread-selected="true"] .agents-overview-dock {
+    display: none;
+  }
 }
 .agents-thread-view {
   height: 100%;
@@ -870,47 +927,41 @@
   flex-shrink: 0;
   color: var(--muted-foreground);
 }
-/* A card's compact second line: runner dots on the left, counts + chevron on the right.
-   The toggle's hit area covers the line; the avatar links sit above it. */
+/* A card's bottom line: runner dots + counts (or project + status) inside the card link.
+   Only the chevron button on the bottom-right toggles the dropdown. */
 .agent-child-summary {
-  position: relative;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
   min-width: 0;
-  min-height: 30px;
-  padding: 3px 11px 8px;
-  border-radius: 0 0 11px 11px;
-}
-.agent-thread-container[data-expanded="true"] .agent-child-summary {
-  border-radius: 0;
-}
-.agent-child-summary:hover {
-  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  min-height: 24px;
+  padding-inline-end: 30px;
 }
 .agent-child-summary-toggle {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  min-width: 0;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted-foreground);
-  text-align: right;
-  cursor: pointer;
-  outline: none;
-}
-.agent-child-summary-toggle::before {
-  content: "";
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
+  right: 8px;
+  bottom: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
 }
-.agent-child-summary-toggle:focus-visible::before {
+.agent-child-summary-toggle:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.agent-child-summary-toggle:focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: -2px;
+  outline-offset: -1px;
 }
 .agent-child-summary-text {
   flex: 1;
@@ -919,6 +970,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: right;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
 }
 .agent-child-summary-sep {
   color: var(--muted-foreground);

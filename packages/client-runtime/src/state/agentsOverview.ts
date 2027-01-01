@@ -1,10 +1,7 @@
 import type { McpGatewayProfile } from "@t3tools/contracts/settings";
-import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
-import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import { msg, part, plural, type Msg } from "gt-i18n";
 
 import {
-  resolveAgentRunStatus,
   selectAgentChildrenAwaitingUser,
   selectAgentRunPendingWork,
   selectAgentSidebarThreads,
@@ -14,19 +11,11 @@ import {
 } from "./agents.ts";
 import { childStatusBucket } from "./childStatusCounts.ts";
 import type { EnvironmentThreadShell } from "./shell.ts";
-import { hasUnseenCompletion } from "./threadStatus.ts";
+import { resolveThreadListStatus, type ThreadListStatus } from "./threadStatus.ts";
 
 export type AgentsOverviewTone = "warning" | "error" | "success" | "info" | "muted";
 
-export type AgentsOverviewActionKind =
-  | "approve"
-  | "respond"
-  | "open-pr"
-  | "open-logs"
-  | "inspect"
-  | "review"
-  | "view-runners"
-  | "open";
+export type AgentsOverviewActionKind = "approve" | "respond" | "inspect" | "view-runners" | "open";
 
 export interface AgentsOverviewItem {
   readonly key: string;
@@ -40,7 +29,6 @@ export interface AgentsOverviewItem {
   readonly needsAttention: boolean;
   readonly actionKind: AgentsOverviewActionKind;
   readonly actionLabel: string | Msg;
-  readonly pullRequestUrl: string | null;
   readonly activityAt: string;
   readonly signature: string;
   readonly settled: boolean;
@@ -70,22 +58,30 @@ function resolveProfileName(
   );
 }
 
-function collectPullRequests(
+/**
+ * Objective run status independent of `lastVisitedAt`, so clicking between
+ * threads never rewrites or flickers the Overview timeline.
+ */
+function resolveOverviewRunStatus(
   thread: EnvironmentThreadShell,
-  children: AgentCardChildren<EnvironmentThreadShell> | undefined,
-): readonly ThreadPullRequestLink[] {
-  const seen = new Set<string>();
-  const result: ThreadPullRequestLink[] = [];
-  const add = (candidate: EnvironmentThreadShell) => {
-    for (const pr of visibleThreadPullRequests(candidate.pullRequests ?? [])) {
-      if (seen.has(pr.url)) continue;
-      seen.add(pr.url);
-      result.push(pr);
-    }
-  };
-  add(thread);
-  for (const child of children?.live ?? []) add(child.thread);
-  return result;
+  pendingWork: AgentRunPendingWork | null,
+): ThreadListStatus {
+  const status = resolveThreadListStatus(thread);
+  if (pendingWork === null || thread.settledAt !== null) return status;
+  if (status !== "ready" && status !== "waiting") return status;
+  return pendingWork;
+}
+
+/** True only when a non-settled thread has a live runtime approval request (never PRs or finished runs). */
+function hasLiveApprovalRequest(thread: EnvironmentThreadShell, status: ThreadListStatus): boolean {
+  if (status !== "approval" || thread.settledAt !== null) return false;
+  const runtimeStatus = thread.runtime?.status;
+  return (
+    runtimeStatus !== "completed" &&
+    runtimeStatus !== "failed" &&
+    runtimeStatus !== "cancelled" &&
+    runtimeStatus !== "interrupted"
+  );
 }
 
 function latestIsoTimestamp(candidates: readonly (string | null | undefined)[]): string {
@@ -111,8 +107,6 @@ function deriveOverviewItem(input: {
   const liveChildren = children?.live ?? [];
   const settledChildren = children?.settled ?? [];
   const totalChildren = liveChildren.length + settledChildren.length;
-  const prs = collectPullRequests(thread, children);
-  const openPrs = prs.filter((pr) => pr.snapshot?.state === "open");
 
   const activityAt =
     latestIsoTimestamp([
@@ -120,7 +114,6 @@ function deriveOverviewItem(input: {
       thread.latestRun?.completedAt,
       thread.settledAt,
       ...liveChildren.map((child) => child.thread.updatedAt),
-      ...openPrs.map((pr) => pr.snapshot?.updatedAt ?? pr.linkedAt),
     ]) || thread.updatedAt;
 
   if (input.settled) {
@@ -136,7 +129,6 @@ function deriveOverviewItem(input: {
       needsAttention: false,
       actionKind: "open",
       actionLabel: msg("Open"),
-      pullRequestUrl: null,
       activityAt,
       signature,
       settled: true,
@@ -144,9 +136,9 @@ function deriveOverviewItem(input: {
     };
   }
 
-  const status = resolveAgentRunStatus(thread, pendingWork.get(key) ?? null);
+  const status = resolveOverviewRunStatus(thread, pendingWork.get(key) ?? null);
   const childEntries = liveChildren.map(({ thread: child }) => {
-    const childStatus = resolveAgentRunStatus(child, pendingWork.get(threadKey(child)) ?? null);
+    const childStatus = resolveOverviewRunStatus(child, pendingWork.get(threadKey(child)) ?? null);
     return {
       thread: child,
       status: childStatus,
@@ -154,30 +146,26 @@ function deriveOverviewItem(input: {
     };
   });
 
-  const approvalChild = childEntries.find((entry) => entry.status === "approval")?.thread ?? null;
   const awaitingUser = selectAgentChildrenAwaitingUser(children);
-  const inputChild = childEntries.find((entry) => entry.status === "input")?.thread ?? null;
+  const inputChild =
+    childEntries.find((entry) => entry.status === "input" || entry.status === "action")?.thread ??
+    null;
+  const approvalChild =
+    childEntries.find((entry) => hasLiveApprovalRequest(entry.thread, entry.status))?.thread ??
+    null;
   const failedChild =
     childEntries.find((entry) => entry.status === "failed" || entry.status === "limited")?.thread ??
     null;
   const runningChildren = childEntries.filter((entry) => entry.bucket === "running");
-  const recentCompletedChild =
+  const latestCompletedChild =
     childEntries
-      .filter((entry) => entry.bucket === "done" && hasUnseenCompletion(entry.thread))
+      .filter(
+        (entry) =>
+          entry.bucket === "done" &&
+          entry.thread.latestRun?.status === "completed" &&
+          entry.thread.updatedAt >= thread.updatedAt,
+      )
       .sort((a, b) => b.thread.updatedAt.localeCompare(a.thread.updatedAt))[0]?.thread ?? null;
-
-  const prNeedingApproval =
-    openPrs.find(
-      (pr) =>
-        (pr.watch?.awaitingApproval?.length ?? 0) > 0 ||
-        (!pr.snapshot?.isDraft && pr.snapshot?.reviewDecision === "review-required"),
-    ) ?? null;
-  const prWithFailedChecks =
-    openPrs.find(
-      (pr) => pr.snapshot?.checksState === "failing" || (pr.watch?.failedChecks?.length ?? 0) > 0,
-    ) ?? null;
-  const prChecksPending = openPrs.find((pr) => pr.watch?.checksPending === true) ?? null;
-  const prReady = openPrs.find((pr) => !pr.snapshot?.isDraft) ?? null;
 
   let summary: string | Msg;
   let tone: AgentsOverviewTone;
@@ -185,19 +173,39 @@ function deriveOverviewItem(input: {
   let actionKind: AgentsOverviewActionKind;
   let actionLabel: string | Msg;
   let targetThread: EnvironmentThreadShell = thread;
-  let pullRequestUrl: string | null = null;
   let reasonKey: string;
 
-  if (status === "approval" || approvalChild !== null) {
+  if (awaitingUser.length > 0) {
+    const waitingChild = awaitingUser[0]!;
+    tone = "warning";
+    needsAttention = true;
+    actionKind = "respond";
+    actionLabel = msg("Answer");
+    targetThread = waitingChild;
+    summary = msg`${{ title: waitingChild.title }} needs a link or secret from you.`;
+    reasonKey = `action-child-${waitingChild.id}`;
+  } else if (status === "input" || status === "action" || inputChild !== null) {
+    tone = "warning";
+    needsAttention = true;
+    actionKind = "respond";
+    actionLabel = msg("Answer");
+    if (inputChild !== null) {
+      targetThread = inputChild;
+      summary = msg`${{ agent: resolveProfileName(inputChild, profiles) }} has a question on ${{ title: inputChild.title }}.`;
+      reasonKey = `input-child-${inputChild.id}`;
+    } else if (status === "action") {
+      summary = msg("Needs an action only you can complete.");
+      reasonKey = "action";
+    } else {
+      summary = msg("Has a question waiting for your answer.");
+      reasonKey = "input";
+    }
+  } else if (hasLiveApprovalRequest(thread, status) || approvalChild !== null) {
     tone = "warning";
     needsAttention = true;
     actionKind = "approve";
     actionLabel = msg("Approve");
-    if (prNeedingApproval !== null) {
-      summary = msg`PR #${{ number: prNeedingApproval.number }} needs your approval.`;
-      pullRequestUrl = prNeedingApproval.url;
-      reasonKey = `approval-pr-${prNeedingApproval.number}`;
-    } else if (approvalChild !== null) {
+    if (approvalChild !== null) {
       targetThread = approvalChild;
       summary = msg`${{ agent: resolveProfileName(approvalChild, profiles) }} needs approval on ${{ title: approvalChild.title }}.`;
       reasonKey = `approval-child-${approvalChild.id}`;
@@ -205,59 +213,8 @@ function deriveOverviewItem(input: {
       summary = msg("Waiting for your approval to continue.");
       reasonKey = "approval";
     }
-  } else if (status === "action" || awaitingUser.length > 0) {
-    tone = "warning";
-    needsAttention = true;
-    actionKind = "respond";
-    actionLabel = msg("Respond");
-    const waitingChild = awaitingUser[0] ?? null;
-    if (waitingChild !== null) {
-      targetThread = waitingChild;
-      summary = msg`${{ title: waitingChild.title }} needs a link or secret from you.`;
-      reasonKey = `action-child-${waitingChild.id}`;
-    } else {
-      summary = msg("Waiting on an action only you can complete.");
-      reasonKey = "action";
-    }
-  } else if (status === "input" || inputChild !== null) {
-    tone = "warning";
-    needsAttention = true;
-    actionKind = "respond";
-    actionLabel = msg("Respond");
-    if (inputChild !== null) {
-      targetThread = inputChild;
-      summary = msg`${{ agent: resolveProfileName(inputChild, profiles) }} has a question on ${{ title: inputChild.title }}.`;
-      reasonKey = `input-child-${inputChild.id}`;
-    } else {
-      summary = msg("Has a question waiting for your input.");
-      reasonKey = "input";
-    }
-  } else if (status === "request") {
-    tone = "warning";
-    needsAttention = true;
-    actionKind = "review";
-    actionLabel = msg("Review");
-    summary = msg("A guest message is waiting for your review.");
-    reasonKey = "request";
-  } else if (prNeedingApproval !== null) {
-    tone = "warning";
-    needsAttention = true;
-    actionKind = "approve";
-    actionLabel = msg("Approve");
-    pullRequestUrl = prNeedingApproval.url;
-    summary = msg`PR #${{ number: prNeedingApproval.number }} needs your approval.`;
-    reasonKey = `pr-approval-${prNeedingApproval.number}`;
-  } else if (prWithFailedChecks !== null) {
-    tone = "error";
-    needsAttention = true;
-    actionKind = "open-logs";
-    actionLabel = msg("Open logs");
-    pullRequestUrl = prWithFailedChecks.url;
-    summary = msg`The build check failed on PR #${{ number: prWithFailedChecks.number }}.`;
-    reasonKey = `pr-failed-${prWithFailedChecks.number}`;
   } else if (status === "failed" || status === "limited" || failedChild !== null) {
     tone = "error";
-    needsAttention = true;
     actionKind = "inspect";
     actionLabel = msg("Inspect");
     if (status === "limited") {
@@ -268,22 +225,15 @@ function deriveOverviewItem(input: {
       summary = msg`${{ agent: resolveProfileName(failedChild, profiles) }} failed on ${{ title: failedChild.title }}.`;
       reasonKey = `failed-child-${failedChild.id}`;
     } else {
-      summary = msg("The latest run failed and needs attention.");
+      summary = msg("Latest run failed.");
       reasonKey = "failed";
     }
   } else if (status === "offline" || status === "reconnecting" || status === "connecting") {
     tone = "error";
-    needsAttention = true;
     actionKind = "open";
     actionLabel = msg("Open");
-    summary = msg("Machine connection interrupted while running.");
+    summary = msg("Machine connection interrupted.");
     reasonKey = `connection-${status}`;
-  } else if (thread.hasActionableProposedPlan) {
-    tone = "success";
-    actionKind = "review";
-    actionLabel = msg("Review");
-    summary = msg("A proposed plan is ready for review.");
-    reasonKey = "proposed-plan";
   } else if (runningChildren.length > 0) {
     tone = "info";
     actionKind = "view-runners";
@@ -294,7 +244,7 @@ function deriveOverviewItem(input: {
       reasonKey = `running-1-${runner.id}`;
     } else {
       const count = runningChildren.length;
-      summary = msg`${plural({ count }, { one: part`${{ count }} runner is working right now.`, other: part`${{ count }} runners are working right now.` })}`;
+      summary = msg`${plural({ count }, { one: part`${{ count }} runner is working.`, other: part`${{ count }} runners are working.` })}`;
       reasonKey = `running-${count}`;
     }
   } else if (status === "working" || status === "preparing") {
@@ -303,51 +253,42 @@ function deriveOverviewItem(input: {
     actionLabel = msg("Open");
     summary = msg("Working on the current task.");
     reasonKey = `working-${status}`;
-  } else if (recentCompletedChild !== null) {
+  } else if (thread.hasActionableProposedPlan) {
     tone = "success";
-    actionKind = "review";
-    actionLabel = msg("Review");
-    targetThread = recentCompletedChild;
-    summary = msg`${{ title: recentCompletedChild.title }} is ready for review.`;
-    reasonKey = `ready-child-${recentCompletedChild.id}`;
-  } else if (hasUnseenCompletion(thread)) {
-    tone = "success";
-    actionKind = "review";
-    actionLabel = msg("Review");
-    summary = msg("Finished its latest run and is ready for review.");
-    reasonKey = "ready-unseen";
+    actionKind = "open";
+    actionLabel = msg("Open");
+    summary = msg("Proposed plan is ready.");
+    reasonKey = "proposed-plan";
   } else if (status === "waiting" || scheduledWakeKeys.has(key)) {
     tone = "muted";
-    if (prChecksPending !== null) {
-      actionKind = "open-pr";
-      actionLabel = msg("Open PR");
-      pullRequestUrl = prChecksPending.url;
-      summary = msg`Waiting for checks on PR #${{ number: prChecksPending.number }}.`;
-      reasonKey = `waiting-pr-${prChecksPending.number}`;
-    } else if (scheduledWakeKeys.has(key)) {
-      actionKind = "open";
-      actionLabel = msg("Open");
+    actionKind = "open";
+    actionLabel = msg("Open");
+    if (scheduledWakeKeys.has(key)) {
       summary = msg("Scheduled to wake automatically.");
       reasonKey = "waiting-scheduled";
     } else {
-      actionKind = "open";
-      actionLabel = msg("Open");
       summary = msg("Waiting on background work.");
       reasonKey = "waiting";
     }
-  } else if (prReady !== null) {
+  } else if (latestCompletedChild !== null) {
     tone = "success";
-    actionKind = "open-pr";
-    actionLabel = msg("Review PR");
-    pullRequestUrl = prReady.url;
-    summary = msg`PR #${{ number: prReady.number }} is ready for review.`;
-    reasonKey = `pr-ready-${prReady.number}`;
+    actionKind = "open";
+    actionLabel = msg("Open");
+    targetThread = latestCompletedChild;
+    summary = msg`${{ agent: resolveProfileName(latestCompletedChild, profiles) }} finished ${{ title: latestCompletedChild.title }}.`;
+    reasonKey = `done-child-${latestCompletedChild.id}`;
+  } else if (thread.latestRun?.status === "completed") {
+    tone = "success";
+    actionKind = "open";
+    actionLabel = msg("Open");
+    summary = msg("Finished its latest run.");
+    reasonKey = `done-run-${thread.latestRun.runId}`;
   } else if (totalChildren > 0) {
     const count = totalChildren;
     tone = "success";
     actionKind = "view-runners";
     actionLabel = msg("View runners");
-    summary = msg`${plural({ count }, { one: part`${{ count }} runner finished; ready for next step.`, other: part`${{ count }} runners finished; ready for next step.` })}`;
+    summary = msg`${plural({ count }, { one: part`${{ count }} runner finished.`, other: part`${{ count }} runners finished.` })}`;
     reasonKey = `done-runners-${totalChildren}`;
   } else {
     tone = "muted";
@@ -369,7 +310,6 @@ function deriveOverviewItem(input: {
     needsAttention,
     actionKind,
     actionLabel,
-    pullRequestUrl,
     activityAt,
     signature,
     settled: false,
@@ -381,17 +321,46 @@ function compareOverviewItems(left: AgentsOverviewItem, right: AgentsOverviewIte
   return right.activityAt.localeCompare(left.activityAt) || left.key.localeCompare(right.key);
 }
 
-/**
- * Cross-Captain overview derived solely from quiet visible shells, profiles, and
- * scheduled wakes (no per-thread detail subscriptions or polling), independent of
- * sidebar search and agent filters.
- */
-export function selectAgentsOverview(input: {
+function sameOverviewItem(left: AgentsOverviewItem, right: AgentsOverviewItem): boolean {
+  return (
+    left.key === right.key &&
+    left.signature === right.signature &&
+    left.title === right.title &&
+    left.profileName === right.profileName &&
+    left.tone === right.tone &&
+    left.needsAttention === right.needsAttention &&
+    left.actionKind === right.actionKind &&
+    left.activityAt === right.activityAt &&
+    left.settled === right.settled &&
+    left.dismissed === right.dismissed &&
+    left.targetThread.environmentId === right.targetThread.environmentId &&
+    left.targetThread.id === right.targetThread.id
+  );
+}
+
+function sameOverviewList(
+  left: readonly AgentsOverviewItem[],
+  right: readonly AgentsOverviewItem[],
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every((item, index) => sameOverviewItem(item, right[index]!))
+  );
+}
+
+export interface SelectAgentsOverviewInput {
   readonly threads: readonly EnvironmentThreadShell[];
   readonly profiles: readonly McpGatewayProfile[];
   readonly scheduledWakeKeys?: ReadonlySet<string>;
   readonly dismissedSignatures?: Readonly<Record<string, string>>;
-}): AgentsOverviewSelection {
+}
+
+/**
+ * Cross-Captain overview derived solely from quiet visible shells, profiles, and
+ * scheduled wakes (no PRs, no visited-state drift, no per-thread detail
+ * subscriptions or polling), independent of sidebar search and agent filters.
+ */
+export function selectAgentsOverview(input: SelectAgentsOverviewInput): AgentsOverviewSelection {
   const scheduledWakeKeys = input.scheduledWakeKeys ?? new Set<string>();
   const dismissedSignatures = input.dismissedSignatures ?? {};
   // Keep subagents in pending-work inputs before removing them from the roster.
@@ -438,4 +407,28 @@ export function selectAgentsOverview(input: {
     .slice(0, HISTORY_LIMIT);
 
   return { items, attentionItems, historyItems };
+}
+
+/**
+ * Stateful overview selector for one mounted Overview panel. Keeps the previous
+ * selection reference when an unrelated shell field (such as `lastVisitedAt` on
+ * thread selection) changes without altering any Captain update.
+ */
+export function createAgentsOverviewSelector(): (
+  input: SelectAgentsOverviewInput,
+) => AgentsOverviewSelection {
+  let held: AgentsOverviewSelection | null = null;
+  return (input) => {
+    const next = selectAgentsOverview(input);
+    if (
+      held !== null &&
+      sameOverviewList(held.items, next.items) &&
+      sameOverviewList(held.attentionItems, next.attentionItems) &&
+      sameOverviewList(held.historyItems, next.historyItems)
+    ) {
+      return held;
+    }
+    held = next;
+    return next;
+  };
 }
