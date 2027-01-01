@@ -5,6 +5,8 @@ import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { v2ThreadShell } from "./agents.testFixtures.ts";
 import * as DateTime from "effect/DateTime";
 import {
+  countActiveAgentThreads,
+  planAgentThreadMoves,
   planAgentThreadMove,
   resolveAgentRunStatus,
   groupAgentThreads,
@@ -74,6 +76,25 @@ describe("agent thread grouping", () => {
     expect(result.orphaned).toEqual([orphan]);
     expect(old.modelSelection.model).toBe("old-gpt");
     expect(groupAgentThreads([], [old]).orphaned).toEqual([old]);
+  });
+
+  it("counts unsettled chats per agent and in total, including removed agents", () => {
+    const active = thread("active", "write");
+    const done = thread("done", "write", "2026-09-06T01:00:00.000Z");
+    const removed = thread("removed", "removed");
+    const remote = {
+      ...thread("remote", "review"),
+      environmentId: EnvironmentId.make("remote"),
+    };
+    const ordinary = thread("ordinary", null);
+    expect(countActiveAgentThreads([active, done, removed, remote, ordinary])).toEqual({
+      total: 3,
+      byProfile: new Map([
+        ["write", 1],
+        ["removed", 1],
+        ["review", 1],
+      ]),
+    });
   });
 });
 
@@ -250,6 +271,20 @@ describe("agent active card order", () => {
     ).toEqual(["remote", "local"]);
     expect(planAgentThreadMove(items, items, pinned, "down")).toBeNull();
   });
+
+  it("plans both adjacent moves from one stack and keeps hidden order keys reserved", () => {
+    const hidden = {
+      ...thread("hidden", "write"),
+      activeOrderKey: "m1",
+    };
+    const items = [older, newer];
+    const moves = planAgentThreadMoves(items, [...items, hidden], older);
+    expect(moves.up?.map(({ thread: item }) => item.id)).toEqual(["older", "newer"]);
+    expect(moves.down).toBeNull();
+    const fromNewer = planAgentThreadMoves(items, [...items, hidden], newer);
+    expect(fromNewer.up).toBeNull();
+    expect(fromNewer.down?.map(({ thread: item }) => item.id)).toEqual(["older", "newer"]);
+  });
 });
 
 describe("nestAgentRuns", () => {
@@ -335,6 +370,20 @@ describe("nestAgentRuns", () => {
     });
     expect(ids(nested.lists.active)).toEqual(["tests"]);
     expect(nested.childrenByKey.size).toBe(0);
+  });
+
+  it("nests a wide sibling family in newest-first order", () => {
+    const children = Array.from({ length: 250 }, (_, index) =>
+      run(`child-${index}`, "coordinator", { minute: index % 60 }),
+    );
+    const nested = nestAgentRuns({
+      lists: { pinned: [], active: [coordinator, ...children], settled: [] },
+      all: [coordinator, ...children],
+    });
+    expect(ids(nested.lists.active)).toEqual(["coordinator"]);
+    const live = nested.childrenByKey.get("local:coordinator")?.live ?? [];
+    expect(live).toHaveLength(children.length);
+    expect(live.every((child) => child.depth === 0)).toBe(true);
   });
 });
 

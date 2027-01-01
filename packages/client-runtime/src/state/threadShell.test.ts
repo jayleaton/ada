@@ -37,7 +37,12 @@ const environmentId = EnvironmentId.make("environment-v2");
 const remoteEnvironmentId = EnvironmentId.make("remote-environment-v2");
 const otherProjectId = ProjectId.make("other-project");
 
-function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environmentId]) {
+function makeHarness(
+  environmentIds: ReadonlyArray<EnvironmentId> = [environmentId],
+  hiddenTagsAtomFor: (
+    environmentId: EnvironmentId,
+  ) => Atom.Atom<ReadonlyArray<string> | null> = () => Atom.make(null),
+) {
   const connectionPhaseAtom = Atom.family((_environmentId: EnvironmentId) =>
     Atom.make<EnvironmentConnectionPhase>("connected"),
   );
@@ -88,7 +93,7 @@ function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environment
       connectionPhaseAtom,
       shellStateAtom,
       threadFamilyAtom,
-      hiddenThreadTagsAtom: () => Atom.make(null),
+      hiddenThreadTagsAtom: hiddenTagsAtomFor,
       threadGroupsEnabledAtom,
     }),
   };
@@ -1055,6 +1060,80 @@ describe("v2 thread shell lists", () => {
       expect(harness.registry.get(quietAtom)).not.toBe(completed);
     } finally {
       dispose();
+      harness.registry.dispose();
+    }
+  });
+
+  it("leaves tag-hidden threads out of visible and quiet lists while complete reads keep them", () => {
+    const hiddenTagsAtom = Atom.make<ReadonlyArray<string> | null>(["secret"]);
+    const harness = makeHarness([environmentId], () => hiddenTagsAtom);
+    const hidden: OrchestrationV2ThreadShell = {
+      ...v2ThreadShell,
+      id: ThreadId.make("hidden-thread"),
+      title: "Hidden",
+      tags: ["secret"],
+      pinnedAt: v2Now,
+    };
+    const shown: OrchestrationV2ThreadShell = {
+      ...v2ThreadShell,
+      id: ThreadId.make("shown-thread"),
+      title: "Shown",
+    };
+    harness.registry.set(harness.snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      threads: [hidden, shown],
+    });
+    const dispose = [
+      harness.registry.mount(harness.threads.threadShellsAtom),
+      harness.registry.mount(harness.threads.visibleThreadShellsAtom),
+      harness.registry.mount(harness.threads.quietThreadShellsAtom),
+    ];
+    const ids = (atom: Atom.Atom<ReadonlyArray<{ readonly id: ThreadId }>>) =>
+      harness.registry.get(atom).map((thread) => thread.id);
+    try {
+      expect(ids(harness.threads.threadShellsAtom)).toEqual([hidden.id, shown.id]);
+      expect(ids(harness.threads.visibleThreadShellsAtom)).toEqual([shown.id]);
+      expect(ids(harness.threads.quietThreadShellsAtom)).toEqual([shown.id]);
+      const runId = RunId.make("hidden-tick-run");
+      const running: OrchestrationV2ThreadShell = {
+        ...shown,
+        latestRunId: runId,
+        activeRunId: runId,
+        status: "running",
+        itemCount: 1,
+        visibleItemCount: 1,
+      };
+      harness.registry.set(harness.snapshotAtom(environmentId), {
+        ...v2ShellSnapshot,
+        snapshotSequence: 2,
+        threads: [running, hidden],
+      });
+      const quiet = harness.registry.get(harness.threads.quietThreadShellsAtom);
+      expect(ids(harness.threads.visibleThreadShellsAtom)).toEqual([shown.id]);
+      harness.registry.set(harness.snapshotAtom(environmentId), {
+        ...v2ShellSnapshot,
+        snapshotSequence: 3,
+        threads: [
+          {
+            ...running,
+            updatedAt: DateTime.add(v2Now, { seconds: 5 }),
+            itemCount: 4,
+            visibleItemCount: 3,
+          },
+          hidden,
+        ],
+      });
+      expect(harness.registry.get(harness.threads.quietThreadShellsAtom)).toBe(quiet);
+      expect(ids(harness.threads.visibleThreadShellsAtom)).toEqual([shown.id]);
+      harness.registry.set(hiddenTagsAtom, null);
+      expect(ids(harness.threads.visibleThreadShellsAtom).toSorted()).toEqual(
+        [hidden.id, shown.id].toSorted(),
+      );
+      expect(ids(harness.threads.quietThreadShellsAtom).toSorted()).toEqual(
+        [hidden.id, shown.id].toSorted(),
+      );
+    } finally {
+      for (const stop of dispose) stop();
       harness.registry.dispose();
     }
   });

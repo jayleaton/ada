@@ -159,6 +159,15 @@ export function readThreadShell(ref: ScopedThreadRef): EnvironmentThreadShell | 
   return appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref));
 }
 
+/** Complete live shells, including chats the tag filter hides, for action-time rules. */
+export function readThreadShells(): ReadonlyArray<EnvironmentThreadShell> {
+  return appAtomRegistry.get(environmentThreadShells.threadShellsAtom);
+}
+
+export function subscribeThreadShells(listener: () => void): () => void {
+  return appAtomRegistry.subscribe(environmentThreadShells.threadShellsAtom, listener);
+}
+
 /** Tasks linked environments run for a listed thread, by thread key; lists show them under it. */
 export function useDelegatedUnderParent(): ReadonlySet<string> {
   return useAtomValue(environmentThreadShells.delegatedUnderParentAtom);

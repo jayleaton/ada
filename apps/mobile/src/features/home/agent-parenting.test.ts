@@ -89,4 +89,11 @@ describe("parentRejection", () => {
     expect(parentRejection(all[2]!, all[1]!, all)).toBe("Already under chat b");
     expect(parentRejection(all[0]!, all[2]!, all)).toBe("Can't move under its own child");
   });
+
+  it("rejects a cycle through an ancestor the visible board leaves out", () => {
+    const hiddenAncestor = all[1]!;
+    const visible = [all[0]!, all[2]!];
+    expect(parentRejection(visible[0]!, visible[1]!, all)).toBe("Can't move under its own child");
+    expect(visible.some((thread) => thread === hiddenAncestor)).toBe(false);
+  });
 });

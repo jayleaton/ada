@@ -17,7 +17,11 @@ vi.mock("../../state/server", async () => {
   const providers = Atom.make([]);
   return { providersIgnoringCheckedAtAtom: () => providers };
 });
-vi.mock("../../state/entities", () => ({ useProject: () => ({ title: "Project" }) }));
+const liveTimestamp = vi.hoisted(() => ({ value: null as string | null }));
+vi.mock("../../state/entities", () => ({
+  useProject: () => ({ title: "Project" }),
+  useThreadShellSelector: () => liveTimestamp.value,
+}));
 vi.mock("../../lib/openPullRequestLink", () => ({ useOpenPrLink: () => openPrLink }));
 vi.mock("../ThreadStatusIndicators", () => ({
   useLinkedThreadPullRequest: () => null,
@@ -271,6 +275,27 @@ describe("agent card settle action", () => {
     expect(settleButtons()).toEqual(["Un-settle chat"]);
     await screen.rerender(card({ ...topLevel, parentThreadId: ThreadId.make("parent") }));
     expect(settleButtons()).toEqual([]);
+  });
+});
+
+describe("agent card timestamp", () => {
+  it("shows the live shell's timestamp while the card's arranged shell holds streaming ticks", async () => {
+    const thread = {
+      ...presentThreadShell(EnvironmentId.make("remote"), v2ThreadShell),
+      id: ThreadId.make("chat"),
+      environmentId: EnvironmentId.make("remote"),
+      title: "Agent chat",
+      updatedAt: "2026-09-10T00:00:00Z",
+      settledAt: null,
+    } satisfies EnvironmentThreadShell;
+    liveTimestamp.value = "2026-09-10T00:05:00.000Z";
+    try {
+      await using screen = await renderCard(<ThreadCard thread={thread} onContextMenu={vi.fn()} />);
+      const time = screen.container.querySelector<HTMLTimeElement>("time.agent-thread-time")!;
+      expect(time.dateTime).toBe(liveTimestamp.value);
+    } finally {
+      liveTimestamp.value = null;
+    }
   });
 });
 

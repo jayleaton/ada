@@ -17,7 +17,6 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useThreadActions } from "../../hooks/useThreadActions";
-import { readThreadShell } from "../../state/entities";
 import { planSidebarThreadDrop } from "../Sidebar.logic";
 import { SidebarPointerSensor } from "../Sidebar.pointer";
 import { SortableThreadRow } from "../SortableThreadRow";
@@ -35,7 +34,7 @@ import {
   AgentNestTargetContext,
   AgentRunDragContext,
 } from "./agentRunDrag";
-import { useSetAgentRunParent } from "./useAgentRunParenting";
+import { readAgentThreadShells, useSetAgentRunParent } from "./useAgentRunParenting";
 
 const CHILD_PREFIX = AGENT_CHILD_DRAG_PREFIX;
 
@@ -101,12 +100,12 @@ const isReorderable = (thread: EnvironmentThreadShell) =>
 // so cards retain their transforms until the pointer leaves the header.
 export function AgentRunDragArea({
   active: activeThreads,
-  all,
+  runByKey,
   children,
 }: {
   active: readonly EnvironmentThreadShell[];
-  /** Every chat the board knows, for link rules that reach past the visible cards. */
-  all: readonly EnvironmentThreadShell[];
+  /** Every chat on the board, for card targets and drag overlays. */
+  runByKey: ReadonlyMap<string, EnvironmentThreadShell>;
   children: ReactNode;
 }) {
   const { reorderActiveThread } = useThreadActions();
@@ -155,7 +154,6 @@ export function AgentRunDragArea({
     }),
   );
   const ids = activeThreads.filter(isReorderable).map(keyOf);
-  const runByKey = new Map(all.map((thread) => [keyOf(thread), thread]));
   const draggedKey = (id: string | number) => {
     const value = String(id);
     for (const prefix of [CHILD_PREFIX, LINK_PREFIX]) {
@@ -167,7 +165,8 @@ export function AgentRunDragArea({
   // Valid parents depend only on the dragged run, so they are worked out once per drag.
   const linkTargetsFor = (key: string) => {
     if (linkTargets.current?.key !== key) {
-      const dragged = runByKey.get(key);
+      const all = readAgentThreadShells();
+      const dragged = all.find((thread) => keyOf(thread) === key) ?? runByKey.get(key);
       linkTargets.current = {
         key,
         targets: dragged ? agentRunLinkTargets(dragged, all) : new Set(),
@@ -219,9 +218,12 @@ export function AgentRunDragArea({
   const onDragEnd = async ({ active: dragged, over }: DragEndEvent) => {
     const drop = childDrop.current;
     const targetKey = nestTarget.current;
-    const run = runByKey.get(draggedKey(dragged.id));
+    const draggedId = draggedKey(dragged.id);
+    const all = readAgentThreadShells();
+    const byKey = new Map(all.map((thread) => [keyOf(thread), thread]));
+    const run = byKey.get(draggedId) ?? runByKey.get(draggedId);
     if (targetKey !== null) {
-      const target = runByKey.get(targetKey);
+      const target = byKey.get(targetKey) ?? runByKey.get(targetKey);
       if (run && target) await linkRun(run, target);
       return;
     }
@@ -234,11 +236,6 @@ export function AgentRunDragArea({
     const from = ids.indexOf(String(dragged.id));
     const to = ids.indexOf(String(over.id));
     if (from < 0 || to < 0) return;
-    const fresh = all.flatMap((thread) => {
-      const current = readThreadShell(scopeThreadRef(thread.environmentId, thread.id));
-      return current ? [current] : [];
-    });
-    const byKey = new Map(fresh.map((thread) => [keyOf(thread), thread]));
     // A lifecycle transition during a drag must not move a pin or a settled chat.
     if (
       ids.some((id) => {
@@ -254,8 +251,8 @@ export function AgentRunDragArea({
       pinnedOrder: [],
       pinnedKeysById: new Map(),
       activeOrder: ids,
-      activeKeysById: new Map(fresh.map((thread) => [keyOf(thread), thread.activeOrderKey])),
-      reorderableKeys: new Set(fresh.map(keyOf)),
+      activeKeysById: new Map(all.map((thread) => [keyOf(thread), thread.activeOrderKey])),
+      reorderableKeys: new Set(all.map(keyOf)),
     });
     if (plan.kind !== "move-active") return;
     setSaving(true);
@@ -275,6 +272,7 @@ export function AgentRunDragArea({
       onDragStart={({ active: started }) => {
         setDragging(true);
         lastSortOver.current = String(started.id);
+        linkTargetsFor(draggedKey(started.id));
         const anchorKey = (started.data.current as { anchorKey?: string } | undefined)?.anchorKey;
         if (String(started.id).startsWith(CHILD_PREFIX) && anchorKey) {
           setDraggedChild({ key: draggedKey(started.id), anchorKey });

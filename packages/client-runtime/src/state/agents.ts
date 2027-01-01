@@ -48,6 +48,23 @@ export function groupAgentThreads(
 }
 
 /**
+ * Unsettled chats that show on the Agents board, counted per agent and in total.
+ * Ordinary chats without an agent are left out; threads of a removed agent still
+ * count in the total.
+ */
+export function countActiveAgentThreads(threads: readonly EnvironmentThreadShell[]) {
+  let total = 0;
+  const byProfile = new Map<string, number>();
+  for (const thread of threads) {
+    const profileId = thread.profileSnapshot?.profileId;
+    if (!profileId || thread.settledAt !== null) continue;
+    total += 1;
+    byProfile.set(profileId, (byProfile.get(profileId) ?? 0) + 1);
+  }
+  return { total, byProfile };
+}
+
+/**
  * Work outside a run's own turn: "working" while a run under it is doing its
  * work, "waiting" while the only thing left is a future wake, such as a
  * scheduled run or a child waiting on checks. See selectAgentRunPendingWork.
@@ -134,13 +151,17 @@ export function excludePinnedAgentThreads<T extends { environmentId: string; id:
   return threads.filter((thread) => !pinnedKeys.has(threadKey(thread)));
 }
 
-/** Move within the displayed active stack, retaining hidden threads' reserved keys. */
-export function planAgentThreadMove(
+type AgentThreadMovePlan = ReadonlyArray<{
+  readonly thread: EnvironmentThreadShell;
+  readonly orderKey: string;
+}>;
+
+/** Both adjacent moves from one sorted active stack, retaining hidden threads' reserved keys. */
+export function planAgentThreadMoves(
   visible: readonly EnvironmentThreadShell[],
   all: readonly EnvironmentThreadShell[],
   moved: EnvironmentThreadShell,
-  direction: "up" | "down",
-) {
+): { readonly up: AgentThreadMovePlan | null; readonly down: AgentThreadMovePlan | null } {
   const active = sortActiveThreadsByOrderKey(
     visible.filter((thread) => thread.settledAt === null && thread.pinnedAt == null),
   );
@@ -148,16 +169,28 @@ export function planAgentThreadMove(
   const orderedIds = active.map(threadKey);
   const movedId = threadKey(moved);
   const from = orderedIds.indexOf(movedId);
-  const to = from + (direction === "up" ? -1 : 1);
-  if (from < 0 || to < 0 || to >= orderedIds.length) return null;
-  orderedIds.splice(from, 1);
-  orderedIds.splice(to, 0, movedId);
-  const plan = planPinnedReorder({
-    orderedIds,
-    keysById: new Map(all.map((thread) => [threadKey(thread), thread.activeOrderKey])),
-    movedId,
-  });
-  return plan?.map(({ id, orderKey }) => ({ thread: byId.get(id)!, orderKey })) ?? null;
+  if (from < 0) return { up: null, down: null };
+  const keysById = new Map(all.map((thread) => [threadKey(thread), thread.activeOrderKey]));
+  const plan = (direction: "up" | "down"): AgentThreadMovePlan | null => {
+    const to = from + (direction === "up" ? -1 : 1);
+    if (to < 0 || to >= orderedIds.length) return null;
+    const reordered = orderedIds.slice();
+    reordered.splice(from, 1);
+    reordered.splice(to, 0, movedId);
+    const assignments = planPinnedReorder({ orderedIds: reordered, keysById, movedId });
+    return assignments?.map(({ id, orderKey }) => ({ thread: byId.get(id)!, orderKey })) ?? null;
+  };
+  return { up: plan("up"), down: plan("down") };
+}
+
+/** Move within the displayed active stack, retaining hidden threads' reserved keys. */
+export function planAgentThreadMove(
+  visible: readonly EnvironmentThreadShell[],
+  all: readonly EnvironmentThreadShell[],
+  moved: EnvironmentThreadShell,
+  direction: "up" | "down",
+) {
+  return planAgentThreadMoves(visible, all, moved)[direction];
 }
 
 type AgentRun = Pick<
@@ -319,7 +352,9 @@ export function nestAgentRuns<T extends AgentRun>(input: {
   for (const run of runByKey.values()) {
     if (resolveAnchor(run, new Set()) === null) continue;
     const parentKey = parentKeyOf(run)!;
-    childrenByParent.set(parentKey, [...(childrenByParent.get(parentKey) ?? []), run]);
+    const siblings = childrenByParent.get(parentKey);
+    if (siblings) siblings.push(run);
+    else childrenByParent.set(parentKey, [run]);
   }
   const needsUser = (run: T): boolean =>
     input.needsUser?.(run) === true || (childrenByParent.get(threadKey(run)) ?? []).some(needsUser);

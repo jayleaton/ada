@@ -285,6 +285,17 @@ export function useQuietThreadShellSelector<A>(
   );
 }
 
+/** One field of the live shell; re-renders only when the selected value changes. */
+export function useThreadShellSelector<A>(
+  ref: ScopedThreadRef | null,
+  select: (shell: EnvironmentThreadShell | null) => A,
+): A {
+  return useAtomValue(
+    ref === null ? EMPTY_THREAD_SHELL_ATOM : environmentThreadShells.threadShellAtom(ref),
+    select,
+  );
+}
+
 const selectShellModelInstanceId = (shell: EnvironmentThreadShell | null) =>
   shell === null ? null : shell.modelSelection.instanceId;
 const selectShellModel = (shell: EnvironmentThreadShell | null) =>
@@ -686,6 +697,10 @@ export function readEnvironmentThreadRefs(
 
 export function readThreadShells(): ReadonlyArray<EnvironmentThreadShell> {
   return appAtomRegistry.get(environmentThreadShells.threadShellsAtom);
+}
+
+export function subscribeThreadShells(listener: () => void): () => void {
+  return appAtomRegistry.subscribe(environmentThreadShells.threadShellsAtom, listener);
 }
 
 export function readVisibleThreadShells(): ReadonlyArray<EnvironmentThreadShell> {

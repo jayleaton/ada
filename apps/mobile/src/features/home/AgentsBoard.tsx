@@ -164,7 +164,7 @@ export function AgentsBoard(props: {
   const m = useMessages();
   const syncedThreads = useQuietThreadShells();
   // Parent moves show at once and roll back if the server rejects them.
-  const { threads, setParent } = useThreadParentActions(syncedThreads);
+  const { threads, setParent, readThreadGraph } = useThreadParentActions(syncedThreads);
   const configs = useAtomValue(environmentServerConfigsAtom);
   const { environments } = useEnvironments();
   const { state: catalogState } = useWorkspaceState();
@@ -375,7 +375,6 @@ export function AgentsBoard(props: {
       : "Model unavailable";
   };
   const startChat = (id: string) => props.onStartAgentChat(id, props.environmentId);
-  // Cycle checks see every live run, including ones this filter hides.
   const linkable = useMemo(() => threads.filter((thread) => thread.archivedAt === null), [threads]);
   const runByKey = useMemo(
     () => new Map(linkable.map((thread) => [`${thread.environmentId}:${thread.id}`, thread])),
@@ -383,8 +382,10 @@ export function AgentsBoard(props: {
   );
   // Every card reads the drag context and takes the menu handlers, so these keep one identity.
   const linkTargetsFor = useStableCallback((key: string) => {
-    const run = runByKey.get(key);
-    return run ? agentRunLinkTargets(run, linkable) : new Set<string>();
+    const all = readThreadGraph().filter((thread) => thread.archivedAt === null);
+    const run =
+      all.find((thread) => `${thread.environmentId}:${thread.id}` === key) ?? runByKey.get(key);
+    return run ? agentRunLinkTargets(run, all) : new Set<string>();
   });
   const moveUnder = useStableCallback((thread: EnvironmentThreadShell, parentKey: string) => {
     const parent = runByKey.get(parentKey);
