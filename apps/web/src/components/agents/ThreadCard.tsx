@@ -2,25 +2,24 @@ import {
   childStatusBucket,
   countChildStatusBuckets,
   selectChildAvatars,
+  type ChildStatusBucket,
 } from "@t3tools/client-runtime/state/child-status-counts";
 import { toggleExpandedParent, useExpandedParentKeys } from "../../hooks/useExpandedParents";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
-import { useGT, useMessages } from "gt-react";
+import { part, plural, useGT, useMessages } from "gt-react";
 import { ProviderPackageIcon } from "../chat/ProviderPackageIcon";
 import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
 import { providerClients } from "../settings/providerDriverMeta";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import {
-  CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   CornerLeftUpIcon,
   LinkIcon,
   PinIcon,
-  Undo2Icon,
 } from "lucide-react";
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
 import {
@@ -29,6 +28,7 @@ import {
   useId,
   useState,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { useAtomValue } from "@effect/atom-react";
@@ -39,6 +39,7 @@ import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { useProject, useThreadShellSelector } from "../../state/entities";
 import { type McpGatewayProfile } from "@t3tools/contracts/settings";
+import { CHILD_STATUS_COLORS } from "../ChildStatusCounts";
 import { AgentIcon } from "./AgentIcon";
 import {
   AgentChildAvatarStack,
@@ -76,6 +77,7 @@ import {
 } from "../ThreadStatusIndicators";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
+import { textDirection } from "../../textDirection";
 
 /** A chat's status with the label a thread row gives it, or no label when it has nothing to say. */
 function presentAgentRunStatus(
@@ -96,9 +98,11 @@ function presentAgentRunStatus(
 function AgentRunStatus({
   thread,
   pendingWork,
+  showDoneFallback = false,
 }: {
   thread: EnvironmentThreadShell;
   pendingWork: AgentRunPendingWork | null;
+  showDoneFallback?: boolean;
 }) {
   const gt = useGT();
   const localLastVisitedAt = useUiStateStore(
@@ -107,17 +111,54 @@ function AgentRunStatus({
   const lastVisitedAt =
     resolveThreadLastVisitedAt(thread.lastVisitedAt, localLastVisitedAt) ?? null;
   const { presentation } = presentAgentRunStatus(gt, { ...thread, lastVisitedAt }, pendingWork);
-  if (presentation === null) return null;
+  if (presentation === null) {
+    if (!showDoneFallback) return null;
+    return <span className="agent-status text-muted-foreground">{gt`Done`}</span>;
+  }
   return (
     <span className={cn("agent-status", presentation.className)}>
-      <TopStatusIcon icon={presentation.icon} />
+      {!showDoneFallback && <TopStatusIcon icon={presentation.icon} />}
       {presentation.label}
     </span>
   );
 }
 
+/** Isolated minute + live-timestamp subscription so streaming ticks never re-render the card. */
+function AgentThreadRelativeTime({ thread }: { thread: EnvironmentThreadShell }) {
+  const m = useMessages();
+  useNowMinute();
+  const liveTimestamp = useThreadShellSelector(
+    scopeThreadRef(thread.environmentId, thread.id),
+    (shell) => (shell === null ? null : (shell.latestUserMessageAt ?? shell.updatedAt)),
+  );
+  const timestamp = liveTimestamp ?? thread.latestUserMessageAt ?? thread.updatedAt;
+  const relativeTime = formatCompactRelativeTime(timestamp, m) || undefined;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<time className="agent-thread-time" dateTime={timestamp} />}>
+        {relativeTime === "just now" ? "now" : relativeTime}
+      </TooltipTrigger>
+      <TooltipPopup>{new Date(timestamp).toLocaleString()}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+function openKeyboardContextMenu(
+  event: ReactKeyboardEvent<HTMLElement>,
+  thread: EnvironmentThreadShell,
+  onContextMenu: AgentRunContextMenu,
+  isChildRow = false,
+) {
+  if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const rect = event.currentTarget.getBoundingClientRect();
+  void onContextMenu(thread, { x: rect.left + 16, y: rect.bottom }, isChildRow);
+}
+
 interface ChildRunRowProps {
   child: AgentChildRun<EnvironmentThreadShell>;
+  bucket: ChildStatusBucket;
   profiles: readonly McpGatewayProfile[] | undefined;
   /** Work outside each run's own turn (see selectAgentRunPendingWork). */
   childPendingWork: ReadonlyMap<string, AgentRunPendingWork> | undefined;
@@ -133,6 +174,7 @@ const revealCurrentRun = (node: HTMLElement | null) => node?.scrollIntoView({ bl
 
 function AgentChildRunLink({
   child: { thread: run, depth },
+  bucket,
   profiles,
   childPendingWork,
   onContextMenu,
@@ -154,6 +196,7 @@ function AgentChildRunLink({
       style={
         {
           "--agent-color": agentAccentColor(agent.profile, profiles),
+          "--agent-state-color": CHILD_STATUS_COLORS[bucket],
           paddingInlineStart: `${6 + depth * 12}px`,
         } as CSSProperties
       }
@@ -163,16 +206,29 @@ function AgentChildRunLink({
         event.stopPropagation();
         void onContextMenu(run, { x: event.clientX, y: event.clientY }, true);
       }}
+      onKeyDown={(event) => openKeyboardContextMenu(event, run, onContextMenu, true)}
     >
-      <AgentIcon icon={agent.profile?.icon} iconId={agent.profile?.iconId} />
+      <span className="agent-thread-child-badge" data-bucket={bucket} aria-hidden="true">
+        {run.profileSnapshot === undefined ? (
+          <span>{agent.name.slice(0, 1).toUpperCase()}</span>
+        ) : (
+          <AgentIcon icon={agent.profile?.icon} iconId={agent.profile?.iconId} />
+        )}
+      </span>
       {run.pinnedAt != null && run.settledAt === null && (
         <PinIcon aria-label="Pinned" className="agent-thread-child-pin" size={10} />
       )}
       <span className="agent-thread-child-agent">{agent.name}</span>
-      <span className="agent-thread-child-title">{run.title}</span>
+      <span className="agent-thread-child-dot" aria-hidden="true">
+        ·
+      </span>
+      <span className="agent-thread-child-title" dir={textDirection(run.title)}>
+        {run.title}
+      </span>
       <AgentRunStatus
         thread={run}
         pendingWork={childPendingWork?.get(`${run.environmentId}:${run.id}`) ?? null}
+        showDoneFallback
       />
     </Link>
   );
@@ -200,105 +256,34 @@ function DraggableAgentChildRun(props: ChildRunRowProps & { anchorKey: string })
 }
 
 /**
- * This card's child chats, collapsed by default to one line counting them by
- * the status each row shows; the line opens the list. The open state is shared
- * with the sidebar's parent rows and saved per device.
- */
-function AgentChildRuns(props: {
-  runs: AgentCardChildren<EnvironmentThreadShell>;
-  anchorKey: string;
-  profiles: readonly McpGatewayProfile[] | undefined;
-  childPendingWork: ReadonlyMap<string, AgentRunPendingWork> | undefined;
-  onContextMenu: AgentRunContextMenu;
-}) {
-  const { runs, anchorKey, childPendingWork, profiles } = props;
-  const gt = useGT();
-  const open = useExpandedParentKeys().includes(anchorKey);
-  const entries = [...runs.live, ...runs.settled].map(({ thread }): AgentChildAvatarEntry => {
-    const { status, presentation } = presentAgentRunStatus(
-      gt,
-      thread,
-      childPendingWork?.get(`${thread.environmentId}:${thread.id}`) ?? null,
-    );
-    return {
-      thread,
-      statusLabel: presentation?.label ?? null,
-      bucket: childStatusBucket(status, thread.settledAt !== null),
-      updatedAt: thread.updatedAt,
-    };
-  });
-  const counts = countChildStatusBuckets(entries, (entry) => entry.bucket);
-  const avatars = selectChildAvatars(entries);
-  // Derived in render: a selector closing over `entries` would miss children that load later.
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const match = entries.find(({ thread }) => isRunPath(pathname, thread));
-  const currentKey = match ? `${match.thread.environmentId}:${match.thread.id}` : null;
-  const label = `${entries.length} child ${entries.length === 1 ? "chat" : "chats"}: ${agentChildSummaryText(counts)}`;
-  return (
-    <ul className="agent-thread-children" aria-label="Child chats">
-      {/* The toggle covers the line; the avatar links sit above it, so no control nests in another. */}
-      <li className="agent-child-summary">
-        <AgentChildAvatarStack
-          avatars={avatars.shown}
-          overflow={avatars.overflow}
-          profiles={profiles}
-        />
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <button
-                type="button"
-                className="agent-child-summary-toggle"
-                aria-expanded={open}
-                aria-label={label}
-                data-testid="agent-child-runs-toggle"
-                onClick={() => toggleExpandedParent(anchorKey)}
-              />
-            }
-          >
-            <AgentChildSummaryText counts={counts} />
-            <ChevronRightIcon
-              aria-hidden
-              className={cn("size-3.5 shrink-0", open && "rotate-90")}
-            />
-          </TooltipTrigger>
-          <TooltipPopup side="top">{label}</TooltipPopup>
-        </Tooltip>
-      </li>
-      {open ? (
-        <AgentChildRunList {...props} currentKey={currentKey} />
-      ) : (
-        <PinnedCurrentChildRun {...props} currentKey={currentKey} />
-      )}
-    </ul>
-  );
-}
-
-/**
  * The open child chat's row when the list would otherwise hide it (closed
- * list or closed settled shelf), so the board always marks it.
+ * dropdown or folded overflow), so the board always marks it.
  */
 function PinnedCurrentChildRun({
-  runs,
+  entries,
   currentKey,
   profiles,
   childPendingWork,
   onContextMenu,
 }: {
-  runs: AgentCardChildren<EnvironmentThreadShell>;
+  entries: readonly {
+    readonly run: AgentChildRun<EnvironmentThreadShell>;
+    readonly bucket: ChildStatusBucket;
+  }[];
   currentKey: string | null;
   profiles: readonly McpGatewayProfile[] | undefined;
   childPendingWork: ReadonlyMap<string, AgentRunPendingWork> | undefined;
   onContextMenu: AgentRunContextMenu;
 }) {
-  const current = [...runs.live, ...runs.settled].find(
-    ({ thread }) => `${thread.environmentId}:${thread.id}` === currentKey,
+  const current = entries.find(
+    ({ run }) => `${run.thread.environmentId}:${run.thread.id}` === currentKey,
   );
   if (!current) return null;
   return (
     <li className="agent-thread-child-row">
       <AgentChildRunLink
-        child={{ ...current, depth: 0 }}
+        child={{ ...current.run, depth: 0 }}
+        bucket={current.bucket}
         profiles={profiles}
         childPendingWork={childPendingWork}
         onContextMenu={onContextMenu}
@@ -308,80 +293,49 @@ function PinnedCurrentChildRun({
 }
 
 /**
- * The open child list: each row links to its own chat with its own live
- * status and the same menu as a card, in the order nestAgentRuns gives them.
- * Settled children collapse at the bottom.
- * Subagents never appear here; they live in their owner's Lineage panel.
+ * Machine and repo info shown inside the expanded dropdown, mounted only while
+ * expanded so collapsed cards never subscribe to environment or project atoms.
  */
-function AgentChildRunList({
-  runs,
-  anchorKey,
-  currentKey,
+function AgentThreadExpandedMeta({
+  thread,
+  parentRun,
   profiles,
-  childPendingWork,
-  onContextMenu,
 }: {
-  runs: AgentCardChildren<EnvironmentThreadShell>;
-  anchorKey: string;
-  currentKey: string | null;
+  thread: EnvironmentThreadShell;
+  parentRun?: EnvironmentThreadShell | null | undefined;
   profiles: readonly McpGatewayProfile[] | undefined;
-  childPendingWork: ReadonlyMap<string, AgentRunPendingWork> | undefined;
-  onContextMenu: AgentRunContextMenu;
 }) {
-  const { childDragEnabled } = useContext(AgentRunDragContext);
-  const [settledOpen, setSettledOpen] = useState(false);
-  const row = (child: AgentChildRun<EnvironmentThreadShell>) => {
-    const key = `${child.thread.environmentId}:${child.thread.id}`;
-    return childDragEnabled ? (
-      <DraggableAgentChildRun
-        key={key}
-        child={child}
-        anchorKey={anchorKey}
-        profiles={profiles}
-        childPendingWork={childPendingWork}
-        onContextMenu={onContextMenu}
-      />
-    ) : (
-      <li key={key} className="agent-thread-child-row">
-        <AgentChildRunLink
-          child={child}
-          profiles={profiles}
-          childPendingWork={childPendingWork}
-          onContextMenu={onContextMenu}
-        />
-      </li>
-    );
-  };
-  const settledCount = runs.settled.filter((child) => child.depth === 0).length;
-  const currentShown = [...runs.live, ...(settledOpen ? runs.settled : [])].some(
-    ({ thread }) => `${thread.environmentId}:${thread.id}` === currentKey,
-  );
+  const gt = useGT();
+  const environmentLabel = useEnvironmentResolvedLabel(thread.environmentId);
+  const machineKind = useEnvironmentMachineKind(thread.environmentId);
+  const connected = useEnvironmentConnected(thread.environmentId);
+  const project = useProject(scopeProjectRef(thread.environmentId, thread.projectId));
   return (
-    <>
-      {!currentShown && (
-        <PinnedCurrentChildRun
-          runs={runs}
-          currentKey={currentKey}
-          profiles={profiles}
-          childPendingWork={childPendingWork}
-          onContextMenu={onContextMenu}
+    <div className="agent-thread-expanded-meta">
+      <span className="agent-thread-project">
+        <EnvironmentMachineIcon
+          kind={machineKind}
+          className="mr-1.5 inline-block size-3.5 align-[-2px]"
+          aria-hidden="true"
         />
+        <bdi>{environmentLabel ?? gt`Machine unavailable`}</bdi>/
+        <bdi>{project?.title ?? gt`Project unavailable`}</bdi>
+      </span>
+      {!connected && <span className="agent-thread-time">{gt`Offline`}</span>}
+      {parentRun && (
+        <Link
+          to="/agents/$environmentId/$threadId"
+          params={{ environmentId: parentRun.environmentId, threadId: parentRun.id }}
+          className="agent-thread-pr agent-thread-parent"
+          aria-label={`Created by ${runAgentName(parentRun, profiles).name}: ${parentRun.title}`}
+        >
+          <CornerLeftUpIcon size={12} aria-hidden="true" />
+          <span className="agent-thread-pr-repository">
+            {runAgentName(parentRun, profiles).name} · {parentRun.title}
+          </span>
+        </Link>
       )}
-      {runs.live.map(row)}
-      {runs.settled.length > 0 && (
-        <li>
-          <button
-            type="button"
-            className="agent-thread-children-toggle"
-            aria-expanded={settledOpen}
-            onClick={() => setSettledOpen((open) => !open)}
-          >
-            Settled children · {settledCount}
-          </button>
-        </li>
-      )}
-      {settledOpen && runs.settled.map(row)}
-    </>
+    </div>
   );
 }
 
@@ -450,6 +404,158 @@ function AgentThreadPullRequests({ id, thread }: { id: string; thread: Environme
 }
 
 /**
+ * Expanded dropdown body: machine/repo info, progressive runner rows, and folded
+ * Pull requests section. Mounted only when the card is expanded.
+ */
+function AgentCardExpandedBody({
+  thread,
+  anchorKey,
+  parentRun,
+  entries,
+  currentKey,
+  profiles,
+  childPendingWork,
+  pullRequestCount,
+  onContextMenu,
+}: {
+  thread: EnvironmentThreadShell;
+  anchorKey: string;
+  parentRun?: EnvironmentThreadShell | null | undefined;
+  entries: readonly {
+    readonly run: AgentChildRun<EnvironmentThreadShell>;
+    readonly bucket: ChildStatusBucket;
+  }[];
+  currentKey: string | null;
+  profiles: readonly McpGatewayProfile[] | undefined;
+  childPendingWork: ReadonlyMap<string, AgentRunPendingWork> | undefined;
+  pullRequestCount: number;
+  onContextMenu: AgentRunContextMenu;
+}) {
+  const gt = useGT();
+  const { childDragEnabled } = useContext(AgentRunDragContext);
+  const [showAllRunners, setShowAllRunners] = useState(false);
+  const [pullRequestsOpen, setPullRequestsOpen] = useState(false);
+  const pullRequestListId = useId();
+
+  // Show all urgent/active runners plus at least one recent completed runner, folding long histories.
+  const activeRunnersCount = entries.filter(
+    ({ bucket }) => bucket !== "done" && bucket !== "waiting",
+  ).length;
+  const initialLimit =
+    entries.length <= 4
+      ? entries.length
+      : Math.max(2, activeRunnersCount + (entries.length > activeRunnersCount ? 1 : 0));
+  const visibleEntries = showAllRunners ? entries : entries.slice(0, initialLimit);
+  const hiddenRunnerCount = entries.length - visibleEntries.length;
+  const currentShown = visibleEntries.some(
+    ({ run }) => `${run.thread.environmentId}:${run.thread.id}` === currentKey,
+  );
+
+  const renderRow = (entry: (typeof entries)[number]) => {
+    const key = `${entry.run.thread.environmentId}:${entry.run.thread.id}`;
+    return childDragEnabled ? (
+      <DraggableAgentChildRun
+        key={key}
+        child={entry.run}
+        bucket={entry.bucket}
+        anchorKey={anchorKey}
+        profiles={profiles}
+        childPendingWork={childPendingWork}
+        onContextMenu={onContextMenu}
+      />
+    ) : (
+      <li key={key} className="agent-thread-child-row">
+        <AgentChildRunLink
+          child={entry.run}
+          bucket={entry.bucket}
+          profiles={profiles}
+          childPendingWork={childPendingWork}
+          onContextMenu={onContextMenu}
+        />
+      </li>
+    );
+  };
+
+  return (
+    <div className="agent-thread-expanded" data-testid="agent-card-expanded">
+      <AgentThreadExpandedMeta thread={thread} parentRun={parentRun} profiles={profiles} />
+      {entries.length > 0 && (
+        <ul className="agent-thread-runners" aria-label={gt`Runners`}>
+          {!currentShown && (
+            <PinnedCurrentChildRun
+              entries={entries}
+              currentKey={currentKey}
+              profiles={profiles}
+              childPendingWork={childPendingWork}
+              onContextMenu={onContextMenu}
+            />
+          )}
+          {visibleEntries.map(renderRow)}
+          {hiddenRunnerCount > 0 && (
+            <li>
+              <button
+                type="button"
+                className="agent-thread-children-toggle"
+                aria-expanded={false}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => setShowAllRunners(true)}
+              >
+                {gt`Show ${plural(
+                  { count: hiddenRunnerCount },
+                  {
+                    one: part`${{ count: hiddenRunnerCount }} more runner`,
+                    other: part`${{ count: hiddenRunnerCount }} more runners`,
+                  },
+                )}`}
+              </button>
+            </li>
+          )}
+          {showAllRunners && entries.length > initialLimit && (
+            <li>
+              <button
+                type="button"
+                className="agent-thread-children-toggle"
+                aria-expanded={true}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => setShowAllRunners(false)}
+              >
+                {gt`Show fewer runners`}
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+      {pullRequestCount > 0 && (
+        <div className="agent-thread-prs" aria-label={gt`Pull requests`}>
+          <button
+            type="button"
+            className="agent-thread-prs-toggle"
+            aria-expanded={pullRequestsOpen}
+            aria-controls={pullRequestsOpen ? pullRequestListId : undefined}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              setPullRequestsOpen((open) => !open);
+            }}
+          >
+            <span className="agent-thread-prs-toggle-label">
+              {pullRequestsOpen ? (
+                <ChevronDownIcon size={12} aria-hidden="true" />
+              ) : (
+                <ChevronRightIcon size={12} aria-hidden="true" />
+              )}
+              <span>{gt`Pull requests`}</span>
+            </span>
+            <span className="agent-thread-prs-count">{pullRequestCount}</span>
+          </button>
+          {pullRequestsOpen && <AgentThreadPullRequests id={pullRequestListId} thread={thread} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * Memoized: a drag re-renders every sortable wrapper on each hover change, and
  * the cards themselves only need to render when their run changes. Every prop
  * must keep its identity until then (see createAgentsBoardSelector).
@@ -462,7 +568,6 @@ export const ThreadCard = memo(function ThreadCard({
   parentRun,
   pendingWork = null,
   childPendingWork,
-  onSettleAction,
   onContextMenu,
 }: {
   profile?: McpGatewayProfile | undefined;
@@ -476,25 +581,14 @@ export const ThreadCard = memo(function ThreadCard({
   pendingWork?: AgentRunPendingWork | null;
   /** Statuses of `childRuns` rows alone, so another card's child never renders this one. */
   childPendingWork?: ReadonlyMap<string, AgentRunPendingWork> | undefined;
-  /** Runs the shared settle lifecycle for a parent/top-level card. */
-  onSettleAction?: (thread: EnvironmentThreadShell) => void;
   thread: EnvironmentThreadShell;
   onContextMenu: AgentRunContextMenu;
 }) {
-  const isCurrent = useLocation({
-    select: (location) => isRunPath(location.pathname, thread),
-  });
-  const m = useMessages();
-  const environmentLabel = useEnvironmentResolvedLabel(thread.environmentId);
-  const machineKind = useEnvironmentMachineKind(thread.environmentId);
-  const connected = useEnvironmentConnected(thread.environmentId);
-  useNowMinute();
-  const liveTimestamp = useThreadShellSelector(
-    scopeThreadRef(thread.environmentId, thread.id),
-    (shell) => (shell === null ? null : (shell.latestUserMessageAt ?? shell.updatedAt)),
-  );
-  const timestamp = liveTimestamp ?? thread.latestUserMessageAt ?? thread.updatedAt;
-  const relativeTime = formatCompactRelativeTime(timestamp, m) || undefined;
+  const gt = useGT();
+  const anchorKey = `${thread.environmentId}:${thread.id}`;
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const isCurrent = isRunPath(pathname, thread);
+  const open = useExpandedParentKeys().includes(anchorKey);
   const { instanceId } = thread.modelSelection;
   const provider = useAtomValue(providersIgnoringCheckedAtAtom(thread.environmentId), (providers) =>
     providers.find((candidate) => candidate.instanceId === instanceId),
@@ -505,22 +599,58 @@ export const ThreadCard = memo(function ThreadCard({
     (candidate) => candidate.slug === thread.modelSelection.model,
   );
   const modelLabel = model?.name ?? thread.modelSelection.model;
-  const project = useProject(scopeProjectRef(thread.environmentId, thread.projectId));
   const pullRequestCount = cardPullRequests(thread).length;
-  const [pullRequestsOpen, setPullRequestsOpen] = useState(false);
-  const pullRequestListId = useId();
   // Link and secret cards deep in a child only the user can answer, so they surface here.
   const awaitingUser = selectAgentChildrenAwaitingUser(childRuns);
-  // Only parent/top-level cards get the inline action; a chat that stands on its
-  // own card but is somebody's child keeps the right-click menu alone.
-  const settled = thread.settledAt !== null;
-  const showSettleAction = onSettleAction != null && thread.parentThreadId == null;
+
+  const allChildRuns = childRuns ? [...childRuns.live, ...childRuns.settled] : [];
+  const childEntries = allChildRuns.map((run) => {
+    const { status, presentation } = presentAgentRunStatus(
+      gt,
+      run.thread,
+      childPendingWork?.get(`${run.thread.environmentId}:${run.thread.id}`) ?? null,
+    );
+    const bucket = childStatusBucket(status, run.thread.settledAt !== null);
+    return {
+      run,
+      avatar: {
+        thread: run.thread,
+        statusLabel: presentation?.label ?? null,
+        bucket,
+        updatedAt: run.thread.updatedAt,
+      } satisfies AgentChildAvatarEntry,
+      bucket,
+    };
+  });
+  const hasChildren = childEntries.length > 0;
+  const counts = hasChildren
+    ? countChildStatusBuckets(childEntries, (entry) => entry.bucket)
+    : null;
+  const avatars = hasChildren
+    ? selectChildAvatars(childEntries.map((entry) => entry.avatar))
+    : null;
+  const currentChildMatch = hasChildren
+    ? childEntries.find(({ run }) => isRunPath(pathname, run.thread))
+    : undefined;
+  const currentChildKey = currentChildMatch
+    ? `${currentChildMatch.run.thread.environmentId}:${currentChildMatch.run.thread.id}`
+    : null;
+
+  const agentLabel = profile?.name ?? thread.profileSnapshot?.profileName ?? gt`Removed agent`;
+  const toggleLabel =
+    hasChildren && counts
+      ? `${childEntries.length} child ${childEntries.length === 1 ? "chat" : "chats"}: ${agentChildSummaryText(counts)}`
+      : open
+        ? gt`Hide thread details`
+        : gt`Show thread details`;
+
   return (
     <div
       ref={isCurrent ? revealCurrentRun : undefined}
       className="agent-thread-container"
+      data-agent-card-key={anchorKey}
       data-current={isCurrent}
-      data-has-card-actions={showSettleAction || undefined}
+      data-expanded={open || undefined}
       style={{ "--agent-color": agentAccentColor(profile, profiles) } as CSSProperties}
     >
       <Link
@@ -531,40 +661,19 @@ export const ThreadCard = memo(function ThreadCard({
           event.preventDefault();
           void onContextMenu(thread, { x: event.clientX, y: event.clientY });
         }}
+        onKeyDown={(event) => openKeyboardContextMenu(event, thread, onContextMenu)}
       >
         <div className="agent-thread-title">
-          <strong>
-            {thread.pinnedAt != null && (
-              <PinIcon aria-label="Pinned" className="agent-thread-pin" size={11} />
-            )}
-            {thread.title}
-          </strong>
-          <Tooltip>
-            <TooltipTrigger render={<time className="agent-thread-time" dateTime={timestamp} />}>
-              {relativeTime === "just now" ? "now" : relativeTime}
-            </TooltipTrigger>
-            <TooltipPopup>{new Date(timestamp).toLocaleString()}</TooltipPopup>
-          </Tooltip>
-        </div>
-        <div className="agent-thread-meta">
-          <span className="agent-thread-project">
-            <EnvironmentMachineIcon
-              kind={machineKind}
-              className="mr-1 inline-block size-3.5 align-[-2px]"
-              aria-hidden="true"
-            />
-            {environmentLabel ?? "Machine unavailable"}/{project?.title ?? "Project unavailable"}
-          </span>
-        </div>
-        <div className="agent-thread-footer">
-          <div className="agent-thread-identity">
+          <span className="agent-thread-headline">
             {thread.profileSnapshot && (
-              <span>
-                <AgentIcon icon={profile?.icon} iconId={profile?.iconId} />
-                <span>
-                  {profile?.name ?? thread.profileSnapshot.profileName ?? "Removed agent"}
-                </span>
-              </span>
+              <Tooltip>
+                <TooltipTrigger
+                  render={<span className="agent-thread-agent-icon" aria-label={agentLabel} />}
+                >
+                  <AgentIcon icon={profile?.icon} iconId={profile?.iconId} />
+                </TooltipTrigger>
+                <TooltipPopup>{agentLabel}</TooltipPopup>
+              </Tooltip>
             )}
             {(ModelProviderIcon || modelPackageIcon) && (
               <Tooltip>
@@ -586,56 +695,59 @@ export const ThreadCard = memo(function ThreadCard({
                 <TooltipPopup>{modelLabel}</TooltipPopup>
               </Tooltip>
             )}
-          </div>
-          <AgentRunStatus thread={thread} pendingWork={pendingWork} />
+            {thread.pinnedAt != null && (
+              <PinIcon aria-label="Pinned" className="agent-thread-pin" size={11} />
+            )}
+            <strong className="agent-thread-title-text" dir={textDirection(thread.title)}>
+              {thread.title}
+            </strong>
+          </span>
+          <AgentThreadRelativeTime thread={thread} />
         </div>
-        {!connected && <p className="agent-thread-time">Environment unavailable</p>}
       </Link>
-      {showSettleAction && (
-        <div className="agent-thread-actions">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <button
-                  type="button"
-                  className="agent-thread-settle"
-                  aria-label={settled ? "Un-settle chat" : "Settle chat"}
-                  onClick={(event) => {
-                    // The card is a link inside a drag source: keep the click
-                    // from navigating or starting a drag.
-                    event.preventDefault();
-                    event.stopPropagation();
-                    void onSettleAction(thread);
-                  }}
-                  onPointerDown={(event) => event.stopPropagation()}
-                />
-              }
-            >
-              {settled ? (
-                <Undo2Icon size={13} aria-hidden="true" />
-              ) : (
-                <CheckIcon size={13} aria-hidden="true" />
-              )}
-            </TooltipTrigger>
-            <TooltipPopup side="left">{settled ? "Un-settle chat" : "Settle chat"}</TooltipPopup>
-          </Tooltip>
-        </div>
-      )}
-      {parentRun && (
-        <div className="agent-thread-prs">
-          <Link
-            to="/agents/$environmentId/$threadId"
-            params={{ environmentId: parentRun.environmentId, threadId: parentRun.id }}
-            className="agent-thread-pr agent-thread-parent"
-            aria-label={`Created by ${runAgentName(parentRun, profiles).name}: ${parentRun.title}`}
+      <div className="agent-child-summary">
+        {avatars ? (
+          <AgentChildAvatarStack
+            avatars={avatars.shown}
+            overflow={avatars.overflow}
+            profiles={profiles}
+          />
+        ) : (
+          <div className="agent-thread-inline-status">
+            <AgentRunStatus thread={thread} pendingWork={pendingWork} />
+          </div>
+        )}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                className="agent-child-summary-toggle"
+                aria-expanded={open}
+                aria-label={toggleLabel}
+                data-testid="agent-child-runs-toggle"
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => toggleExpandedParent(anchorKey)}
+              />
+            }
           >
-            <CornerLeftUpIcon size={12} aria-hidden="true" />
-            <span className="agent-thread-pr-repository">
-              {runAgentName(parentRun, profiles).name} · {parentRun.title}
-            </span>
-          </Link>
-        </div>
-      )}
+            {counts ? (
+              <AgentChildSummaryText counts={counts} />
+            ) : pullRequestCount > 0 ? (
+              <span className="agent-child-summary-text">
+                {pullRequestCount} {pullRequestCount === 1 ? "PR" : "PRs"}
+              </span>
+            ) : (
+              <span className="agent-child-summary-text" />
+            )}
+            <ChevronRightIcon
+              aria-hidden
+              className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")}
+            />
+          </TooltipTrigger>
+          <TooltipPopup side="top">{toggleLabel}</TooltipPopup>
+        </Tooltip>
+      </div>
       {awaitingUser.length > 0 && (
         <ul className="agent-thread-awaiting" aria-label="Child chats waiting for you">
           {awaitingUser.map((child) => (
@@ -655,37 +767,29 @@ export const ThreadCard = memo(function ThreadCard({
           ))}
         </ul>
       )}
-      {childRuns && childRuns.live.length + childRuns.settled.length > 0 && (
-        <AgentChildRuns
-          runs={childRuns}
-          anchorKey={`${thread.environmentId}:${thread.id}`}
+      {!open && currentChildKey !== null && (
+        <ul className="agent-thread-pinned-current" aria-label={gt`Current runner`}>
+          <PinnedCurrentChildRun
+            entries={childEntries}
+            currentKey={currentChildKey}
+            profiles={profiles}
+            childPendingWork={childPendingWork}
+            onContextMenu={onContextMenu}
+          />
+        </ul>
+      )}
+      {open && (
+        <AgentCardExpandedBody
+          thread={thread}
+          anchorKey={anchorKey}
+          parentRun={parentRun}
+          entries={childEntries}
+          currentKey={currentChildKey}
           profiles={profiles}
           childPendingWork={childPendingWork}
+          pullRequestCount={pullRequestCount}
           onContextMenu={onContextMenu}
         />
-      )}
-      {pullRequestCount > 0 && (
-        <div className="agent-thread-prs" aria-label="Pull requests">
-          <button
-            type="button"
-            className="agent-thread-prs-toggle"
-            aria-expanded={pullRequestsOpen}
-            aria-controls={pullRequestsOpen ? pullRequestListId : undefined}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={(event) => {
-              event.stopPropagation();
-              setPullRequestsOpen((open) => !open);
-            }}
-          >
-            {pullRequestsOpen ? (
-              <ChevronDownIcon size={12} aria-hidden="true" />
-            ) : (
-              <ChevronRightIcon size={12} aria-hidden="true" />
-            )}
-            {pullRequestCount} {pullRequestCount === 1 ? "PR" : "PRs"}
-          </button>
-          {pullRequestsOpen && <AgentThreadPullRequests id={pullRequestListId} thread={thread} />}
-        </div>
       )}
     </div>
   );

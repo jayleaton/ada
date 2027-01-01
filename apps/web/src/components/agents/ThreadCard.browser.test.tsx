@@ -35,10 +35,12 @@ const renderCard = (ui: ReactNode) => {
   vi.clearAllMocks();
   return render(ui, { router: "/agents" });
 };
+
 describe("agent card PR navigation", () => {
   it.each(["linkedPullRequest", "branchPullRequest", "pullRequests"] as const)(
-    "collapses %s behind a count and opens it even while PR details are unavailable",
+    "folds %s inside the expanded dropdown and opens it even while PR details are unavailable",
     async (field) => {
+      localStorage.removeItem("t3code:sidebar:expanded-parents");
       const reference = {
         projectId: ProjectId.make("project"),
         repository: "owner/repo",
@@ -70,11 +72,26 @@ describe("agent card PR navigation", () => {
       } satisfies EnvironmentThreadShell;
       await using screen = await renderCard(<ThreadCard thread={thread} onContextMenu={vi.fn()} />);
       const { container } = screen;
-      // Collapsed by default: only the count shows until the card is expanded.
+      // Collapsed card has no standalone PR row or machine/repo line.
+      expect(container.querySelector(".agent-thread-prs-toggle")).toBeNull();
+      expect(container.querySelector(".agent-thread-expanded-meta")).toBeNull();
       expect(container.querySelector(`a[href="${reference.url}"]`)).toBeNull();
+
+      // Expand the card dropdown: machine/repo + folded Pull requests row appear.
+      const cardToggle = container.querySelector<HTMLButtonElement>(
+        '[data-testid="agent-child-runs-toggle"]',
+      )!;
+      await act(async () => cardToggle.click());
+      expect(container.querySelector(".agent-thread-expanded-meta")?.textContent).toContain(
+        "Machine/Project",
+      );
       const toggle = container.querySelector<HTMLButtonElement>(".agent-thread-prs-toggle")!;
-      expect(toggle.textContent).toBe(field === "pullRequests" ? "2 PRs" : "1 PR");
+      expect(toggle.textContent).toContain("Pull requests");
+      expect(toggle.querySelector(".agent-thread-prs-count")?.textContent).toBe(
+        field === "pullRequests" ? "2" : "1",
+      );
       expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
       await act(async () => toggle.click());
       expect(toggle.getAttribute("aria-expanded")).toBe("true");
       const link = container.querySelector<HTMLAnchorElement>(`a[href="${reference.url}"]`)!;
@@ -156,7 +173,7 @@ describe("agent card linked chats", () => {
     ],
   };
 
-  it("collapses children to who is on them and their counts, then lists them", async () => {
+  it("collapses children to runner dots and counts, then progressively lists them with machine info", async () => {
     // The open state persists per device; start every run collapsed.
     localStorage.removeItem("t3code:sidebar:expanded-parents");
     await using screen = await renderCard(
@@ -170,10 +187,8 @@ describe("agent card linked chats", () => {
       [...container.querySelectorAll(".agent-thread-child-title")].map(
         (title) => title.textContent,
       );
-    const button = (label: string) =>
-      [...container.querySelectorAll<HTMLButtonElement>(".agent-thread-children-toggle")].find(
-        (candidate) => candidate.textContent?.startsWith(label),
-      )!;
+    const moreButton = () =>
+      container.querySelector<HTMLButtonElement>(".agent-thread-children-toggle");
     const avatars = () => [...container.querySelectorAll<HTMLAnchorElement>(".agent-child-avatar")];
     expect(summary.getAttribute("aria-expanded")).toBe("false");
     expect(summary.getAttribute("aria-label")).toBe(
@@ -201,14 +216,19 @@ describe("agent card linked chats", () => {
     ).toContain("Waiting worker");
     await act(async () => summary.click());
     expect(summary.getAttribute("aria-expanded")).toBe("true");
-    expect(titles().slice(0, 2)).toEqual(["Waiting worker", "Running worker"]);
-    expect(titles()).toHaveLength(22);
-    expect(container.textContent).toContain("Cody");
-    expect(container.textContent).not.toContain("Settled worker");
-    await act(async () => button("Settled children").click());
+    // Machine/repo info appears inside the expanded dropdown right above runners.
+    expect(container.querySelector(".agent-thread-expanded-meta")?.textContent).toContain(
+      "Machine/Project",
+    );
+    // Initial expanded slice shows active runners + 1 completed runner, folding the rest.
+    expect(titles()).toEqual(["Waiting worker", "Running worker", "Finished worker 0"]);
+    expect(moreButton()?.textContent).toBe("Show 20 more runners");
+    await act(async () => moreButton()!.click());
+    expect(titles()).toHaveLength(23);
     expect(container.textContent).toContain("Settled worker");
-    await act(async () => button("Settled children").click());
-    expect(container.textContent).not.toContain("Settled worker");
+    expect(moreButton()?.textContent).toBe("Show fewer runners");
+    await act(async () => moreButton()!.click());
+    expect(titles()).toEqual(["Waiting worker", "Running worker", "Finished worker 0"]);
     await act(async () => summary.click());
     expect(titles()).toEqual(["Waiting worker"]);
     // Ids like `mcp:launch:…` are percent-encoded in the path; the row still marks current.
@@ -219,7 +239,7 @@ describe("agent card linked chats", () => {
       }),
     );
     expect(titles()).toEqual(["Settled worker"]);
-    // The open list keeps it pinned while the settled shelf stays closed.
+    // The open list keeps it pinned while the overflow stays folded.
     await act(async () => summary.click());
     expect(titles().filter((title) => title === "Settled worker")).toHaveLength(1);
     expect(
@@ -251,7 +271,7 @@ describe("agent card linked chats", () => {
   });
 });
 
-describe("agent card settle action", () => {
+describe("agent card context menu and settle placement", () => {
   const topLevel = {
     ...presentThreadShell(EnvironmentId.make("remote"), v2ThreadShell),
     id: ThreadId.make("chat"),
@@ -261,20 +281,20 @@ describe("agent card settle action", () => {
     settledAt: null,
   } satisfies EnvironmentThreadShell;
 
-  it("offers settle or un-settle only on top-level cards", async () => {
-    const card = (thread: EnvironmentThreadShell) => (
-      <ThreadCard thread={thread} onSettleAction={vi.fn()} onContextMenu={vi.fn()} />
+  it("omits an inline settle button on the card face and keeps keyboard context menu access", async () => {
+    const onContextMenu = vi.fn(async () => {});
+    await using screen = await renderCard(
+      <ThreadCard thread={topLevel} onContextMenu={onContextMenu} />,
     );
-    const settleButtons = () =>
-      [...screen.container.querySelectorAll(".agent-thread-settle")].map((button) =>
-        button.getAttribute("aria-label"),
+    expect(screen.container.querySelector(".agent-thread-settle")).toBeNull();
+    const link = screen.container.querySelector<HTMLAnchorElement>("a.agent-thread")!;
+    await act(async () => {
+      link.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true }),
       );
-    await using screen = await renderCard(card(topLevel));
-    expect(settleButtons()).toEqual(["Settle chat"]);
-    await screen.rerender(card({ ...topLevel, settledAt: "2026-09-10T00:05:00Z" }));
-    expect(settleButtons()).toEqual(["Un-settle chat"]);
-    await screen.rerender(card({ ...topLevel, parentThreadId: ThreadId.make("parent") }));
-    expect(settleButtons()).toEqual([]);
+    });
+    expect(onContextMenu).toHaveBeenCalledOnce();
+    expect(onContextMenu).toHaveBeenCalledWith(topLevel, expect.any(Object), false);
   });
 });
 

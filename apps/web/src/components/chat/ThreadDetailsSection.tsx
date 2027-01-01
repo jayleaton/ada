@@ -5,9 +5,13 @@ import * as Schema from "effect/Schema";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { cn } from "../../lib/utils";
 
-/** One device-wide choice per section, shared by every thread; unset reads as expanded. */
+/** One device-wide choice per section, shared by every thread; children default collapsed, lineage expanded. */
 export function useThreadDetailsSectionCollapsed(section: "children" | "lineage") {
-  return useLocalStorage(`t3code:thread-details:${section}-collapsed`, false, Schema.Boolean);
+  return useLocalStorage(
+    `t3code:thread-details:${section}-collapsed`,
+    section === "children",
+    Schema.Boolean,
+  );
 }
 
 export function ThreadDetailsSection({
@@ -18,6 +22,7 @@ export function ThreadDetailsSection({
   showHeading = true,
   collapsed,
   onCollapsedChange,
+  chevronPosition = "end",
   children,
   ...props
 }: Omit<ComponentProps<"section">, "className" | "style" | "title" | "aria-labelledby"> & {
@@ -29,10 +34,17 @@ export function ThreadDetailsSection({
   /** Passing a handler makes the heading a toggle and always shows it. */
   collapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
+  chevronPosition?: "start" | "end";
 }) {
   const collapsible = onCollapsedChange !== undefined;
   const headingVisible = showHeading || collapsible;
   const contentId = `${headingId}-content`;
+  const chevron = (
+    <ChevronDownIcon
+      aria-hidden
+      className={cn("size-3 shrink-0 transition-transform", collapsed && "-rotate-90")}
+    />
+  );
   return (
     <section
       {...props}
@@ -55,7 +67,13 @@ export function ThreadDetailsSection({
       >
         <h3
           id={headingId}
-          className="min-w-0 truncate text-2xs font-medium text-muted-foreground select-none"
+          className={cn(
+            "min-w-0 flex-1 select-none",
+            !collapsible && "truncate",
+            chevronPosition === "start"
+              ? "text-sm font-medium text-foreground/85"
+              : "text-2xs font-medium text-muted-foreground",
+          )}
         >
           {collapsible ? (
             <button
@@ -63,13 +81,11 @@ export function ThreadDetailsSection({
               aria-expanded={!collapsed}
               aria-controls={collapsed ? undefined : contentId}
               onClick={() => onCollapsedChange(!collapsed)}
-              className="-mx-1 flex max-w-full cursor-pointer items-center gap-1 rounded-sm px-1 hover:text-foreground/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+              className="-mx-1 flex max-w-full cursor-pointer items-center gap-1.5 rounded-sm px-1 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
             >
+              {chevronPosition === "start" ? chevron : null}
               <span className="min-w-0 truncate">{title}</span>
-              <ChevronDownIcon
-                aria-hidden
-                className={cn("size-3 shrink-0 transition-transform", collapsed && "-rotate-90")}
-              />
+              {chevronPosition === "end" ? chevron : null}
             </button>
           ) : (
             title
