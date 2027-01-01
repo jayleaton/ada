@@ -1,12 +1,13 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
+  agentMoveTargetIndex,
   agentMoveTargetsFor,
-  createAgentMoveTargetIndexer,
+  agentRunParentKeys,
 } from "@t3tools/client-runtime/state/agents";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildAgentMoveTargetIndex, parentRejection, resolveParentDrop } from "./agent-parenting";
+import { parentRejection, resolveParentDrop } from "./agent-parenting";
 
 const run = (id: string, parentThreadId: string | null = null) => ({
   environmentId: EnvironmentId.make("env"),
@@ -94,11 +95,22 @@ describe("agent move target menu index", () => {
     const root = shell("root");
     const hidden = shell("hidden", "root");
     const leaf = shell("leaf", "hidden");
-    const indexMoveTargets = createAgentMoveTargetIndexer();
-    const index = buildAgentMoveTargetIndex(indexMoveTargets, [root, leaf], [root, hidden, leaf]);
+    const index = agentMoveTargetIndex([root, leaf], agentRunParentKeys([root, hidden, leaf]));
     expect(index.targets.map(({ key }) => key)).toEqual(["env:root", "env:leaf"]);
     expect(agentMoveTargetsFor(root, index).map(({ key }) => key)).not.toContain("env:leaf");
     expect(agentMoveTargetsFor(leaf, index).map(({ key }) => key)).toContain("env:root");
+  });
+
+  it("updates target eligibility when a hidden ancestor is reparented under a visible root", () => {
+    const root = shell("root");
+    const hidden = shell("hidden");
+    const leaf = shell("leaf", "hidden");
+    const before = agentMoveTargetIndex([root, leaf], agentRunParentKeys([root, hidden, leaf]));
+    expect(agentMoveTargetsFor(root, before).map(({ key }) => key)).toContain("env:leaf");
+    const reparented = shell("hidden", "root");
+    const after = agentMoveTargetIndex([root, leaf], agentRunParentKeys([root, reparented, leaf]));
+    expect(agentMoveTargetsFor(root, after).map(({ key }) => key)).not.toContain("env:leaf");
+    expect(after.targets.map(({ key }) => key)).toEqual(["env:root", "env:leaf"]);
   });
 });
 

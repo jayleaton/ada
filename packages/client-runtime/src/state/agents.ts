@@ -656,11 +656,20 @@ export interface AgentMoveTargetIndex {
   })[];
 }
 
-function indexAgentMoveTargets(
-  topLevel: readonly EnvironmentThreadShell[],
-  all: readonly AgentRunLink[],
+/** Parent key by chat key for the complete set of runs. */
+export function agentRunParentKeys(
+  runs: ReadonlyArray<
+    Pick<AgentRunLink, "environmentId" | "id" | "parentThreadId" | "parentEnvironmentId">
+  >,
+): ReadonlyMap<string, string | null> {
+  return new Map(runs.map((run) => [threadKey(run), agentRunParentKey(run)]));
+}
+
+/** Builds the "Move under" index from visible candidates and complete parent keys. */
+export function agentMoveTargetIndex(
+  topLevel: readonly Pick<EnvironmentThreadShell, "environmentId" | "id" | "title">[],
+  parentKeys: ReadonlyMap<string, string | null>,
 ): AgentMoveTargetIndex {
-  const parentKeys = new Map(all.map((run) => [threadKey(run), agentRunParentKey(run)]));
   const targets = topLevel.map((run) => {
     const key = threadKey(run);
     const ancestorKeys: string[] = [];
@@ -674,6 +683,13 @@ function indexAgentMoveTargets(
     return { key, title: run.title, ancestorKeys };
   });
   return { targets };
+}
+
+function indexAgentMoveTargets(
+  topLevel: readonly EnvironmentThreadShell[],
+  all: readonly AgentRunLink[],
+): AgentMoveTargetIndex {
+  return agentMoveTargetIndex(topLevel, agentRunParentKeys(all));
 }
 
 const sameMoveTargets = (left: AgentMoveTargetIndex, right: AgentMoveTargetIndex): boolean =>

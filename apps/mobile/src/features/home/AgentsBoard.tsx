@@ -12,8 +12,8 @@ import {
 import {
   agentRunLinkTargets,
   agentRunParentKey,
+  agentMoveTargetIndex,
   agentMoveTargetsFor,
-  createAgentMoveTargetIndexer,
   createAgentsBoardSelector,
   resolveAgentRunStatus,
   selectAgentChildrenAwaitingUser,
@@ -52,7 +52,7 @@ import {
   type AgentAppearance,
 } from "../../state/agents";
 import { useStableCallback } from "../../lib/useStableCallback";
-import { useQuietThreadShells } from "../../state/entities";
+import { useAgentMoveTargetParentKeys, useQuietThreadShells } from "../../state/entities";
 import { useExpandedParents } from "../../state/expanded-parents";
 import { AgentChildSummary, type AgentChildAvatar } from "./AgentChildSummary";
 import { environmentServerConfigsAtom } from "../../state/server";
@@ -72,7 +72,7 @@ import {
   useAgentCardDragState,
   type AgentCardDragSubject,
 } from "./AgentCardDrag";
-import { buildAgentMoveTargetIndex, type ParentDrop } from "./agent-parenting";
+import type { ParentDrop } from "./agent-parenting";
 import { useThreadParentActions } from "./useThreadParentActions";
 import * as Dialog from "../../components/ui/Dialog";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
@@ -403,16 +403,11 @@ export function AgentsBoard(props: {
   });
   const onSelectThread = useStableCallback(props.onSelectThread);
   // The menu offers the open top-level chats, the same cards a drag can reach.
-  const [indexMoveTargets] = useState(createAgentMoveTargetIndexer);
-  const completeThreads = readThreadGraph();
+  const moveTargetParentKeys = useAgentMoveTargetParentKeys();
   const moveTargetIndex = useMemo(
     () =>
-      buildAgentMoveTargetIndex(
-        indexMoveTargets,
-        [...board.lists.pinned, ...board.lists.active],
-        completeThreads,
-      ),
-    [indexMoveTargets, board.lists.pinned, board.lists.active, completeThreads],
+      agentMoveTargetIndex([...board.lists.pinned, ...board.lists.active], moveTargetParentKeys),
+    [board.lists.pinned, board.lists.active, moveTargetParentKeys],
   );
   const selectedProfile = profiles.find((profile) => profile.profileId === profileId);
   const renderRow = useCallback(
