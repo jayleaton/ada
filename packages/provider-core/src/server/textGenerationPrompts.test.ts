@@ -51,8 +51,12 @@ describe("buildThreadTitlePrompt", () => {
       titleStyle: "captain",
     }).prompt;
     expect(initial).toContain("1-2 word project, product, or initiative name");
+    expect(initial).toContain("Never return three or more words");
     expect(initial).toContain('generic workspace folder (such as "Documents" or "Desktop")');
     expect(initial).not.toContain('Never include the project name ("Documents")');
+    expect(initial.endsWith("shorten the title to its most important one or two words.")).toBe(
+      true,
+    );
 
     const regenerated = buildThreadTitlePrompt({
       message: "USER:\nCoordinate the Acme web redesign and iOS sync fixes.",
@@ -62,6 +66,9 @@ describe("buildThreadTitlePrompt", () => {
     }).prompt;
     expect(regenerated).toContain("1-2 word project, product, or initiative name");
     expect(regenerated).not.toContain('Never include the project name ("Acme")');
+    expect(regenerated.endsWith("shorten the title to its most important one or two words.")).toBe(
+      true,
+    );
   });
 
   it("keeps standard 2-4 word non-project rules for regular threads and lets custom user instructions override", () => {
