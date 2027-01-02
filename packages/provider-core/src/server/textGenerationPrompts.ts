@@ -426,7 +426,7 @@ function titleStyleRules(hasInstructions: boolean, titleStyle?: ThreadTitleStyle
     return "- Follow the user's title instructions at the end of this prompt. Where they conflict with these rules, including on length and format, they win.";
   }
   if (titleStyle === "captain") {
-    return `- Write a concise 1-2 word project, product, or initiative name in the user's language. Prefer 1 word when a single name identifies it (e.g. "Ada", "Homelab", "Billing", "Docs", "PRs"); use 2 words only when a short qualifier is needed (e.g. "Mobile App", "Auth Rollout").
+    return `- Write a concise 1-2 word project, product, or initiative name in the user's language. Prefer 1 word when a single name identifies it (e.g. "Ada", "Homelab", "Billing", "Docs", "PRs"); use 2 words only when a short qualifier is needed (e.g. "Mobile App", "Auth Rollout"). Never return three or more words; count the words before answering.
 - Name the project or domain this Captain owns, not a task description, verb phrase, or individual bug/change.
 - The sidebar shows only a small project icon beside this title, so using the project name itself is expected when it names the initiative. When started in a generic workspace folder (such as "Documents" or "Desktop"), infer the actual project or initiative name from the messages instead of using the folder name.
 - Never clip a word or use ellipses.`;
@@ -556,6 +556,7 @@ ${limitTitleMessage(forkSource.history, 8_000)}`;
 }
 
 function threadTitlePromptSuffix(input: ThreadTitlePromptInput): string {
+  const hasInstructions = Boolean(input.instructions?.trim());
   const additionalInstructions = policyInstruction(
     input.instructions,
     "Title instructions from the user:",
@@ -572,6 +573,9 @@ function threadTitlePromptSuffix(input: ThreadTitlePromptInput): string {
   }
   if (attachmentLines.length > 0) {
     suffix += `\n\nAttachment metadata:\n${limitSection(attachmentLines.join("\n"), 4_000)}`;
+  }
+  if (input.titleStyle === "captain" && !hasInstructions) {
+    suffix += `\n\nCaptain title check: the title must name the project or initiative in 1-2 words (at most two space-separated words). Count the words before answering; if there are three or more, shorten the title to its most important one or two words.`;
   }
   return suffix;
 }

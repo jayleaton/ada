@@ -659,6 +659,69 @@ describe("ThreadTitleRegenerationService", () => {
     }),
   );
 
+  it.effect("re-asks for a Captain title when the model returns more than two words", () =>
+    Effect.gen(function* () {
+      const baseProfile = {
+        revision: 1,
+        modelSelection,
+        runtimeMode: "full-access" as const,
+        interactionMode: "default" as const,
+        createdAt: "2026-06-20T00:00:00.000Z",
+        updatedAt: "2026-06-20T00:00:00.000Z",
+      };
+      const titles = ["TP2 AMD Qwen", "AMD Qwen"];
+      const harness = makeHarness({
+        generateTitle: () => Effect.succeed({ title: titles.shift() ?? "AMD Qwen" }),
+        settings: {
+          mcpGatewayProfiles: [{ ...baseProfile, profileId: "captain-id", name: "Captain" }],
+        },
+      });
+      yield* Effect.gen(function* () {
+        const threads = yield* ThreadManagement.ThreadManagementService;
+        const service = yield* ThreadTitleRegeneration.ThreadTitleRegenerationService;
+        const threadId = yield* createThread({
+          command: "command:title:captain-retry:create",
+          thread: "thread:title:captain-retry",
+          profileSnapshot: {
+            profileId: "captain-id",
+            profileName: "Captain",
+            revision: 1,
+            effectiveSource: {
+              modelSelection: "profile",
+              runtimeMode: "profile",
+              interactionMode: "profile",
+              reasoningEffort: "profile",
+            },
+          },
+        });
+        yield* dispatchUserMessage({
+          command: "command:title:captain-retry:message",
+          threadId,
+          text: "Research dual R9700 Qwen quantization and abliterated variants.",
+        });
+        const requestId = yield* armRegeneration({
+          command: "command:title:captain-retry:regen",
+          threadId,
+        });
+        yield* service.execute({
+          threadId,
+          requestId,
+          kind: {
+            type: "initial",
+            messageId: MessageId.make("command:title:captain-retry:message:message"),
+          },
+        });
+        const projection = yield* threads.getThreadProjection(threadId);
+        assert.equal(projection.thread.title, "AMD Qwen");
+        assert.equal(harness.generateThreadTitle.mock.calls.length, 2);
+        const retry = harness.generateThreadTitle.mock.calls[1]?.[0];
+        assert.equal(retry?.titleStyle, "captain");
+        assert.include(retry?.instructions ?? "", '"TP2 AMD Qwen"');
+        assert.include(retry?.instructions ?? "", "at most two words");
+      }).pipe(Effect.provide(harness.layer));
+    }),
+  );
+
   it.effect("passes captain titleStyle only for Captain threads", () =>
     Effect.gen(function* () {
       const baseProfile = {
