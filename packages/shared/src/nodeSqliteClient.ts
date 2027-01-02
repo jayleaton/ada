@@ -231,9 +231,6 @@ const settingPragma = new RegExp(
   "i",
 );
 
-// One thread history page can read more than SQLite's default 2 MiB cache holds.
-// Every pooled reader can fill its own cache, and 64 MiB measured no faster than this.
-const READER_CACHE_KIB = 16 * 1024;
 // Inline worker source also runs in bundles and single-executable builds without module files.
 const workerSource = `
 const { parentPort, workerData } = require("node:worker_threads");
@@ -252,7 +249,11 @@ try {
     allowExtension: workerData.allowExtension,
   });
   next.exec("PRAGMA busy_timeout = 5000;");
-  if (workerData.readOnly) next.exec("PRAGMA cache_size = -${READER_CACHE_KIB};");
+  // Every reader has its own page cache, while the OS file cache is shared by
+  // all of them, so a larger cache mostly duplicates it once per reader. Memory
+  // mapping would count every page a full scan touches as RSS, and an I/O
+  // error under a mapping crashes the process instead of failing the query.
+  if (workerData.reader) next.exec("PRAGMA cache_size = -2000; PRAGMA mmap_size = 0;");
   for (const setting of workerData.settings) next.prepare(setting).all();
   // Reads the header, so a file that is not a database fails here rather than on first use.
   const mode = String(next.prepare("PRAGMA journal_mode").get().journal_mode).toLowerCase();

@@ -2871,7 +2871,7 @@ export function AboutSettingsPanel() {
   const usageDataNotice = useUsageDataNotice(primaryEnvironmentId);
   return (
     <SettingsPageContainer>
-      <SettingsSection {...subsection("about")}>
+      <SettingsSection {...subsection("about")} title={APP_NAME}>
         {primaryPolicy ? (
           <SettingsRow
             title={gt`Organization`}

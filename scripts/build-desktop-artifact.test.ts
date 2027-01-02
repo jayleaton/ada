@@ -24,6 +24,7 @@ import {
   BuildCommandFailedError,
   readWorkspaceConfig,
   createBuildConfig,
+  resolveDesktopBuildIconAssets,
   resolveDesktopPackageName,
   DESKTOP_FILE_EXCLUSIONS,
   MCP_GATEWAY_EXTRA_RESOURCE,
@@ -561,6 +562,67 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         ),
       ),
     ),
+  );
+
+  it.effect(
+    "ships Ada's Pip macOS asset catalog for fork builds and never upstream's T3 mark",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const repoRoot = NodePath.resolve(import.meta.dirname, "..");
+
+        for (const relativePath of [
+          "assets/prod/Assets.car",
+          "assets/nightly/Assets.car",
+        ] as const) {
+          const catalog = Buffer.from(yield* fs.readFile(NodePath.join(repoRoot, relativePath)));
+          assert.isTrue(
+            catalog.includes("app-icon_Assets/pip"),
+            `${relativePath} must contain Ada's Pip icon layer`,
+          );
+          assert.isFalse(
+            catalog.includes("app-icon_Assets/text"),
+            `${relativePath} must not contain upstream T3 Code's text layer`,
+          );
+        }
+
+        const nightlyVersion = "0.1.18-nightly.20270102.586001";
+        assert.equal(
+          resolveDesktopBuildIconAssets(nightlyVersion, "agents").macAssetsCar,
+          "assets/prod/Assets.car",
+        );
+        assert.equal(
+          resolveDesktopBuildIconAssets(nightlyVersion, "t3").macAssetsCar,
+          "assets/nightly/Assets.car",
+        );
+
+        const agentsConfig = yield* createBuildConfig(
+          "mac",
+          "dmg",
+          nightlyVersion,
+          false,
+          false,
+          undefined,
+          undefined,
+        ).pipe(
+          Effect.provide(
+            ConfigProvider.layer(
+              ConfigProvider.fromEnv({
+                env: { T3CODE_DESKTOP_PRODUCT_NAME: "Ada", T3CODE_DESKTOP_BRAND: "agents" },
+              }),
+            ),
+          ),
+        );
+        const macConfig = agentsConfig.mac as {
+          readonly extraResources?: ReadonlyArray<{ readonly from: string; readonly to: string }>;
+          readonly extendInfo?: { readonly CFBundleIconName?: string };
+        };
+        assert.equal(macConfig.extendInfo?.CFBundleIconName, "app-icon");
+        assert.deepInclude(macConfig.extraResources ?? [], {
+          from: NodePath.join(repoRoot, "assets/prod/Assets.car"),
+          to: "Assets.car",
+        });
+      }),
   );
 
   it.effect("chains the shared NSIS customizations into the Agents installer", () =>

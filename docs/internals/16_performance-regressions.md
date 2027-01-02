@@ -29,6 +29,10 @@ vp run report:wire compare /tmp/before.json /tmp/after.json
   and only to expanded rows. Per-chunk events stall every thread.
 - Seek indexes for cursors and recovery. Serialize log writes asynchronously.
   Coalesce background work per thread and ignore output deltas.
+- **Deflated frames on iOS.** React Native's iOS WebSocket (SocketRocket) cannot negotiate
+  permessage-deflate, so iOS asks for `deflatedFrames` on direct routes and the server deflates
+  frames of 1 KiB or more itself ([`wsDeflatedFrames.ts`](../../apps/server/src/wsDeflatedFrames.ts)).
+  Byte budgets measured on a browser or Node client already include compression and hide this gap.
 
 ## Mobile switch metrics
 
