@@ -3089,6 +3089,7 @@ describe("CursorAdapter", () => {
       });
       yield* Deferred.await(context);
       yield* run.cancel;
+      yield* Effect.ignore(run.wait);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
@@ -3146,6 +3147,7 @@ describe("CursorAdapter", () => {
       });
       yield* Deferred.await(done);
       yield* run.cancel;
+      yield* Effect.ignore(run.wait);
       assert.deepEqual(received, [
         {
           type: "webFetch",
@@ -4420,6 +4422,8 @@ const fakeCursorBackend = Effect.gen(function* () {
     const chunks: Array<Buffer> = [];
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
     request.on("end", () => {
+      // Avoid pooled keep-alive sockets racing with `closeAllConnections()` between tests.
+      response.setHeader("connection", "close");
       switch (request.url) {
         case "/auth/exchange_user_api_key":
           response.setHeader("content-type", "application/json");
@@ -4461,7 +4465,10 @@ const fakeCursorBackend = Effect.gen(function* () {
           );
           return;
         case "/agent.v1.AgentService/RunSSE":
-          response.writeHead(200, { "content-type": "application/connect+proto" });
+          response.writeHead(200, {
+            "content-type": "application/connect+proto",
+            connection: "close",
+          });
           if (backend.reply !== undefined) {
             for (const message of backend.reply()) response.write(frame(message));
             const end = frame(Buffer.from("{}"));

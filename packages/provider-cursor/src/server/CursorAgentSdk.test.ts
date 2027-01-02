@@ -720,4 +720,33 @@ describe("CursorAgentSdkRunner", () => {
         assert.equal(dispose.mock.calls.length, 2);
       }).pipe(Effect.provide(layerTest)),
   );
+
+  it.effect("cancels active runs before closing the agent", () =>
+    Effect.gen(function* () {
+      const runner = yield* CursorAgentSdk.CursorAgentSdkRunner;
+      const session = yield* runner.open({
+        operation: "create",
+        options: {},
+        threadId: ThreadId.make("thread-cursor-agent-sdk-close-cancel"),
+        providerSessionId: ProviderSessionId.make("provider-session-cursor-agent-sdk-close-cancel"),
+      });
+
+      const finished = yield* session.send({ message: "first" });
+      yield* finished.wait;
+      cursorSdkMock.runCancel.mockClear();
+
+      yield* session.send({ message: "still running" });
+      const order: Array<string> = [];
+      cursorSdkMock.runCancel.mockImplementationOnce(async () => {
+        order.push("run.cancel");
+      });
+      cursorSdkMock.agentClose.mockImplementationOnce(() => {
+        order.push("agent.close");
+      });
+
+      yield* session.close;
+      assert.deepStrictEqual(order, ["run.cancel", "agent.close"]);
+      assert.equal(cursorSdkMock.runCancel.mock.calls.length, 1);
+    }).pipe(Effect.provide(layerTest)),
+  );
 });

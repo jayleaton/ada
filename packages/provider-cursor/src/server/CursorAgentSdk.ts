@@ -938,6 +938,8 @@ export const makeCursorAgentSdkRunner = Effect.fn("makeCursorAgentSdkRunner")(fu
       const mcpLeases = makeMcpLeaseCache();
       const requestContext = bindCursorRequestContext(agent.agentId);
       const sessionClosed = Deferred.makeUnsafe<void>();
+      let isSessionClosed = false;
+      const activeRuns = new Set<Run>();
 
       const runOptions = {
         runtime: "local" as const,
@@ -1219,6 +1221,14 @@ export const makeCursorAgentSdkRunner = Effect.fn("makeCursorAgentSdkRunner")(fu
             Effect.ensuring(Effect.sync(() => releaseGoal?.())),
           );
           abandonedRunRecoveryAvailable = false;
+          if (isSessionClosed) {
+            yield* Effect.tryPromise({
+              try: () => run.cancel(),
+              catch: (cause) => runnerError(cause, "run.cancel"),
+            }).pipe(Effect.ignore);
+          } else {
+            activeRuns.add(run);
+          }
           runId = run.id;
           yield* log({
             direction: "incoming",
@@ -1244,7 +1254,12 @@ export const makeCursorAgentSdkRunner = Effect.fn("makeCursorAgentSdkRunner")(fu
             agentId: run.agentId,
             wait: Effect.tryPromise({
               try: async () => {
-                const result = await run.wait();
+                let result: RunResult;
+                try {
+                  result = await run.wait();
+                } finally {
+                  activeRuns.delete(run);
+                }
                 await summariesForwarded;
                 await callbackChain;
                 if (callbackFailure !== undefined) {
@@ -1312,6 +1327,8 @@ export const makeCursorAgentSdkRunner = Effect.fn("makeCursorAgentSdkRunner")(fu
                       if (!isCursorCancellationError(cause)) {
                         throw cause;
                       }
+                    } finally {
+                      activeRuns.delete(run);
                     }
                   },
                   catch: (cause) => runnerError(cause, "run.cancel"),
@@ -1463,9 +1480,27 @@ export const makeCursorAgentSdkRunner = Effect.fn("makeCursorAgentSdkRunner")(fu
           },
         }).pipe(
           Effect.andThen(
+            Effect.suspend(() => {
+              isSessionClosed = true;
+              Deferred.doneUnsafe(sessionClosed, Exit.void);
+              const runs = [...activeRuns];
+              activeRuns.clear();
+              // `@cursor/sdk`'s `agent.close()` does not cancel active runs, so cancel any still
+              // running before tearing down the agent and store to stop background retries.
+              return Effect.forEach(
+                runs,
+                (active) =>
+                  Effect.tryPromise({
+                    try: () => active.cancel(),
+                    catch: (cause) => runnerError(cause, "run.cancel"),
+                  }).pipe(Effect.ignore),
+                { concurrency: "unbounded", discard: true },
+              );
+            }),
+          ),
+          Effect.andThen(
             Effect.try({
               try: () => {
-                Deferred.doneUnsafe(sessionClosed, Exit.void);
                 // A resumed session may already listen for this agent.
                 if (backgroundShellListeners.get(agent.agentId) === shellListener) {
                   backgroundShellListeners.delete(agent.agentId);
