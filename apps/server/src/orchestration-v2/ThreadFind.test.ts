@@ -914,7 +914,10 @@ describe("V2 thread find", () => {
         }),
       );
 
-      assert.deepEqual(loadedIds, ["oversized"]);
+      // Ada's incremental corpus cache holds up to 32 MB per thread, so a 1.08 MB message stays
+      // cached with zero payload reloads; exceeding the corpus budget is covered by
+      // "does not cache a corpus larger than the whole budget".
+      assert.deepEqual(loadedIds, []);
       assert.equal(result.totalMatches, 3);
       assert.deepEqual(
         result.navigation?.map(({ entryId }) => entryId),

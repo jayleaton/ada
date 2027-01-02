@@ -1392,6 +1392,9 @@ export const layer = Layer.effect(
       const finished = sql`
         UPDATE scheduled_tasks
         SET next_run_at = CASE WHEN ${awaitsPreparationRetry} THEN NULL ELSE next_run_at END,
+            enabled = CASE
+              WHEN ${usedOnce} AND (next_run_at IS NULL OR ${awaitsPreparationRetry})
+              THEN 0 ELSE enabled END,
             pending_outcome_thread_id = NULL, pending_outcome_message_id = NULL
         WHERE task_id = ${taskId} AND pending_outcome_message_id = ${messageId}
         RETURNING task_id
@@ -2131,7 +2134,9 @@ export const layer = Layer.effect(
           const next = movedOff
             ? null
             : nextRunAfterRun({ ...scheduleSource, lastRunAt: startedAtIso }, completedAt);
-          const disable = movedOff || usedUpOneTime(scheduleSource, next);
+          // Keep an accepted one-time run enabled while recordRunOutcome watches it so a
+          // temporary workspace-preparation failure can schedule its retry; finished disables it.
+          const disable = movedOff || (threadId === null && usedUpOneTime(scheduleSource, next));
           const completed: ScheduledTask = {
             ...scheduleSource,
             enabled: scheduleSource.enabled && !disable,

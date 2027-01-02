@@ -125,6 +125,9 @@ describe("Spec: Delegated Completion Delivery", () => {
       Story.when(Thread.settle(parent)),
       Story.call(Provider.unloadThread, { threadId: parent }),
       Story.succeed(Provider.unloadThread),
+      // Ada cascades manual settlement to idle sub-runs, unloading the finished child too.
+      Story.call(Provider.unloadThread, { threadId: child }),
+      Story.succeed(Provider.unloadThread),
       Story.when(
         Thread.send(child, "clear the old copies", {
           createdBy: "agent",
@@ -1226,8 +1229,17 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
                     Story.when(Thread.settle(outer)),
                     Story.call(Provider.unloadThread, { threadId: outer }),
                     Story.succeed(Provider.unloadThread),
+                    // Ada's settlement cascade settles the limited delegated parent (and its
+                    // finished child) immediately, cancelling auto-resume and reporting to outer.
+                    Story.call(Story.tag("unload-parent", Provider.unloadThread), {
+                      threadId: parent,
+                    }),
+                    Story.call(Story.tag("unload-child", Provider.unloadThread), {
+                      threadId: child,
+                    }),
+                    Story.succeed(Story.tag("unload-child", Provider.unloadThread)),
+                    Story.succeed(Story.tag("unload-parent", Provider.unloadThread)),
                     Story.advance("61 minutes"),
-                    recover(parent, false),
                     Story.projection(parent, (p) =>
                       assert.isFalse(p.thread.limitRecovery?.autoResume),
                     ),
@@ -1238,7 +1250,8 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
                       assert.equal(p.thread.settledOverride, "settled");
                     }),
                     Story.runs(outer, ["completed"]),
-                    Story.runs(parent, ["failed", "queued:held"]),
+                    // Settling parent cancels its held queued wake run rather than leaving it queued.
+                    Story.runs(parent, ["failed", "cancelled:held"]),
                   ]
                 : ending === "its auto-resume is cancelled"
                   ? [

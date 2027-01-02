@@ -2616,7 +2616,7 @@ it.effect("waitForChildAttention returns on the child's next news, not on a repl
       Layer.provide(layerReceiptsTest),
     );
     const service = yield* ThreadManagementService.ThreadManagementService.pipe(
-      Effect.provide(layerTest),
+      Effect.provide(yield* Layer.build(layerTest)),
     );
     const afterKey = `finished:${first}:`;
     const fiber = yield* service
@@ -2699,7 +2699,7 @@ it.effect("waitForThread returns early once the thread blocks on a live question
       Layer.provide(layerReceiptsTest),
     );
     const service = yield* ThreadManagementService.ThreadManagementService.pipe(
-      Effect.provide(layerTest),
+      Effect.provide(yield* Layer.build(layerTest)),
     );
     // Internal waits that follow a run to its end ignore questions.
     const ignoring = yield* service
@@ -2818,6 +2818,11 @@ it.effect("waitForThread can wait past an ended run for the thread's delegated w
           getThreadEventSequence: () => Effect.succeed(0),
           restartContinuationPending: () => Effect.succeed(false),
           delegatedTaskResultPending: () => Effect.succeed(false),
+          delegatedWaitState: () =>
+            Effect.sync(() => ({
+              limitedRunIds: new Set<RunId>(),
+              subagents: subagents as unknown as ReadonlyArray<OrchestrationV2Subagent>,
+            })),
           recoveredQuestionPending: () => Effect.succeed(false),
           streamStoredEventsFrom: (input) =>
             input?.eventType === "subagent.updated"
@@ -2843,7 +2848,7 @@ it.effect("waitForThread can wait past an ended run for the thread's delegated w
       Layer.provide(layerReceiptsTest),
     );
     const service = yield* ThreadManagementService.ThreadManagementService.pipe(
-      Effect.provide(layerTest),
+      Effect.provide(yield* Layer.build(layerTest)),
     );
     // Without the option, the ended run is the answer, as before.
     expect(
@@ -2855,6 +2860,7 @@ it.effect("waitForThread can wait past an ended run for the thread's delegated w
 
     // A wait that runs out says why the ended run is not the answer yet.
     const timedOut = Effect.fnUntraced(function* () {
+      subscribed = yield* Deferred.make<void>();
       const waiting = yield* service
         .waitForThread({
           projectId,
@@ -2864,6 +2870,7 @@ it.effect("waitForThread can wait past an ended run for the thread's delegated w
           untilDelegatedWorkSettled: true,
         })
         .pipe(Effect.forkChild);
+      yield* Effect.raceFirst(Deferred.await(subscribed), Fiber.await(waiting));
       yield* TestClock.adjust(Duration.millis(1_000));
       return yield* Fiber.join(waiting);
     });
@@ -2952,7 +2959,7 @@ it.effect("waitForThread can wait past an ended run for its background tasks", (
       Layer.provide(layerReceiptsTest),
     );
     const service = yield* ThreadManagementService.ThreadManagementService.pipe(
-      Effect.provide(layerTest),
+      Effect.provide(yield* Layer.build(layerTest)),
     );
     // Without the option the ended run is the answer, as before.
     expect(

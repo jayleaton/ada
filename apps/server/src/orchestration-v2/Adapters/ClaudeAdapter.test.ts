@@ -4372,6 +4372,10 @@ describe("ClaudeAdapter attachments, native fork & background compaction", () =>
         yield* h.awaitTerminal(1);
         yield* fileSystem.writeFileString(sourcePath, `${beforeCut[0]}\n`);
         yield* h.startTurn("Continue the steps");
+        yield* h.claude.emitTo(
+          0,
+          F.assistantText("Working.", { uuid: uuid(1985), sessionId: sourceSessionId }),
+        );
         const pending = yield* prepare.pipe(Effect.forkScoped({ startImmediately: true }));
         // Waiting for a long turn to end must not fail the attempt.
         yield* TestClock.adjust("1 hour");

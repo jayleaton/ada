@@ -3695,6 +3695,7 @@ describe("storage cleanup reports and local file policies", () => {
           yield* fs.makeDirectory(`${shared}/o`, { recursive: true });
           yield* fs.writeFileString(`${shared}/o/artifact`, "x".repeat(64 * 1024));
           yield* fs.symlink(shared, `${worktree}/.zig-cache`);
+          yield* fs.makeDirectory(`${repo}/.git/info`, { recursive: true });
           yield* fs.writeFileString(`${repo}/.git/info/exclude`, "/.zig-cache\n");
 
           const report = yield* service.runNow;
