@@ -1073,16 +1073,39 @@ export const makeCursorAgentSdkRunner = Effect.fn("makeCursorAgentSdkRunner")(fu
           const releaseGoal =
             onGoal === undefined || sendInput.summarize === true
               ? undefined
-              : controlRunGoal(agent.agentId, (goal, continuing) => {
-                  const answer = callbackChain
-                    .then(() =>
-                      callbackFailure === undefined
-                        ? Effect.runPromiseWith(context)(onGoal(goal, continuing))
-                        : false,
-                    )
-                    .catch(() => false);
-                  callbackChain = answer.then(() => undefined);
-                  return answer;
+              : controlRunGoal(agent.agentId, (goal, continuing, signal) => {
+                  if (!continuing) {
+                    const saved = callbackChain
+                      .then(() =>
+                        callbackFailure === undefined
+                          ? Effect.runPromiseWith(context)(onGoal(goal, false))
+                          : false,
+                      )
+                      .catch(() => false);
+                    callbackChain = saved.then(() => undefined);
+                    return saved;
+                  }
+                  // A continuation decision can wait for T3 or be preempted by a steer, so wait
+                  // behind earlier callbacks without blocking callbackChain or pending update drain.
+                  return Effect.runPromiseWith(context)(
+                    Deferred.await(updatesDelivered).pipe(
+                      Effect.andThen(Effect.promise(() => callbackChain)),
+                      Effect.andThen(
+                        Effect.suspend(() =>
+                          callbackFailure === undefined
+                            ? onGoal(goal, true)
+                            : Effect.succeed(false),
+                        ),
+                      ),
+                      Effect.raceFirst(
+                        Effect.raceFirst(
+                          Deferred.await(runEnded),
+                          Deferred.await(sessionClosed),
+                        ).pipe(Effect.as(false)),
+                      ),
+                    ),
+                    signal === undefined ? undefined : { signal },
+                  ).catch(() => false);
                 });
 
           const startSignalFor = (signal: AbortSignal) =>

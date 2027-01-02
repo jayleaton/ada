@@ -101,7 +101,11 @@ const goalHooks = new Map<string, (checkpoint: unknown) => GoalHook>();
 /** Controls the goal of the run the agent is starting. Call the result once that start settled. */
 export function controlRunGoal(
   agentId: string,
-  report: (goal: CursorNativeGoal | null, continuing: boolean) => Promise<boolean>,
+  report: (
+    goal: CursorNativeGoal | null,
+    continuing: boolean,
+    signal?: AbortSignal,
+  ) => Promise<boolean>,
 ) {
   const hooks = globalThis as Record<symbol, unknown>;
   hooks[GOAL_HOOK] ??= (agentId: string, checkpoint: unknown) =>
@@ -124,7 +128,7 @@ export function controlRunGoal(
           if (signal.aborted) resolve(false);
           signal.addEventListener("abort", () => resolve(false), { once: true });
         });
-        const proceed = await Promise.race([report(goal, true), aborted]);
+        const proceed = await Promise.race([report(goal, true, signal), aborted]);
         // Taken only now, so a continuation a steer preempted is still there after the steer.
         if (signal.aborted) return undefined;
         const action = offer();
