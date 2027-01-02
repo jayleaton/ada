@@ -7,26 +7,32 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import { loadCaller } from "../../threadAccess.ts";
 import { HtmlPreviewToolkit, HtmlRenderToolkit, type HtmlToolkit } from "./tools.ts";
 
-const INVALID_PAGE_ERRORS = new Set([
-  "HtmlRenderFileError",
-  "HtmlRenderFileNotFoundError",
-  "HtmlRenderFileTooLargeError",
-  "HtmlRenderImagesNotFoundError",
-  "HtmlRenderImageTooLargeError",
-  "HtmlRenderPageTooLargeError",
-  "HtmlRenderViewportHeightError",
-]);
+type HtmlError = Effect.Error<ReturnType<HtmlRender.HtmlRender["Service"]["preview" | "publish"]>>;
 
-const toFailure = (error: { readonly _tag: string; readonly message: string }) =>
-  new OrchestratorMcpFailure({
-    code:
-      error._tag === "HtmlRenderLocalImagesDeniedError"
-        ? "capability_denied"
-        : INVALID_PAGE_ERRORS.has(error._tag)
-          ? "invalid_request"
-          : "orchestration_error",
-    message: error.message,
-  });
+const toFailure = (error: HtmlError) => {
+  const { message } = error;
+  switch (error._tag) {
+    case "HtmlRenderLocalImagesDeniedError":
+      return new OrchestratorMcpFailure({ code: "capability_denied", message });
+    case "HtmlRenderFileError":
+    case "HtmlRenderFileNotFoundError":
+    case "HtmlRenderFileTooLargeError":
+    case "HtmlRenderImagesNotFoundError":
+    case "HtmlRenderImageTooLargeError":
+    case "HtmlRenderPageTooLargeError":
+    case "HtmlRenderViewportHeightError":
+      return new OrchestratorMcpFailure({ code: "invalid_request", message });
+    case "HtmlRenderStoreError":
+    case "PreviewBrowserInstallingError":
+    case "PreviewBrowserInstallError":
+    case "PreviewBrowserUnsupportedError":
+    case "PreviewBrowserRootError":
+    case "PreviewBrowserSandboxError":
+    case "PreviewBrowserLibrariesError":
+    case "HtmlRenderBrowserError":
+      return new OrchestratorMcpFailure({ code: "orchestration_error", message });
+  }
+};
 
 // The server reads the file, and each local image the page names, for the caller, so only a thread
 // that reads files without asking may pass a path or name a local image; a supervised thread

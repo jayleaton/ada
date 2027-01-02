@@ -25,10 +25,6 @@ import {
 } from "@t3tools/client-runtime/access-matrix";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import {
-  isConnectClientSession,
-  revokesConnectDevices,
-} from "@t3tools/client-runtime/environment-access";
-import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
@@ -38,7 +34,7 @@ import type { AdvertisedEndpoint } from "@t3tools/contracts/remoteAccess";
 import { matrixState, matrixStateLabel } from "@t3tools/client-runtime/environment-matrix";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { T, useGT, useMessages } from "gt-react";
+import { part, plural, T, useGT, useMessages } from "gt-react";
 import {
   BotIcon,
   GlobeIcon,
@@ -78,11 +74,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import {
   AccessRevokeDialog,
   deviceRevokeRun,
-  offerApproval,
   otherClientsRevokeRun,
   type RevokeStep,
   sessionRevokeRun,
 } from "./AccessRevokeDialog";
+import { FoldedSettingsSection } from "./FoldedSettingsSection";
 import { formatAccessTimestamp } from "./ConnectionsSettings.logic";
 import { openUseInAnotherApp } from "../mcp/useInAnotherAppDialogStore";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -90,9 +86,10 @@ import { AccessScopeSummary, PairingLinkListRow } from "./AuthorizedClientsSetti
 import { useBroadcastModeEnabled } from "../../hooks/useBroadcastMode";
 import { accessEnvironmentsAtom, refreshAccess } from "./accessEnvironments";
 import { SettingsGroup } from "./SettingsGroup";
-import { SettingsRow, SettingsSection } from "./settingsLayout";
+import { SettingsRow } from "./settingsLayout";
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 
+const AUTHORIZED_CLIENTS_SECTION_ID = "authorized-clients";
 const ALL_CLIENTS_SECTION_ID = "all-clients";
 
 const CLIENT_ICONS: Record<AccessClientRow["deviceType"], LucideIcon> = {
@@ -174,14 +171,60 @@ export function AccessClientsSettings(props: {
     if (waiting === undefined) setOpenKey(row.key);
     else props.onOpenRequest(waiting.environment.environmentId);
   };
+  const clientCount = rows.filter(({ kind }) => kind !== "link").length;
+  const linkCount = rows.filter(({ kind }) => kind === "link").length;
+  const summaryParts = [
+    clientCount > 0
+      ? gt`${plural(
+          { count: clientCount },
+          {
+            one: part`${{ count: clientCount }} client`,
+            other: part`${{ count: clientCount }} clients`,
+          },
+        )}`
+      : null,
+    linkCount > 0
+      ? gt`${plural(
+          { count: linkCount },
+          {
+            one: part`${{ count: linkCount }} active link`,
+            other: part`${{ count: linkCount }} active links`,
+          },
+        )}`
+      : null,
+  ].filter((value): value is string => value !== null);
+  const summary = summaryParts.length > 0 ? summaryParts.join(" · ") : gt`No authorized clients`;
+  const createLinkControl =
+    single !== null ? (
+      props.createLink
+    ) : linkable.length === 0 ? null : (
+      <Menu>
+        <MenuTrigger render={<Button size="xs" />}>
+          <PlusIcon aria-hidden className="size-3" />
+          <T>Create link</T>
+        </MenuTrigger>
+        <MenuPopup align="end">
+          {linkable.map(({ environmentId, label, machine }) => (
+            <MenuItem key={environmentId} onClick={() => props.onCreateLink(environmentId)}>
+              <EnvironmentMachineIcon aria-hidden kind={machine} className="size-3.5" />
+              <span dir={textDirection(label)}>{label}</span>
+            </MenuItem>
+          ))}
+        </MenuPopup>
+      </Menu>
+    );
+  const hasSecondaryActions = single !== null || revocable.length > 0;
   return (
     <>
-      <SettingsSection
-        id={ALL_CLIENTS_SECTION_ID}
-        title={gt`Clients`}
-        description={gt`Every device and browser that can connect, and when each environment last saw it.`}
-        headerAction={
-          <div className="flex flex-wrap items-center justify-end gap-2">
+      <FoldedSettingsSection
+        id={AUTHORIZED_CLIENTS_SECTION_ID}
+        targetIds={[AUTHORIZED_CLIENTS_SECTION_ID, ALL_CLIENTS_SECTION_ID]}
+        title={gt`Authorized clients`}
+        summary={summary}
+        control={createLinkControl}
+      >
+        {hasSecondaryActions ? (
+          <div className="flex flex-wrap items-center justify-end gap-2 px-3 py-2 sm:px-4">
             {single === null ? null : (
               <Button size="xs" variant="outline" onClick={() => openUseInAnotherApp(single)}>
                 <PlugIcon aria-hidden className="size-3" />
@@ -195,11 +238,6 @@ export function AccessClientsSettings(props: {
                 onClick={() =>
                   setRevokeStep({
                     ...otherClientsRevocationCopy(revocable, m),
-                    ...offerApproval(
-                      revocable,
-                      revocable.some(({ lists }) => revokesConnectDevices(lists)),
-                      m,
-                    ),
                     confirm: gt`Sign out all other clients`,
                     failed: false,
                     run: otherClientsRevokeRun(revocable, m),
@@ -209,27 +247,8 @@ export function AccessClientsSettings(props: {
                 {gt`Sign out all other clients`}
               </Button>
             )}
-            {single !== null ? (
-              props.createLink
-            ) : linkable.length === 0 ? null : (
-              <Menu>
-                <MenuTrigger render={<Button size="xs" />}>
-                  <PlusIcon aria-hidden className="size-3" />
-                  <T>Create link</T>
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  {linkable.map(({ environmentId, label, machine }) => (
-                    <MenuItem key={environmentId} onClick={() => props.onCreateLink(environmentId)}>
-                      <EnvironmentMachineIcon aria-hidden kind={machine} className="size-3.5" />
-                      <span dir={textDirection(label)}>{label}</span>
-                    </MenuItem>
-                  ))}
-                </MenuPopup>
-              </Menu>
-            )}
           </div>
-        }
-      >
+        ) : null}
         {unread.map(({ environmentId, label, failure, retrying }) => (
           <SettingsRow
             key={environmentId}
@@ -259,16 +278,16 @@ export function AccessClientsSettings(props: {
             {empty}
           </p>
         )}
-      </SettingsSection>
-      {notes.length > 0 ? (
-        <div className="-mt-3.5 space-y-1 px-3 text-xs text-muted-foreground sm:px-4">
-          {notes.map((note) => (
-            <p key={note} dir={textDirection(note)}>
-              {note}
-            </p>
-          ))}
-        </div>
-      ) : null}
+        {notes.length > 0 ? (
+          <div className="space-y-1 px-3 py-2.5 text-xs text-muted-foreground sm:px-4">
+            {notes.map((note) => (
+              <p key={note} dir={textDirection(note)}>
+                {note}
+              </p>
+            ))}
+          </div>
+        ) : null}
+      </FoldedSettingsSection>
       <AccessRevokeDialog step={revokeStep} onStep={setRevokeStep} />
       <Dialog open={openKey !== null} onOpenChange={(next) => next || setOpenKey(null)}>
         <DialogPopup>
@@ -387,7 +406,7 @@ function StickyCell(props: { readonly header?: boolean; readonly children: React
   return (
     <Cell
       {...(props.header ? { scope: "col" } : {})}
-      className="sticky left-0 z-10 h-10 bg-background p-0 text-left align-middle font-medium text-foreground before:absolute before:inset-0 before:bg-card/40 after:absolute after:inset-0 group-hover/row:after:bg-muted/50"
+      className="sticky left-0 z-10 h-10 bg-background p-0 text-left align-middle font-medium text-foreground before:absolute before:inset-0 before:bg-card/40 after:absolute after:inset-0 after:transition-colors group-hover/row:after:bg-muted/50"
     >
       <div className="relative z-10 px-3 py-2 sm:px-4">{props.children}</div>
     </Cell>
@@ -495,6 +514,7 @@ export interface PairingLinkSharing {
   readonly endpointUrl: string | null | undefined;
   readonly endpoints: ReadonlyArray<AdvertisedEndpoint>;
   readonly defaultEndpointKey: string | null;
+  readonly canEnableNetworkAccess: boolean;
 }
 
 const NO_ENDPOINTS: ReadonlyArray<AdvertisedEndpoint> = [];
@@ -550,6 +570,7 @@ function LinkDetails(props: {
             endpointUrl={sharing?.endpointUrl}
             endpoints={sharing?.endpoints ?? NO_ENDPOINTS}
             defaultEndpointKey={sharing?.defaultEndpointKey ?? null}
+            canEnableNetworkAccess={sharing?.canEnableNetworkAccess ?? false}
             revokingPairingLinkId={revokingId}
             onRevoke={(id) => void revoke(id)}
             canRevoke={canWrite && !broadcasting}
@@ -614,9 +635,6 @@ function ClientDetails(props: {
 
   if (row.kind === "link") return <LinkDetails row={row} sharing={props.sharing} />;
 
-  const signsBackIn = row.places.some(
-    ({ approved, sessions }) => approved !== null || sessions.some(isConnectClientSession),
-  );
   const revocation = deviceRevocation(row, environments, deviceKey);
   const note = clientPageNote(row, revocation, m);
   const revokeOn = (device: DeviceRevocation, targets: ReadonlyArray<AccessEnvironment>) => {
@@ -625,7 +643,6 @@ function ClientDetails(props: {
     setStep({
       step: {
         ...deviceRevocationCopy(confirmed, row, m),
-        ...offerApproval(targets, signsBackIn, m),
         failed: false,
         run: deviceRevokeRun(confirmed, targets, m),
       },
@@ -636,7 +653,6 @@ function ClientDetails(props: {
     setStep({
       step: {
         ...sessionRevocationCopy(place, deviceKey, formatDate, m),
-        ...offerApproval([place.environment], isConnectClientSession(place.sessions[0]!), m),
         confirm: gt`Revoke`,
         failed: false,
         run: sessionRevokeRun(place, m),

@@ -15,6 +15,7 @@ import { AppState } from "react-native";
 import { authClientMetadata } from "../lib/authClientMetadata";
 import * as Runtime from "../lib/runtime";
 import { makeApplicationActiveWakeups } from "./app-state-wakeups";
+import { appState } from "./background-activity";
 import * as EnvironmentOwnedDataCleanup from "./environment-owned-data-cleanup";
 import { createMobileNetworkState } from "./network-state";
 import * as ConnectionStorage from "./storage";
@@ -29,6 +30,7 @@ const layerConnectivity = mobileNetworkState.layerConnectivity;
 const networkPathChanges = mobileNetworkState.networkPathChanges;
 
 const layerWakeups = Wakeups.layer({
+  appState,
   changes: Stream.mergeAll(
     [
       Stream.callback<"application-active-probe" | "application-active-long">((queue) =>

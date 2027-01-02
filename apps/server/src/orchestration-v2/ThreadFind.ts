@@ -12,7 +12,11 @@ import {
   countThreadSearchOccurrences,
   findThreadSearchOccurrences,
 } from "@t3tools/shared/threadSearch";
-import { htmlRenderFromToolItem, mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
+import {
+  htmlRenderFromToolItem,
+  mcpAppFromToolItem,
+  sentMessageFromToolItem,
+} from "@t3tools/shared/toolOutput";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -67,6 +71,8 @@ interface ItemFacts extends ItemInfo {
   readonly embedsResult: boolean;
   /** Text extracted from an HTML visual, searched in place of the tool payload. */
   readonly visual?: boolean;
+  /** Message sent to the user via send_to_user / message_user, searched as chat text. */
+  readonly sent?: boolean;
   readonly chars: number;
 }
 /** Parsed items of one thread at one revision; items keep their facts until an event names them. */
@@ -334,6 +340,8 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
         skills: OrchestrationV2SearchThreadInput.fields.skills,
         theme: OrchestrationV2SearchThreadInput.fields.theme,
         noneSelectedLabel: OrchestrationV2SearchThreadInput.fields.noneSelectedLabel,
+        findSentMessages: Schema.Boolean,
+        skipCaptainWork: Schema.Boolean,
       }),
     ),
   );
@@ -463,19 +471,23 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
 
   const snapshot = Effect.fn("ThreadFind.snapshot")(
     function* (input: OrchestrationV2SearchThreadInput) {
-      const { threadId, theme } = input;
-      const active = yield* sql<{ cwd: string | null }>`
-      SELECT COALESCE(json_extract(t.payload_json, '$.worktreePath'), p.workspace_root) AS cwd
+      const { threadId, theme, findSentMessages = false, skipCaptainWork = false } = input;
+      const active = yield* sql<{ cwd: string | null; promotedAt: string | null }>`
+      SELECT COALESCE(json_extract(t.payload_json, '$.worktreePath'), p.workspace_root) AS cwd,
+        json_extract(t.payload_json, '$.captain.promotedAt') AS promotedAt
       FROM orchestration_v2_projection_threads t JOIN projection_projects p ON p.project_id = t.project_id
       WHERE t.thread_id = ${threadId} AND t.deleted_at IS NULL AND p.deleted_at IS NULL
     `;
       if (!active[0]) return yield* new ProjectionStoreThreadNotFoundError({ threadId });
       const cwd = active[0].cwd ?? undefined;
+      const hiddenFrom = skipCaptainWork ? active[0].promotedAt : null;
       const skills = input.skills ?? [];
       const corpusKey = yield* encodeCorpusKey({
         threadId,
         cwd,
         skills,
+        findSentMessages,
+        skipCaptainWork,
         ...(theme === undefined ? {} : { theme }),
         ...(input.noneSelectedLabel === undefined
           ? {}
@@ -526,8 +538,24 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
             facts.set(row.sourceItemId, cached);
         }
       }
+      // From its promotion on, a captain's chat shows only what the user wrote and what it sent.
+      const hiddenIds =
+        hiddenFrom === null
+          ? undefined
+          : new Set<string>(
+              (yield* sql<{ id: TurnItemId }>`
+                SELECT turn_item_id AS id
+                FROM orchestration_v2_projection_turn_items
+                WHERE thread_id = ${threadId}
+                  AND type IN ('user_message', 'assistant_message', 'proposed_plan', 'user_input_request')
+                  AND COALESCE(json_extract(payload_json, '$.startedAt'), json_extract(payload_json, '$.updatedAt')) >= ${hiddenFrom}
+                  AND (type <> 'user_message' OR json_extract(payload_json, '$.createdBy') IS NOT 'user')
+              `).map(({ id }) => id),
+            );
       const searched = index.flatMap((row, position) =>
-        SEARCHED_TYPES.has(row.item.type) ? [{ ...row, position }] : [],
+        SEARCHED_TYPES.has(row.item.type) && !hiddenIds?.has(row.sourceItemId)
+          ? [{ ...row, position }]
+          : [],
       );
       const loaded = yield* load(
         threadId,
@@ -554,28 +582,40 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
         tools.flatMap((row) => (facts.has(row.sourceItemId) ? [] : [row.sourceItemId])),
       );
       for (const [id, row] of loadedTools) loaded.set(id, row);
+      // Only fetch output for likely visuals and sent messages. The full payload can include the
+      // entire HTML source.
       const renders = yield* sql<{
         thread_id: ThreadId;
         turn_item_id: TurnItemId;
         run_id: FindDocument["runId"];
         toolName: string;
         output: string | null;
+        startedAt: string;
       }>`
         SELECT thread_id, turn_item_id, run_id,
           json_extract(payload_json, '$.toolName') AS toolName,
-          payload_json -> '$.output' AS output
+          payload_json -> '$.output' AS output,
+          COALESCE(json_extract(payload_json, '$.startedAt'), json_extract(payload_json, '$.updatedAt')) AS startedAt
         FROM orchestration_v2_projection_turn_items
         WHERE thread_id IN (SELECT value FROM json_each(${yield* encodeStrings(sourceThreadIds)}))
           AND type = 'dynamic_tool' AND status = 'completed'
           AND inline_work_output = 1
-          AND (instr(toolName, 'html_render') > 0 OR toolName = 'execute')
+          AND (instr(toolName, 'html_render') > 0 OR instr(toolName, 'send_to_user') > 0
+            OR instr(toolName, 'message_user') > 0 OR toolName = 'execute')
       `;
       const rendersById = new Map(renders.map((render) => [render.turn_item_id, render]));
       const visuals = renders.length
         ? index.flatMap((row, position) => {
             const render = rendersById.get(TurnItemId.make(row.sourceItemId));
             return render?.thread_id === row.sourceThreadId
-              ? [{ ...render, position, visibility: row.visibility }]
+              ? [
+                  {
+                    ...render,
+                    position,
+                    visibility: row.visibility,
+                    hidden: hiddenFrom !== null && render.startedAt >= hiddenFrom,
+                  },
+                ]
               : [];
           })
         : [];
@@ -632,19 +672,55 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
             row.item.type === "compaction" && row.item.runId !== null ? [row.item.runId] : [],
           ),
         );
-        // HTML visuals are searched from their extracted text instead of the tool payload.
-        const visualRowIds = new Set<string>();
+        // HTML visuals and sent messages are searched from their extracted text instead of the tool payload.
+        const extraRowIds = new Set<string>();
         for (const visual of visuals) {
           const cached = facts.get(visual.turn_item_id);
-          if (cached?.visual) {
-            visualRowIds.add(visual.turn_item_id);
+          if (cached?.visual && !visual.hidden) {
+            extraRowIds.add(visual.turn_item_id);
             continue;
           }
-          if (!fileSystem || !config) continue;
+          if (cached?.sent && input.findSentMessages) {
+            extraRowIds.add(visual.turn_item_id);
+            continue;
+          }
           const output = Option.getOrUndefined(decodeOutput(visual.output));
           const toolItem = { toolName: visual.toolName, output };
-          const page = htmlRenderFromToolItem(toolItem);
-          if (!page) continue;
+          const page = visual.hidden ? undefined : htmlRenderFromToolItem(toolItem);
+          const sent =
+            page || !input.findSentMessages ? undefined : sentMessageFromToolItem(toolItem);
+          if (sent !== undefined) {
+            const threadFindText = yield* loadThreadFindText;
+            const segments =
+              threadFindText.searchableMessageSegments(
+                {
+                  role: "assistant",
+                  text: sent,
+                  streaming: false,
+                  context: undefined,
+                  sent: true,
+                },
+                cwd,
+                skills,
+                input.theme,
+                yield* windowsDrivePaths,
+                homeDirectory,
+              ) ?? [];
+            facts.set(visual.turn_item_id, {
+              type: "dynamic_tool",
+              entryId: visual.turn_item_id,
+              runId: visual.run_id,
+              emptyText: false,
+              segments,
+              foldsEntryId: undefined,
+              embedsResult: false,
+              sent: true,
+              chars: segments.reduce((sum, text) => sum + text.length, 0),
+            });
+            extraRowIds.add(visual.turn_item_id);
+            continue;
+          }
+          if (!page || !fileSystem || !config) continue;
           const path = resolveAttachmentPathById({
             attachmentsDir: config.attachmentsDir,
             attachmentId: page.attachmentId,
@@ -665,7 +741,7 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
             visual: true,
             chars: text.length,
           });
-          visualRowIds.add(visual.turn_item_id);
+          extraRowIds.add(visual.turn_item_id);
         }
         const info = (id: string): ItemInfo => loaded.get(id) ?? facts.get(id)!;
         const factsFor = Effect.fnUntraced(function* (id: string) {
@@ -759,8 +835,7 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
           );
         });
         const visualRows = visuals.flatMap((visual) => {
-          if (!visualRowIds.has(visual.turn_item_id) && !facts.get(visual.turn_item_id)?.visual)
-            return [];
+          if (!extraRowIds.has(visual.turn_item_id)) return [];
           return [
             {
               position: visual.position,

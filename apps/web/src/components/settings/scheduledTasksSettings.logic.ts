@@ -11,6 +11,7 @@ import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { RuntimeMode, ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
 import {
   isWebhookDedupeTemplate,
+  scheduledTaskEffectiveIntervalMs,
   type ScheduledTask,
   type ScheduledTaskSchedule,
   type ScheduledTaskSendMode,
@@ -30,7 +31,6 @@ import {
   type WebhookDedupeDraft,
   type WebhookFilterDraft,
 } from "@t3tools/client-runtime/scheduled-task-webhook";
-import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-time-zone";
 import {
   cronToRepeatForm,
   describeSchedule,
@@ -39,6 +39,16 @@ import {
   type RepeatForm,
 } from "@t3tools/client-runtime/scheduled-task-cron";
 import { resolveScheduledTaskProfileRouting } from "@t3tools/client-runtime/gateway";
+import {
+  rebaseScheduledTaskFields,
+  rebaseScheduledTaskSchedule,
+  type RebasedDraft,
+} from "@t3tools/client-runtime/scheduled-task-draft-rebase";
+import {
+  scheduledRunAtDraft,
+  scheduleTimeZoneLabel,
+  toDateTimeLocalValue,
+} from "@t3tools/client-runtime/scheduled-task-time-zone";
 import { weekdayShortLabel as sharedWeekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { type M, mSource, getLocale, msg, type Msg } from "gt-react";
@@ -72,10 +82,11 @@ export function scheduleLabel(
     );
   }
   if (schedule.type === "interval") {
-    const minutes = schedule.everyMs / 60_000;
+    const everyMs = scheduledTaskEffectiveIntervalMs(schedule.everyMs);
+    const minutes = everyMs / 60_000;
     return Number.isInteger(minutes)
       ? resolve(msg`Every ${{ minutes }} min`)
-      : resolve(msg`Every ${{ seconds: Math.round(schedule.everyMs / 1000) }} sec`);
+      : resolve(msg`Every ${{ seconds: Math.round(everyMs / 1000) }} sec`);
   }
   const weekdays = [...new Set(schedule.weekdays ?? [])]
     .filter((day) => day >= 0 && day <= 6)
@@ -170,8 +181,7 @@ export interface DraftState extends WebhookDedupeDraft {
   readonly timeOfDay: string;
   /** Local date and time as a `datetime-local` input value, such as 2026-11-02T15:00. */
   readonly runAt: string;
-  /** The stored ISO run time, sent back unchanged when the field was not edited. */
-  readonly savedRunAt: string;
+  readonly savedRunAt: { readonly iso: string; readonly local: string } | null;
   readonly weekdays: ReadonlySet<number>;
   readonly cron: RepeatForm;
   readonly cronTimezone: string;
@@ -211,12 +221,6 @@ export const WEBHOOK_SIGNATURE_DEFAULTS = {
   signaturePrefix: "sha256=",
 } as const;
 
-/** Formats a date as a `datetime-local` input value in the browser's time zone. */
-export function toDateTimeLocalValue(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
 export const DEFAULT_CRON_FORM: RepeatForm = {
   preset: "daily",
   time: "07:00",
@@ -234,6 +238,7 @@ export function scheduleDraftErrors(draft: DraftState, resolve: MessageResolver 
       : [];
   }
   if (draft.scheduleMode === "once") {
+    if (draft.savedRunAt?.local === draft.runAt) return [];
     const runAt = new Date(draft.runAt);
     if (Number.isNaN(runAt.getTime())) return invalidRunTime(resolve(msg("Pick a date and time.")));
     // A time skipped by a daylight saving change parses to a different clock time.
@@ -305,15 +310,16 @@ export function scheduleFromDraft(
     };
   }
   if (draft.scheduleMode === "once") {
-    const saved = draft.savedRunAt ? new Date(draft.savedRunAt) : null;
-    if (saved !== null && toDateTimeLocalValue(saved) === draft.runAt)
-      return { type: "once", runAt: draft.savedRunAt };
+    const saved = draft.savedRunAt;
+    if (saved?.local === draft.runAt) return { type: "once", runAt: saved.iso };
     // A `datetime-local` value has no offset. In an hour that repeats when clocks go
     // back, keep the saved time's offset; otherwise Date reads it as local time.
     const withSavedOffset =
       saved === null
         ? null
-        : new Date(Date.parse(`${draft.runAt}Z`) + saved.getTimezoneOffset() * 60_000);
+        : new Date(
+            Date.parse(`${draft.runAt}Z`) + new Date(saved.iso).getTimezoneOffset() * 60_000,
+          );
     return {
       type: "once",
       runAt:
@@ -392,11 +398,12 @@ export function taskToDraft(task: ScheduledTask): DraftState {
     enabled: task.enabled || isScheduledTaskArchived(task),
     scheduleMode: schedule.type === "fixed_time" ? "fixed" : schedule.type,
     intervalMinutes:
-      schedule.type === "interval" ? String(Math.max(1, schedule.everyMs / 60_000)) : "15",
+      schedule.type === "interval"
+        ? String(scheduledTaskEffectiveIntervalMs(schedule.everyMs) / 60_000)
+        : "15",
     // A time input shows nothing for an unpadded hour such as 9:05, which agents may save.
     timeOfDay: schedule.type === "fixed_time" ? schedule.timeOfDay.padStart(5, "0") : "09:00",
-    runAt: schedule.type === "once" ? toDateTimeLocalValue(new Date(schedule.runAt)) : "",
-    savedRunAt: schedule.type === "once" ? schedule.runAt : "",
+    ...scheduledRunAtDraft(schedule.type === "once" ? schedule.runAt : undefined),
     weekdays,
     cron: schedule.type === "cron" ? cronToRepeatForm(schedule.expression) : DEFAULT_CRON_FORM,
     cronTimezone: schedule.type === "cron" ? schedule.timezone : localTimeZone(),
@@ -436,6 +443,54 @@ export function moveDraftToThread(
     projectId: thread.projectId,
     threadMode: draft.threadMode === "new_thread" ? "continue" : draft.threadMode,
   };
+}
+
+/** Takes a live update of the task being edited: what the user changed stays, the rest follows. */
+export function rebaseTaskDraft(
+  session: RebasedDraft<DraftState>,
+  task: ScheduledTask,
+): RebasedDraft<DraftState> {
+  const remote = taskToDraft(task);
+  return rebaseScheduledTaskSchedule(
+    "scheduleMode",
+    [
+      ["timeOfDay"],
+      ["runAt", "savedRunAt"],
+      ["weekdays"],
+      ["cron", "cronTimezone"],
+      ["intervalMinutes"],
+      [
+        "signatureEnabled",
+        "signatureHeader",
+        "signatureEncoding",
+        "signaturePrefix",
+        "signatureSecret",
+      ],
+      ["replayKey", "savedReplayKey"],
+      ["coalesceKey", "savedCoalesceKey"],
+      ["coalesceWindowSeconds", "savedCoalesceWindowSeconds"],
+      ["filters", "savedFilters"],
+    ],
+    rebaseScheduledTaskFields(
+      {
+        fields: [
+          ["title"],
+          ["prompt"],
+          ["enabled"],
+          ["runtimeMode"],
+          ["interactionMode"],
+          ["sendMode"],
+          ["gateScript"],
+          ["modelSelection"],
+        ],
+        destination: ["projectId", "threadId", "profileId", "threadMode"],
+        workspace: ["workspaceMode", "baseRef", "startFromOrigin", "existingWorktreePath"],
+      },
+      session,
+      remote,
+    ),
+    remote,
+  );
 }
 
 /** Leaves the thread but keeps the mode. Matches MCP: new threads stay out of the shared checkout. */

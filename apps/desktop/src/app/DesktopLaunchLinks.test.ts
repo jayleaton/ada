@@ -20,17 +20,20 @@ afterAll(() => {
 });
 
 const requestSingleInstanceLockMock = vi.fn((_additionalData?: Record<string, unknown>) => true);
+const setDesktopNameMock = vi.fn();
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import * as DesktopConfig from "./DesktopConfig.ts";
 import * as DesktopLaunchLinks from "./DesktopLaunchLinks.ts";
 import * as DesktopState from "./DesktopState.ts";
 import * as DesktopWebLinks from "./DesktopWebLinks.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopPreReadyFileSystem from "./DesktopPreReadyFileSystem.ts";
+import * as DesktopPreReadyPlatform from "./DesktopPreReadyPlatform.ts";
 
 const ignoreWebLinks = DesktopWebLinks.DesktopWebLinks.of({
   receive: () => Effect.void,
@@ -60,6 +63,7 @@ const layerLaunchLinks = (
   app = "Ada",
   sharesProfileWithUpstream = false,
   pathLayer = NodePathLayer.layerPosix,
+  linux: DesktopPreReadyPlatform.DesktopPreReadyElectronOptions["Service"]["linux"] = null,
 ) => {
   const branding = DesktopEnvironment.resolveDesktopAppBranding({
     isDevelopment,
@@ -119,6 +123,21 @@ const layerLaunchLinks = (
               return { response: 0, checkboxChecked: false };
             }),
         } as unknown as ElectronDialog.ElectronDialog["Service"]),
+        Layer.succeed(DesktopPreReadyPlatform.DesktopPreReadyElectronOptions, {
+          linux,
+          linuxPasswordStoreCommandLine: null,
+          completeForwardedLaunch: Effect.sync(() => {
+            events.push("completeForwardedLaunch");
+          }),
+          configureAfterSingleInstanceLock: Effect.sync(() => {
+            if (linux !== null) setDesktopNameMock();
+          }),
+        }),
+        Layer.succeed(HostProcess.HomeDirectory, stateDir),
+        DesktopConfig.layerTest({
+          XDG_DATA_HOME: NodePath.join(stateDir, "xdg-data"),
+          T3CODE_HOME: NodePath.join(stateDir, "t3-home"),
+        }),
         fileSystemLayer,
         pathLayer,
       ),
@@ -129,6 +148,7 @@ const layerLaunchLinks = (
 describe("DesktopLaunchLinks", () => {
   beforeEach(() => {
     requestSingleInstanceLockMock.mockReset().mockReturnValue(true);
+    setDesktopNameMock.mockReset();
   });
 
   it.each([
@@ -150,15 +170,41 @@ describe("DesktopLaunchLinks", () => {
       platform: "win32" as const,
       userData: "/tmp/app-data/t3code-dev",
     },
+    {
+      name: "packaged Linux",
+      isDevelopment: false,
+      platform: "linux" as const,
+      userData: "/tmp/app-data/t3code-v2",
+      linux: {
+        isDevelopment: false,
+        linuxWmClass: "t3code",
+        linuxDesktopEntryName: "com.t3tools.T3Code.desktop",
+        passwordStore: null,
+      },
+    },
   ])(
     "takes the single-instance lock before startup can yield to the event loop ($name)",
-    ({ isDevelopment, platform, userData }) => {
+    ({ isDevelopment, platform, userData, linux = null }) => {
       const events: string[] = [];
+      setDesktopNameMock.mockImplementation(() => {
+        events.push("setDesktopName");
+      });
       // oxlint-disable-next-line t3code/no-manual-effect-runtime-in-tests -- The assertion IS that the layer builds synchronously; it.effect would mask a regression to async.
       Effect.runSync(
         Effect.scoped(
           Layer.build(
-            layerLaunchLinks(isDevelopment, events, platform, DesktopPreReadyFileSystem.layer),
+            layerLaunchLinks(
+              isDevelopment,
+              events,
+              platform,
+              DesktopPreReadyFileSystem.layer,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              linux,
+            ),
           ),
         ),
       );
@@ -166,6 +212,7 @@ describe("DesktopLaunchLinks", () => {
       assert.deepEqual(events, [
         `setPath:userData:${userData}`,
         "requestSingleInstanceLock",
+        ...(linux === null ? [] : ["setDesktopName"]),
         "on:second-instance",
         "on:open-url",
         "on:open-file",
@@ -315,19 +362,31 @@ describe("DesktopLaunchLinks", () => {
   });
 
   it.effect.each([
-    { platform: "darwin", app: "Ada", shares: false, explained: [] },
-    { platform: "win32", app: "Ada", shares: false, explained: [] },
-    { platform: "linux", app: "Ada", shares: false, explained: [] },
+    { platform: "darwin" as const, app: "Ada", shares: false, linux: null, explained: [] },
+    { platform: "win32" as const, app: "Ada", shares: false, linux: null, explained: [] },
+    {
+      platform: "linux" as const,
+      app: "Ada",
+      shares: false,
+      linux: {
+        isDevelopment: false,
+        linuxWmClass: "t3code",
+        linuxDesktopEntryName: "com.t3tools.T3Code.desktop",
+        passwordStore: null,
+      },
+      explained: [],
+    },
     // T3 Code shares the profile and only raises its own window, so say why this one did not open.
     {
-      platform: "darwin",
+      platform: "darwin" as const,
       app: "Ada",
       shares: true,
+      linux: null,
       explained: ["whenReady", "dialog:Quit T3 Code to open Ada"],
     },
-  ] as const)(
+  ])(
     "quits a second launch of $app (shares: $shares) before initializing the application runtime on $platform",
-    ({ platform, app, shares, explained }) =>
+    ({ platform, app, shares, linux, explained }) =>
       Effect.gen(function* () {
         requestSingleInstanceLockMock.mockReturnValueOnce(false);
         const events: string[] = [];
@@ -340,6 +399,8 @@ describe("DesktopLaunchLinks", () => {
           undefined,
           app,
           shares,
+          undefined,
+          linux,
         ).pipe(
           Layer.flatMap(() =>
             Layer.effectDiscard(
@@ -355,9 +416,11 @@ describe("DesktopLaunchLinks", () => {
         assert.deepEqual(events, [
           "setPath:userData:/tmp/app-data/t3code-v2",
           "requestSingleInstanceLock",
+          "completeForwardedLaunch",
           ...explained,
           "quit",
         ]);
+        assert.equal(setDesktopNameMock.mock.calls.length, 0);
       }),
   );
 

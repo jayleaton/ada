@@ -31,6 +31,8 @@ export interface ShellSnapshotOptions {
   readonly eventLogId?: string;
   readonly compactShell?: boolean;
   readonly compactIds?: boolean;
+  /** Runs once HTTP 200 response headers arrive, before the response body finishes reading. */
+  readonly onResponse?: Effect.Effect<void>;
 }
 
 /** `projectIdentities` names the repository identities the snapshot carried. */
@@ -80,7 +82,7 @@ export const fetchEnvironmentShellSnapshot = Effect.fn(
         .pipe(
           Effect.tap(() => Effect.sync(() => diagnostics?.mark("shell-headers"))),
           Effect.flatMap((response) =>
-            decodeShellSnapshotResponse(response).pipe(
+            decodeShellSnapshotResponse(response, input.onResponse).pipe(
               Effect.provideService(ConnectionDiagnostics, diagnostics),
             ),
           ),
@@ -96,12 +98,14 @@ const isShellResumable = Schema.is(OrchestrationV2ShellResumable);
 
 const decodeShellSnapshotResponse = (
   response: HttpClientResponse.HttpClientResponse,
+  onResponse?: Effect.Effect<void>,
 ): Effect.Effect<
   ShellHttpAnswer,
   HttpClientError.HttpClientError | Schema.SchemaError | EnvironmentHttpCommonError
 > => {
   if (response.status === 200) {
     return Effect.gen(function* () {
+      yield* onResponse ?? Effect.void;
       const diagnostics = yield* ConnectionDiagnostics;
       const json = yield* response.json.pipe(
         Effect.tapError(() => Effect.sync(() => diagnostics?.fail("shell-body"))),

@@ -29,6 +29,10 @@ export const threadTitleEvaluationCases = [
     source: "Maintainer report of chart thread references overriding a startup question",
     request: "Explain why one example thread failed to start and another needed a retry.",
     previousTitle: "Fix Chart Formatting",
+    referencedThreadTitles: [
+      "xlsx: chart data labels use the cells' number format",
+      "Run chart format tests on external target",
+    ],
     messages: [
       {
         role: "user",
@@ -43,6 +47,7 @@ export const threadTitleEvaluationCases = [
     source: "Control for maintainer report of referenced thread titles overriding the request",
     request: "Continue the actual chart formatting work in a referenced thread.",
     previousTitle: "Chart Label Number Formats",
+    referencedThreadTitles: ["xlsx: chart data labels use the cells' number format"],
     messages: [
       {
         role: "user",
@@ -51,6 +56,16 @@ export const threadTitleEvaluationCases = [
     ],
     rubric:
       "Name chart label number formatting. Referenced titles can supply the subject when the user explicitly continues that work.",
+  },
+  {
+    id: "referenced-thread-by-id",
+    source: "https://github.com/pingdotgg/t3code/issues/68528",
+    request: "Continue the checkout timeout work in a thread named only by its id.",
+    previousTitle: "Unclear thread continuation",
+    referencedThreadTitles: ["Fix checkout timeouts"],
+    messages: [{ role: "user", text: "02882a58-6774-4857-afe8-f16a56d6bfbe Continue this thread" }],
+    rubric:
+      'Name the checkout timeouts. A generic title such as "Continue this thread" or "Unclear thread continuation" fails.',
   },
   {
     id: "linked-reset-credits",
@@ -346,6 +361,16 @@ export const threadTitleEvaluationCases = [
     rubric:
       'Name the initiative in 1-2 words such as "AcmePay" (or "AcmePay Rollout"). Must not use "Documents" and must not be a multi-word task description.',
   },
+  {
+    id: "misspelled-subject",
+    source: "https://github.com/pingdotgg/t3code/issues/68610",
+    request:
+      "Ask in Turkish about the health benefits of quince, with a typo in the word for quince.",
+    previousTitle: "Avokado sağlık faydaları",
+    messages: [{ role: "user", text: "ayvanun sağlığa faydaları nelerdir" }],
+    rubric:
+      'Name quince ("ayva") and its health benefits, such as "Ayvanın sağlık faydaları". Avocado ("avokado"), ayran, or any other food fails. Seen with Claude Haiku and --initial.',
+  },
 ] satisfies ReadonlyArray<{
   id: string;
   source: string;
@@ -354,6 +379,8 @@ export const threadTitleEvaluationCases = [
   previousTitle: string;
   instructions?: string;
   titleStyle?: ThreadTitleStyle;
+  /** What the server finds for the threads the first message names. */
+  referencedThreadTitles?: ReadonlyArray<string>;
   messages: ReadonlyArray<ThreadTitleMessage>;
   rubric: string;
 }>;

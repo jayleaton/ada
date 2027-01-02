@@ -24,8 +24,14 @@ import { reportLabel } from "@t3tools/provider-core/server/notification";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 
 import { forkParked } from "../serverActivation.ts";
+import { originalTaskId } from "./captain.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import {
+  delegatedTaskRuns,
+  isQuietFollowup,
+  parentJoinedFollowup,
+} from "./RestartBackgroundNote.ts";
 
 export class DelegatedTaskQuestionReactor extends Context.Service<
   DelegatedTaskQuestionReactor,
@@ -57,6 +63,7 @@ const make = Effect.gen(function* () {
     child: Pick<OrchestrationV2AppThread, "id">,
     request: OrchestrationV2RuntimeRequest,
     task: OrchestrationV2Subagent,
+    parent: Pick<OrchestrationV2AppThread, "captain">,
   ) {
     const key = `${parentThreadId}:${request.id}`;
     const label = reportLabel(task.title?.trim() || task.prompt);
@@ -73,7 +80,9 @@ const make = Effect.gen(function* () {
       messageId: MessageId.make(`message:delegated-task-question:${key}`),
       text: approval
         ? `${subject} is blocked on an approval and cannot continue. Read it with t3_thread_read view activity on threadId ${child.id} (the approval_request item), or t3_get_pending_questions. Answer with t3_respond_to_approval threadId ${child.id}, approvalRequestId ${request.id} (add confirmDestructive true for a destructive-command check you approve). Approve it only if the command fits the child's task; otherwise decline and tell the child the safe form.`
-        : `${situation} Read it with t3_pending_request action read, threadId ${child.id}, and requestId ${request.id}. Answer it with action respond when the answer follows from the task or the user's instructions; otherwise ask the user, then answer it. If it is no longer pending, it was answered or dismissed.`,
+        : parent.captain == null
+          ? `${situation} Read it with t3_pending_request action read, threadId ${child.id}, and requestId ${request.id}. Answer it with action respond when the answer follows from the task or the user's instructions; otherwise ask the user, then answer it. If it is no longer pending, it was answered or dismissed.`
+          : `${situation} Read it with \`t3_pending_request\` using \`action: "read"\`, \`threadId\` ${child.id}, and \`requestId\` ${request.id}. If the answer follows from the task or the user's instructions, answer it with \`action: "respond"\`. Otherwise leave it open and end your turn: the user sees it in this chat and answers it directly, so do not repeat it with \`message_user\`. If it is no longer pending, it was already answered or dismissed.`,
       notification: {
         source: { kind: "delegated_task", taskIds: [task.id], childThreadId: child.id },
         outcome: "updated",
@@ -189,7 +198,7 @@ const make = Effect.gen(function* () {
             if (!wakesParent(request.kind) || request.responseCapability.type !== "live") {
               continue;
             }
-            yield* wakeParent(task.threadId, child.thread, request, task).pipe(
+            yield* wakeParent(task.threadId, child.thread, request, task, parent.thread).pipe(
               Effect.catchCause((cause) =>
                 Effect.logWarning("catching up a delegated task question failed", {
                   taskId: task.id,
@@ -228,9 +237,7 @@ const make = Effect.gen(function* () {
             .filter(
               (run) =>
                 run.delegatedTaskId === task.id ||
-                (run.delegatedTaskId === undefined &&
-                  child.thread.forkedFrom?.type === "node" &&
-                  child.thread.forkedFrom.nodeId === task.id),
+                (run.delegatedTaskId === undefined && originalTaskId(child.thread) === task.id),
             )
             .map((run) => run.id),
         );
@@ -266,9 +273,7 @@ const make = Effect.gen(function* () {
       const run =
         askingRun ??
         (yield* projections.getThreadRecords(child.id, ["runs"], { latestRunLimit: 1 })).runs[0];
-      const taskId =
-        run?.delegatedTaskId ??
-        (child.forkedFrom?.type === "node" ? child.forkedFrom.nodeId : undefined);
+      const taskId = run?.delegatedTaskId ?? originalTaskId(child);
       // A child chat without a task reports through ChildAttentionService.
       if (taskId === undefined) return;
       const parent = yield* projections.getThreadRecords(parentThreadId, ["subagents", "runs"], {
@@ -285,6 +290,17 @@ const make = Effect.gen(function* () {
       ) {
         return;
       }
+      if (isQuietFollowup(task, child)) {
+        const controls = yield* projections.getDelegatedChildControls(child.id, {
+          taskIds: [task.id],
+          windowSize: Orchestrator.DELEGATED_CHILD_RUN_WINDOW,
+        });
+        const { messages } = yield* projections.getThreadRecords(child.id, ["messages"], {
+          messageRoles: ["user"],
+          messageRunIds: delegatedTaskRuns(controls, task.id).map(({ id }) => id),
+        });
+        if (!parentJoinedFollowup(messages, parentThreadId)) return;
+      }
       // A blocking delegate_task wait delivers the question itself.
       if (
         task?.completionWake === "settled_only" &&
@@ -293,7 +309,7 @@ const make = Effect.gen(function* () {
       ) {
         return;
       }
-      yield* wakeParent(parentThreadId, child, request, task);
+      yield* wakeParent(parentThreadId, child, request, task, parent.thread);
     },
     (effect, event) =>
       effect.pipe(

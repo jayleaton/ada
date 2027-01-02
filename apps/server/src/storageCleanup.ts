@@ -76,6 +76,7 @@ import { isNonRepositoryGitStderr } from "./vcs/GitVcsDriverCore.ts";
 import {
   isLinkedWorktree,
   linkedAdminDir,
+  PAUSED_OPERATION_STATES,
   REMOVAL_MARK,
   removeLinkedWorktree,
   removeWorktreeRebuildableFolders,
@@ -132,19 +133,6 @@ const formatDays = (count: number | null) => (count === 1 ? "1 day" : `${count} 
 const SETTLE_SCRIPT_GRACE_MS = 60_000;
 // Worktree creation can precede its thread row, including review-guide checkouts.
 const ORPHAN_WORKTREE_GRACE_MS = 60 * 60 * 1_000;
-// What Git keeps in its directory while an operation is paused. Status can be clean meanwhile,
-// with local edits only in the operation's autostash.
-const PAUSED_OPERATION_STATES = [
-  "rebase-merge",
-  "rebase-apply",
-  "MERGE_HEAD",
-  "MERGE_AUTOSTASH",
-  "CHERRY_PICK_HEAD",
-  "REVERT_HEAD",
-  // Holds the rest of a multi-commit pick or revert after `git commit` ends a conflict.
-  "sequencer",
-  "BISECT_LOG",
-];
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const REPORT_ENTRY_LIMIT = 200;
@@ -372,7 +360,6 @@ function worktreeSettlementChain(
     if (
       parent === undefined ||
       chain.some((member) => member.id === parent.id) ||
-      parent.projectId !== thread.projectId ||
       parent.lineage.rootThreadId !== thread.lineage.rootThreadId ||
       !threadIdle(parent, now, settings)
     )
@@ -2360,6 +2347,9 @@ const make = Effect.gen(function* () {
           reason: string,
           /** The commit that passed the rules. */
           checkedHead: string,
+          /** As `branchChanged` takes them. */
+          branch: string | null | undefined,
+          mergedHead?: string,
         ) {
           const blocked = Effect.fnUntraced(function* (fresh: boolean) {
             return (
@@ -2381,6 +2371,7 @@ const make = Effect.gen(function* () {
               Effect.gen(function* () {
                 // The walk takes time: a turn may have started, or a file may have entered Git.
                 if (yield* blocked(true)) return null;
+                if (yield* branchChanged(root, branch, mergedHead)) return "changed";
                 const head = yield* git.resolveCommit({ cwd: root, revision: "HEAD" });
                 if (head.commitSha !== checkedHead) return null;
                 const current = new Set((yield* rebuildableFolders(root, settings)).flat());
@@ -2419,6 +2410,10 @@ const make = Effect.gen(function* () {
           }
           if (freed.success === null) {
             entries.push(keptEntry);
+            return;
+          }
+          if (freed.success === "changed") {
+            entries.push({ ...keptEntry, reason: sentence("repository or branch changed") });
             return;
           }
           const names = new Set(freed.success.folders.map((folder) => path.basename(folder)));
@@ -2496,6 +2491,7 @@ const make = Effect.gen(function* () {
                 root: taskFolder.root,
                 force: false,
                 forget: deleted,
+                resumeBranch: deleted ? undefined : thread.branch,
                 projectCommands: TaskFolders.projectCommandsForLink(thread.linkOrigin),
                 inspect: (checkout, phase) =>
                   worktreeAdminDir(checkout.worktreePath).pipe(
@@ -2547,7 +2543,13 @@ const make = Effect.gen(function* () {
               for (const keptCheckout of result.kept) {
                 const checkedHead = freeableCheckouts.get(keptCheckout.path);
                 if (checkedHead !== undefined) {
-                  keptChanged.push([keptCheckout.path, keptCheckout.reason, checkedHead]);
+                  keptChanged.push([
+                    keptCheckout.path,
+                    keptCheckout.reason,
+                    checkedHead,
+                    undefined,
+                    keptCheckout.path === taskFolder.projectPath ? mergedHead : undefined,
+                  ]);
                   continue;
                 }
                 entries.push({
@@ -2592,8 +2594,15 @@ const make = Effect.gen(function* () {
         )
           return keep("contains a project checkout");
         // Moving a project breaks its worktrees' Git link, which would read as a changed branch.
-        if (!eligible && !(yield* fs.exists(path.resolve(project.workspaceRoot))))
-          return keep("project folder is missing");
+        if (!eligible) {
+          const root = yield* fs.stat(path.resolve(project.workspaceRoot)).pipe(
+            Effect.catchIf(
+              (error) => error.reason._tag === "NotFound" || errorCode(error) === "ENOTDIR",
+              () => Effect.succeed(null),
+            ),
+          );
+          if (root?.type !== "Directory") return keep("project folder is missing");
+        }
         const changed = yield* branchChanged(worktreePath, thread.branch);
         if (changed === "unborn") return keep("branch ref is missing");
         // Only the merge rule can show that a detached commit on no branch survives removal.
@@ -2812,7 +2821,13 @@ const make = Effect.gen(function* () {
               if (parent === undefined || seen.has(parent.id)) break;
               seen.add(parent.id);
               child = parent;
-              if (parent.branch === null || parent.branch === thread.branch) continue;
+              // Another project's branch of the same name is unrelated work.
+              if (
+                parent.branch === null ||
+                parent.branch === thread.branch ||
+                parent.projectId !== thread.projectId
+              )
+                continue;
               const pullRequest = yield* gitManager.branchPullRequest(
                 { cwd: worktreePath, branch: parent.branch },
                 { refresh: true, retryFailure: trigger === "manual", includeHeadRepository: true },
@@ -2859,7 +2874,7 @@ const make = Effect.gen(function* () {
         if (changes !== null) {
           dirtyWorktrees.set(checkoutKey, changes);
           if (deleted && settings.worktreeOnDelete) kept.push(worktreePath);
-          yield* keepAndFree(worktreePath, changes, head.commitSha);
+          yield* keepAndFree(worktreePath, changes, head.commitSha, thread.branch, mergedHead);
           return yield* noteFreedInThread;
         }
         const blocked = yield* blockedSinceCheck(false);
@@ -2899,7 +2914,7 @@ const make = Effect.gen(function* () {
             }
             const repository = yield* worktreeRepository(worktreePath);
             const adminDir = yield* worktreeAdminDir(worktreePath);
-            yield* removeLinkedWorktree({
+            const removal = removeLinkedWorktree({
               operation: "StorageCleanup.cleanupGit",
               cwd: repository,
               worktreePath,
@@ -2909,9 +2924,12 @@ const make = Effect.gen(function* () {
               execute: git.execute,
               run: cleanupGit,
             }).pipe(Effect.tapError(() => noteLeftover(adminDir, entry)));
+            yield* deleted
+              ? removal
+              : git.removeKeepingHead({ path: worktreePath, branch: thread.branch }, removal);
             entries.push({ ...entry, outcome: "removed", reason: sentence(removalReason), bytes });
             yield* gitManager.invalidateStatus(project.workspaceRoot);
-            // Preserve branch/path so ProviderTurnStartService can recreate the checkout on resume.
+            // The thread's branch and path, and the head kept above, let a resume recreate it.
             yield* Effect.logInfo("storage cleanup removed worktree", { threadId: thread.id });
           }),
         );
@@ -3088,10 +3106,17 @@ const make = Effect.gen(function* () {
           AND (CASE WHEN json_valid(payload_json)
             THEN json_extract(payload_json, '$.forkedFrom.type') END) = 'run'
         UNION
-        SELECT json_extract(t.payload_json, '$.forkedFrom.threadId')
+        SELECT CASE WHEN json_valid(t.payload_json)
+          THEN CASE WHEN json_extract(t.payload_json, '$.forkedFrom.type') = 'run'
+            THEN json_extract(t.payload_json, '$.forkedFrom.threadId') END
+          -- A damaged fork row no longer names its source, but the transfer that made the fork does.
+          ELSE (
+            SELECT transfer.source_thread_id
+            FROM orchestration_v2_projection_context_transfers AS transfer
+            WHERE transfer.type = 'fork' AND transfer.target_thread_id = t.thread_id
+          ) END
         FROM orchestration_v2_projection_threads t
         JOIN retained_checkpoint_threads retained ON retained.thread_id = t.thread_id
-        WHERE json_extract(t.payload_json, '$.forkedFrom.type') = 'run'
       )
       SELECT t.thread_id AS "threadId", t.deleted_at AS "deletedAt",
         json_extract(t.payload_json, '$.lineage.parentThreadId') AS "parentThreadId",
@@ -3101,8 +3126,11 @@ const make = Effect.gen(function* () {
         json_type(s.payload_json, '$.repositoryPath') = 'text' AS "repositoryScope"
       FROM orchestration_v2_projection_threads t
       LEFT JOIN projection_projects p ON p.project_id = t.project_id
-      LEFT JOIN orchestration_v2_projection_checkpoint_scopes s ON s.thread_id = t.thread_id
+      LEFT JOIN orchestration_v2_projection_checkpoint_scopes s
+        ON s.thread_id = t.thread_id AND json_valid(s.payload_json)
       WHERE t.deleted_at IS NOT NULL
+        -- One unreadable row must not fail the sweep for every other deleted thread.
+        AND json_valid(t.payload_json)
         AND t.thread_id NOT IN (
           SELECT thread_id FROM retained_checkpoint_threads WHERE thread_id IS NOT NULL
         )
@@ -3257,7 +3285,7 @@ const make = Effect.gen(function* () {
             prefixes.has(ref.slice(0, ordinalStart)) &&
             (/^(0|[1-9]\d*)$/.test(ref.slice(ordinalStart)) ||
               (scopeIdByPrefix.has(ref.slice(0, ordinalStart)) &&
-                /^[1-9]\d*-start$/.test(ref.slice(ordinalStart))))
+                /^[1-9]\d*-(?:refused-)?start$/.test(ref.slice(ordinalStart))))
           );
         });
         if (refs.length > 0) {

@@ -563,8 +563,10 @@ export class EnvironmentAuth extends Context.Service<
     readonly issueStartupPairingUrl: (
       baseUrl: string,
     ) => Effect.Effect<string, ServerAuthInternalError>;
+    /** With `keepLinkExpiry`, a peer link's session is verified but not renewed. */
     readonly authenticateMcpClient: (
       request: HttpServerRequest.HttpServerRequest,
+      options?: { readonly keepLinkExpiry?: boolean },
     ) => Effect.Effect<McpClientSession, ServerAuthCredentialError | ServerAuthInternalError>;
     /** Ends the MCP client session `token` belongs to. False when it is no live MCP client token. */
     readonly revokeMcpClientToken: (
@@ -675,7 +677,7 @@ const sessionCredentialFailureReason = (
   }
 };
 
-const toSessionVerificationError = (cause: SessionStore.SessionCredentialError) => {
+export const toSessionVerificationError = (cause: SessionStore.SessionCredentialError) => {
   if (!SessionStore.isSessionCredentialInvalidError(cause)) {
     return new ServerAuthSessionCredentialValidationError({ cause });
   }
@@ -1543,7 +1545,10 @@ export const make = Effect.gen(function* () {
     return current.value;
   });
 
-  const authenticateMcpClient: EnvironmentAuth["Service"]["authenticateMcpClient"] = (request) => {
+  const authenticateMcpClient: EnvironmentAuth["Service"]["authenticateMcpClient"] = (
+    request,
+    options,
+  ) => {
     const token = parseBearerToken(request);
     if (token === null) return Effect.fail(new ServerAuthMissingCredentialError({}));
     return sessions.verify(token).pipe(
@@ -1591,7 +1596,10 @@ export const make = Effect.gen(function* () {
           return {
             ...client,
             access,
-            linkExpiresAt: yield* renewPeerLinkSession(session.sessionId, session.expiresAt),
+            linkExpiresAt:
+              options?.keepLinkExpiry === true
+                ? DateTime.toUtc(session.expiresAt)
+                : yield* renewPeerLinkSession(session.sessionId, session.expiresAt),
           } satisfies McpClientSession;
         }),
       ),

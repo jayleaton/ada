@@ -8,6 +8,7 @@ import { useSettingsSearchTarget, useSettingsSearchTargetId } from "./settingsLa
 
 export function FoldedSettingsSection({
   id,
+  targetIds,
   title,
   summary,
   control,
@@ -15,6 +16,7 @@ export function FoldedSettingsSection({
   children,
 }: {
   readonly id: string;
+  readonly targetIds?: ReadonlyArray<string>;
   readonly title: ReactNode;
   readonly summary?: string | null;
   readonly control?: ReactNode;
@@ -23,12 +25,16 @@ export function FoldedSettingsSection({
 }) {
   const [open, setOpen] = useState(false);
   const searchTargetId = useSettingsSearchTargetId();
-  const targetRef = useSettingsSearchTarget<HTMLElement>(id);
+  const matchesTarget = (target: string | null) =>
+    target !== null && (target === id || (targetIds?.includes(target) ?? false));
+  const targetRef = useSettingsSearchTarget<HTMLElement>(
+    matchesTarget(searchTargetId) && searchTargetId !== null ? searchTargetId : id,
+  );
   // A search jump lands inside the fold, so open it before the scroll runs.
   const [seenSearchTargetId, setSeenSearchTargetId] = useState<string | null>(null);
   if (seenSearchTargetId !== searchTargetId) {
     setSeenSearchTargetId(searchTargetId);
-    if (searchTargetId === id && !open) setOpen(true);
+    if (matchesTarget(searchTargetId) && !open) setOpen(true);
   }
 
   if (headerPlacement === "outside") {

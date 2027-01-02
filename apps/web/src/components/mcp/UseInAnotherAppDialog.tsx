@@ -485,7 +485,11 @@ function ApprovalCode({
           </p>
         )
       ) : null}
-      {error ? <p className="text-xs text-destructive-foreground">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-xs text-destructive-foreground">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

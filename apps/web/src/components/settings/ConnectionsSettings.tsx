@@ -1,7 +1,11 @@
+import { routeHttpBaseUrl } from "@t3tools/client-runtime/connection";
 import {
+  connectedPairingEndpoints,
   delegatableScopes,
   endpointDefaultPreferenceKey,
   isTailscaleHttpsEndpoint,
+  pausedTailscaleHttpsTailnet,
+  resolveCurrentOriginPairingUrl,
   selectPairingEndpoint,
 } from "@t3tools/client-runtime/environment-access";
 import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -30,6 +34,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
+import * as Option from "effect/Option";
 
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
 import {
@@ -52,6 +57,7 @@ import { FoldedSettingsSection } from "./FoldedSettingsSection";
 import { MachinesSettings } from "./NetworkSettings";
 import { textDirection } from "~/textDirection";
 import { addEnvironmentPrefillAtom } from "~/state/linkedThreadView";
+import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { LoadBalancingSettings } from "./LoadBalancingSettings";
 import { McpGatewaySettings } from "./McpGatewaySettings";
 import { PullRequestRoutingSettings } from "./PullRequestRoutingSettings";
@@ -90,11 +96,13 @@ import {
   resolveServerSelfUpdateCapability,
   supportsDesktopAppUpdate,
 } from "~/versionSkew";
+import { insertLocalizedDigits } from "~/lib/localizedDigits";
 import { environmentCatalog } from "~/connection/catalog";
 import {
   readEnvironmentScope,
   useEnvironmentScope,
   useEnvironmentSessionState,
+  usePreparedConnection,
 } from "~/state/session";
 import { useEnvironmentQuery } from "~/state/query";
 import {
@@ -387,6 +395,10 @@ function ConnectionsSettingsContent({
   const updateAccessSettings = useUpdateEnvironmentSettings(accessEnvironmentId);
   const canMaintain = useEnvironmentScope(accessEnvironmentId, AuthEnvironmentMaintainScope);
   const canManageLocalBackend = isPrimaryAccess && !isLocalEnvironmentDisabled() && canMaintain;
+  const connectedAccessEnvironmentId = isPrimaryAccess ? null : accessEnvironmentId;
+  const accessPreparedConnection = Option.getOrNull(
+    usePreparedConnection(connectedAccessEnvironmentId),
+  );
   const desktopNetworkAccess = useEnvironmentQuery(
     canManageLocalBackend && desktopBridge ? desktopNetworkAccessStateAtom : null,
     m,
@@ -617,6 +629,28 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
   const defaultDesktopAdvertisedEndpointKey = defaultDesktopAdvertisedEndpoint
     ? endpointDefaultPreferenceKey(defaultDesktopAdvertisedEndpoint)
     : null;
+  // The desktop's addresses are only this machine's; for remote environments, fall back to the
+  // addresses reported by the connected host.
+  const usesConnectedAddresses =
+    !isPrimaryAccess ||
+    (visibleDesktopAdvertisedEndpoints.every((endpoint) => endpoint.status === "unavailable") &&
+      !desktopServerExposureState?.endpointUrl &&
+      resolveCurrentOriginPairingUrl("", window.location.href) === null);
+  const pairingEndpoints =
+    usesConnectedAddresses && accessEnvironment
+      ? connectedPairingEndpoints(
+          {
+            entry: accessEnvironment.entry,
+            directEndpoints: accessEnvironment.serverConfig?.directEndpoints,
+            prepared: accessPreparedConnection,
+            connectHttpBaseUrl: undefined,
+            hostOnlyHttpBaseUrl: isDesktopLocalConnectionTarget(accessEnvironment.entry.target)
+              ? routeHttpBaseUrl(accessEnvironment.entry)
+              : null,
+          },
+          m,
+        )
+      : visibleDesktopAdvertisedEndpoints;
   const handleSetDefaultAdvertisedEndpoint = (endpoint: AdvertisedEndpoint) => {
     setDefaultAdvertisedEndpointKey(endpointDefaultPreferenceKey(endpoint));
   };
@@ -895,8 +929,15 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
   };
 
   const tailscaleEnabled = desktopServerExposureState?.tailscaleServeEnabled === true;
+  // Tailscale can switch to another tailnet at any time, and nothing reports it. Reading it can
+  // prompt on macOS, so only while Tailscale HTTPS is on, when the server runs it anyway.
+  useLiveRefresh(refreshDesktopNetworkAccessState, {
+    enabled: tailscaleEnabled,
+    intervalMs: 30_000,
+  });
   const canSetUpTailscaleServe =
     tailscaleHttpsEndpoint !== null || isTailscaleDetectionSkipped(desktopServerExposureState);
+  const tailscalePausedFor = pausedTailscaleHttpsTailnet(tailscaleHttpsEndpoint);
   const renderTailscaleRow = () => (
     <SettingsRow
       title={searchableSetting("tailscale-https").title}
@@ -904,7 +945,9 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
         tailscaleHttpsEndpoint?.status === "available"
           ? tailscaleHttpsEndpoint.httpBaseUrl
           : tailscaleEnabled
-            ? gt`Not connected`
+            ? tailscalePausedFor
+              ? gt`Paused. Turns back on when Tailscale is on ${{ tailnet: tailscalePausedFor }}.`
+              : gt`Not connected`
             : canSetUpTailscaleServe
               ? gt`Use Tailscale Serve to expose this backend through a MagicDNS HTTPS URL.`
               : gt`Start Tailscale to set up HTTPS access through MagicDNS.`
@@ -1007,28 +1050,6 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
       {accessEnvironmentPicker}
       {accessEnvironmentId !== null ? (
         <>
-          <AccessClientsSettings
-            environmentId={accessEnvironmentId}
-            createLink={
-              canWriteAccess ? (
-                <CreatePairingLink
-                  environmentId={accessEnvironmentId}
-                  delegatableScopes={delegatableScopes(accessSessionState.data)}
-                  onPairingLinkCreated={handlePairingLinkCreated}
-                />
-              ) : null
-            }
-            sharing={{
-              newestLinkId: newestPairingLinkId,
-              credentials: createdPairingCredentials,
-              servedByEnvironment: isPrimaryAccess,
-              endpointUrl: desktopServerExposureState?.endpointUrl,
-              endpoints: visibleDesktopAdvertisedEndpoints,
-              defaultEndpointKey: defaultDesktopAdvertisedEndpointKey,
-            }}
-            onOpenRequest={() => {}}
-            onCreateLink={() => {}}
-          />
           <SettingsSection
             {...searchableSetting("connections-environment")}
             title={
@@ -1083,7 +1104,11 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                     <ServerUpdateProgress state={primaryServerUpdateState} />
                   ) : (
                     [
-                      primaryServerConfig?.environment.serverVersion ?? null,
+                      primaryServerConfig === null
+                        ? null
+                        : primaryEnvironment?.connection.phase === "connected"
+                          ? primaryServerConfig.environment.serverVersion
+                          : gt`Last known host version ${{ version: primaryServerConfig.environment.serverVersion }}`,
                       primaryEnvironment?.displayUrl ?? null,
                     ]
                       .filter((value): value is string => value !== null)
@@ -1395,6 +1420,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                     max={65_535}
                     step={1}
                     value={tailscaleServePortInput}
+                    onBeforeInput={insertLocalizedDigits}
                     onChange={(event) => setTailscaleServePortInput(event.target.value)}
                     disabled={isUpdatingTailscaleServe}
                   />
@@ -1498,6 +1524,33 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
         )}
         empty={<RemoteEnvironmentsEmptyRow savedEnvironments={savedEnvironments} />}
       />
+      {accessEnvironmentId !== null ? (
+        <AccessClientsSettings
+          environmentId={accessEnvironmentId}
+          createLink={
+            canWriteAccess ? (
+              <CreatePairingLink
+                environmentId={accessEnvironmentId}
+                delegatableScopes={delegatableScopes(accessSessionState.data)}
+                onPairingLinkCreated={handlePairingLinkCreated}
+              />
+            ) : null
+          }
+          sharing={{
+            newestLinkId: newestPairingLinkId,
+            credentials: createdPairingCredentials,
+            servedByEnvironment: isPrimaryAccess,
+            endpointUrl: desktopServerExposureState?.endpointUrl,
+            endpoints: pairingEndpoints,
+            defaultEndpointKey: defaultDesktopAdvertisedEndpointKey,
+            canEnableNetworkAccess:
+              desktopServerExposureState?.mode === "local-only" &&
+              remoteClientsDenial === undefined,
+          }}
+          onOpenRequest={() => {}}
+          onCreateLink={() => {}}
+        />
+      ) : null}
       <FoldedSettingsSection {...searchableSetting("mcp-gateway")}>
         <McpGatewaySettings />
       </FoldedSettingsSection>

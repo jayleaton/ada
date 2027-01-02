@@ -1,7 +1,5 @@
 # Running Ada in the background
 
-Run Ada as a background user service on Linux, macOS, or Windows so your host stays reachable without keeping a terminal open.
-
 ## Manage the service
 
 Install the `ada` CLI first ([Command line](./install.md#command-line)), then run these commands on the host machine:
@@ -28,7 +26,7 @@ If your projects don't appear, run `ada pair` and add the link in **Settings →
 
 ## Local network access
 
-New services bind to localhost only. Run `ada up --lan` (sets `T3CODE_LAN=true` in `service.env`) to listen on LAN and Tailscale addresses for direct desktop/mobile connections, or `ada up --no-lan` to disable it. Anyone on that network can reach the port (gated by pairing). `T3CODE_HOST` overrides `T3CODE_LAN`. A web app served over HTTPS needs an HTTPS address for the service, such as [Tailscale HTTPS](./remote-access.md#tailscale-https), because browsers block plain HTTP from an HTTPS page.
+See [remote pairing](./remote-access.md#pair-over-a-lan-or-private-network). Linux VMs automatically expose only Tailscale for direct access. Use `ada up --lan` (sets `T3CODE_LAN=true` in `service.env`) to enable LAN or `ada up --no-lan` to disable it. `T3CODE_HOST` overrides `T3CODE_LAN`. A web app served over HTTPS needs an HTTPS address for the service, such as [Tailscale HTTPS](./remote-access.md#tailscale-https), because browsers block plain HTTP from an HTTPS page.
 
 ## Configure the service environment
 
@@ -55,40 +53,12 @@ runs. When you open the desktop app, it takes over and the service steps aside.
 Until the setting is saved once, the service follows `T3_MCP_HEADLESS_GATEWAY=1` and
 `T3_MCP_HEADLESS_SCOPES` from its environment, as older versions did.
 
-## Platform support
+If an agent is missing, set **Settings → Providers → Command** to its absolute path on the host. After restarting, check `ada service status` and refresh the provider.
 
-- **Linux**: Requires systemd user services with lingering enabled so Ada starts at boot and survives logout.
-- **macOS**: Starts at login, stops at logout. Keep the Mac logged in and awake for unattended access. If agents can't read Desktop/Documents/Downloads, grant Full Disk Access to the `ada` path in `~/Library/LaunchAgents/com.t3tools.t3code.service.plist`. That path stays the same across updates, so the grant carries over; a service installed by an older version moves to it on its next update and needs the grant once more.
-- **Windows**: Runs windowless via Task Scheduler (`t3code-<domain>-<user>`) while signed in and auto-restarts on exit. Lock the screen instead of signing out for unattended access.
+## Keep running after logout
 
-## Keep the server responsive under memory pressure (Linux)
-
-On Linux, agents run at lower priority than the server, but heavy memory use can still trigger the OOM killer. Run as your normal user:
-
-```sh
-ada service protect
-```
-
-It previews system changes, asks for confirmation and `sudo`, and optionally protects Tailscale and SSH too. Run `ada service restart` for OOM-killer protection to take effect, or `ada service protect --undo` to remove it.
-
-When the host is in trouble, the sidebar (or a pill at the bottom of the thread
-list on mobile) says so: **Low on memory** (this can happen before
-memory runs out), **Almost out of disk space** (where Ada keeps its data and
-worktrees), **Machine overloaded** (work waiting for a CPU), or **Disk I/O waits**
-(some tasks are waiting for disk reads or writes).
-A machine that is merely busy shows nothing. With several machines in trouble,
-one notice covers them all. On Linux the warning names the agents using the most
-memory or CPU, and you can force stop one there to free the machine for the
-rest. Their threads also show a warning icon in the thread list.
-
-You can hide the notice until the problem clears, for an hour, or until tomorrow
-(on mobile, swipe the pill away to hide it until the problem clears). Hiding
-lasts only on that device, and a different problem always shows. A notice hidden
-until the problem clears also shows again if the problem comes back later, or if
-no device was connected to that machine for a while. The thread warning icons
-stay. A machine running an older Ada
-build can't tell when a problem clears, so there only the timed choices are
-offered and a swipe hides the pill for an hour.
+- Linux needs systemd user services and lingering. For memory pressure run `ada service protect` as your user, review the changes before granting sudo, then restart the service. Reverse with `ada service protect --undo`.
+- On macOS and Windows stay logged in and lock the screen. On macOS, if protected folders fail, grant Full Disk Access to the `ada` path in `~/Library/LaunchAgents/com.t3tools.t3code.service.plist`.
 
 ## Troubleshooting
 
@@ -126,17 +96,9 @@ size until you [reclaim database space](#reclaim-database-space).
 
 ## Reclaim database space
 
-Ada automatically prunes old internal history while keeping conversations. To keep large databases small, turn on **Settings → Labs → Delete old tool calls** on each machine. Once its database passes 1 GiB, Ada then permanently deletes tool calls, their output and reasoning that nobody has needed for a while:
+**Settings → Labs → Delete old tool calls** permanently removes older tool details and reasoning above 1 GiB, including inactive subagent output after two days and ordinary thread output after 30. Compaction can shorten older calls after two days. Messages remain. Turn this off on each host to stop deletion. Lost details stay lost and long outputs can still be truncated.
 
-- **Subagents:** after 2 days without activity. The parent thread keeps the prompt and the answer.
-- **Other threads:** after 30 days without activity.
-- **Compacted threads:** 2 days after a compaction, long tool input and output from before it goes. The calls stay with the start and end of a long input, and commands keep the last 2,000 characters of their output.
-
-Messages, answers, plans, failed steps, checkpoints, rendered pages, side chats and anything a live fork still shows stay. Turning it off stops the deletion but does not bring anything back. The provider's own session files are separate and are not changed.
-
-With or without it, very long tool input and output is shortened when it is saved.
-
-Ada returns freed space to the disk in the background while you keep working. With 1 GiB or more to return, that takes minutes to a few hours. To get it back at once, use **Reclaim** in **Settings → Maintenance** on any client. Ada on that machine goes offline for a few minutes, and running agents stop. Databases from older versions never shrink on their own until you do this once.
+Space returns gradually. **Settings → Maintenance → Reclaim** forces compaction and **stops running agents**. Older databases need this once before they shrink automatically.
 
 For manually started servers (or CLI use), stop any hand-started server or desktop app and run:
 

@@ -185,5 +185,10 @@
   [184, "LatestAuthoredMessageIndex"],
   [185, "FewerEventIndexWrites"],
   [186, "ResumingMessageIndex"],
-  [187, "RunningNativeSubagentIndex"]
+  [187, "RunningNativeSubagentIndex"],
+  [188, "RefreshMultilineInlineCodeSearchText"],
+  [189, "SharedSessionSubagentIndexes"],
+  [190, "LaunchNotices"],
+  [191, "SubagentThreadIndex"],
+  [192, "RunInstanceExecutionOrder"]
 ]

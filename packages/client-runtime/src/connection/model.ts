@@ -77,6 +77,7 @@ export const ConnectionFailureCause = Schema.Literals([
   "session_revoked",
   "missing_credential",
   "server_error",
+  "different_install",
 ]);
 export type ConnectionFailureCause = typeof ConnectionFailureCause.Type;
 
@@ -189,6 +190,13 @@ export function connectionProjectionPhase(
       return "disconnected";
   }
 }
+
+/**
+ * Whether the host has answered this connection or attempt. A machine that is switched off keeps
+ * its first attempt in `preparing` for seconds.
+ */
+export const hostAnswered = ({ phase, stage }: SupervisorConnectionState): boolean =>
+  phase === "connected" || (phase === "connecting" && stage !== "preparing");
 
 export const AVAILABLE_CONNECTION_STATE: SupervisorConnectionState = Object.freeze({
   desired: false,

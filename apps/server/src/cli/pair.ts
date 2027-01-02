@@ -16,6 +16,7 @@ import {
   buildTailscaleHttpsBaseUrl,
   ensureTailscaleServe,
   readTailscaleServeRootHolder,
+  readTailscaleServePortIsShareable,
   readTailscaleStatus,
 } from "@t3tools/tailscale";
 import * as Config from "effect/Config";
@@ -56,7 +57,7 @@ import {
   resolveHeadlessConnectionString,
 } from "../startupAccess.ts";
 import { authScopesFlag } from "./authScopes.ts";
-import { baseDirFlag, DurationFromString } from "./config.ts";
+import { baseDirFlag, TtlFromString } from "./config.ts";
 import { hostShellWord, resolveHostCliCommand, resolveHostCliHint } from "./invocation.ts";
 
 const WELL_KNOWN_ENVIRONMENT_PATH = "/.well-known/t3/environment";
@@ -120,6 +121,19 @@ export class TailscaleUnavailableError extends Schema.TaggedError<TailscaleUnava
 ) {
   override get message(): string {
     return "Could not talk to Tailscale. Is tailscaled running? Try `tailscale status`.";
+  }
+}
+
+export class TailscaleStoppedError extends Schema.TaggedError<TailscaleStoppedError>()(
+  "TailscaleStoppedError",
+  {},
+) {
+  override get message(): string {
+    return "Tailscale is stopped. Run `tailscale up`, then run this command again.";
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
   }
 }
 
@@ -279,7 +293,11 @@ const formatPairOutput = (input: {
 type EnvironmentProbeResult =
   | { readonly _tag: "descriptor"; readonly descriptor: ExecutionEnvironmentDescriptor }
   | { readonly _tag: "unreachable" }
+  | { readonly _tag: "path-not-mounted" }
   | { readonly _tag: "not-a-t3-server" };
+
+// Tailscale Serve's reply for a path without a handler. It is Go's stock one, so other servers send it too.
+const GO_NOT_FOUND_BODY = "404 page not found\n";
 
 const probeEnvironmentDescriptor: (
   baseUrl: string,
@@ -296,6 +314,15 @@ const probeEnvironmentDescriptor: (
     // Gateway errors identify stale proxy mappings that pairing may repair.
     if (response.status === 502 || response.status === 503 || response.status === 504) {
       return { _tag: "unreachable" } as const;
+    }
+    if (response.status === 404) {
+      const body = yield* response.text.pipe(
+        Effect.timeout(PAIR_PROBE_TIMEOUT),
+        Effect.orElseSucceed(() => ""),
+      );
+      return {
+        _tag: body === GO_NOT_FOUND_BODY ? "path-not-mounted" : "not-a-t3-server",
+      } as const;
     }
     const descriptor = yield* HttpClientResponse.filterStatusOk(response).pipe(
       Effect.flatMap(HttpClientResponse.schemaBodyJson(ExecutionEnvironmentDescriptor)),
@@ -449,6 +476,9 @@ const resolveTailscalePairingBase = Effect.fn("pair.resolveTailscalePairingBase"
     const status = yield* readTailscaleStatus.pipe(
       Effect.mapError((cause) => new TailscaleUnavailableError({ cause })),
     );
+    if (status.stopped) {
+      return yield* new TailscaleStoppedError();
+    }
     if (status.magicDnsName === null) {
       return yield* new MagicDnsNameMissingError();
     }
@@ -477,7 +507,7 @@ const resolveTailscalePairingBase = Effect.fn("pair.resolveTailscalePairingBase"
       servePort,
     });
 
-    // Only unreachable ports or this environment's mappings are safe to reconfigure.
+    // Only unreachable ports, free Serve roots or this environment's mappings are safe to reconfigure.
     const existing = yield* probeEnvironmentDescriptor(baseUrl);
     if (existing._tag === "descriptor") {
       if (existing.descriptor.environmentId !== input.target.descriptor.environmentId) {
@@ -490,6 +520,16 @@ const resolveTailscalePairingBase = Effect.fn("pair.resolveTailscalePairingBase"
     }
     if (existing._tag === "not-a-t3-server") {
       return yield* new ServePortOccupiedError({ servePort });
+    }
+    // A listener the Serve config does not show may have sent the 404, and publishing would hide it.
+    // Publishing would also end another app's Funnel on this port.
+    if (existing._tag === "path-not-mounted") {
+      const shareable = yield* readTailscaleServePortIsShareable(servePort).pipe(
+        Effect.mapError((cause) => new TailscaleUnavailableError({ cause })),
+      );
+      if (!shareable) {
+        return yield* new ServePortOccupiedError({ servePort });
+      }
     }
 
     // The probe above fails whenever this host cannot reach its own MagicDNS name, so the Serve
@@ -563,7 +603,7 @@ const mintPairingLink = Effect.fn("pair.mintPairingLink")(function* (input: {
 });
 
 const ttlFlag = Flag.String("ttl").pipe(
-  Flag.withSchema(DurationFromString),
+  Flag.withSchema(TtlFromString),
   Flag.withDescription(
     "Token TTL, for example `5m`, `1h`, or `15 minutes`. Defaults to 5 minutes.",
   ),

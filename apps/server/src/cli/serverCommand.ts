@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as References from "effect/References";
 import * as Runtime from "effect/Runtime";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
@@ -40,68 +41,71 @@ class IncompatibleDatabaseError extends Schema.TaggedError<IncompatibleDatabaseE
 }
 
 // Untraced: a span that lasts the whole process would parent everything the server does.
-const runServerCommand = Effect.fnUntraced(function* (
-  flags: CliServerFlags,
-  options?: {
-    readonly startupPresentation?: ServerConfig.StartupPresentation;
-    readonly forceAutoBootstrapProjectFromCwd?: boolean;
-    readonly rejectRunningServer?: boolean;
-  },
-) {
-  // First: a supervisor can also stop the server while it is still starting.
-  yield* markServerRunning;
-  const platform = yield* HostProcess.Platform;
-  // Before config resolution, which claims a port and creates directories. serverStartup.ts loads
-  // the application later, while the login shell runs. Windows has no login shell to wait for, and
-  // loading modules beside its registry PATH read can use up that read's timeout.
-  const [DatabaseMaintenance] = yield* Effect.promise(() =>
-    Promise.all([
-      import("../persistence/DatabaseMaintenance.ts"),
-      platform === "win32" ? import("../server.ts") : undefined,
-    ]),
-  );
-  const logLevel = yield* GlobalFlag.LogLevel;
-  const selectAutomaticPort = yield* AutomaticPort.make.pipe(Effect.provide(ProcessRunner.layer));
-  const config = yield* resolveServerConfig(flags, logLevel, { ...options, selectAutomaticPort });
-  // Stored project roots are trimmed, so bootstrapping here could open a sibling instead.
-  if (config.autoBootstrapProjectFromCwd && config.cwd !== config.cwd.trimEnd()) {
-    return yield* new CliError.UserError({
-      cause: `Project paths cannot end in whitespace. Rename the folder or start ${APP_NAME} from another directory.`,
-    });
-  }
-  const shutdownStarted = yield* Deferred.make<void>();
-  const beginShutdown = () => Deferred.doneUnsafe(shutdownStarted, Exit.void);
-  // Beside the runtime's own SIGINT/SIGTERM handlers, which interrupt the server.
-  yield* Effect.acquireRelease(
-    Effect.sync(() => {
-      process.on("SIGINT", beginShutdown);
-      process.on("SIGTERM", beginShutdown);
-    }),
-    () =>
+const runServerCommand = Effect.fnUntraced(
+  function* (
+    flags: CliServerFlags,
+    options?: {
+      readonly startupPresentation?: ServerConfig.StartupPresentation;
+      readonly forceAutoBootstrapProjectFromCwd?: boolean;
+      readonly rejectRunningServer?: boolean;
+    },
+  ) {
+    // First: a supervisor can also stop the server while it is still starting.
+    yield* markServerRunning;
+    const platform = yield* HostProcess.Platform;
+    // Before config resolution, which claims a port and creates directories. serverStartup.ts loads
+    // the application later, while the login shell runs. Windows has no login shell to wait for, and
+    // loading modules beside its registry PATH read can use up that read's timeout.
+    const [DatabaseMaintenance] = yield* Effect.promise(() =>
+      Promise.all([
+        import("../persistence/DatabaseMaintenance.ts"),
+        platform === "win32" ? import("../server.ts") : undefined,
+      ]),
+    );
+    const logLevel = yield* GlobalFlag.LogLevel;
+    const selectAutomaticPort = yield* AutomaticPort.make.pipe(Effect.provide(ProcessRunner.layer));
+    const config = yield* resolveServerConfig(flags, logLevel, { ...options, selectAutomaticPort });
+    // Stored project roots are trimmed, so bootstrapping here could open a sibling instead.
+    if (config.autoBootstrapProjectFromCwd && config.cwd !== config.cwd.trimEnd()) {
+      return yield* new CliError.UserError({
+        cause: `Project paths cannot end in whitespace. Rename the folder or start ${APP_NAME} from another directory.`,
+      });
+    }
+    const shutdownStarted = yield* Deferred.make<void>();
+    const beginShutdown = () => Deferred.doneUnsafe(shutdownStarted, Exit.void);
+    // Beside the runtime's own SIGINT/SIGTERM handlers, which interrupt the server.
+    yield* Effect.acquireRelease(
       Effect.sync(() => {
-        process.off("SIGINT", beginShutdown);
-        process.off("SIGTERM", beginShutdown);
+        process.on("SIGINT", beginShutdown);
+        process.on("SIGTERM", beginShutdown);
       }),
-  );
-  yield* ServerShutdown.enforceShutdownDeadline(Deferred.await(shutdownStarted));
-  const run = Effect.raceFirst(
-    DatabaseMaintenance.withReclaimOnExit(
-      config,
-      runServer.pipe(
-        Effect.provideService(ServerConfig.ServerConfig, config),
-        Effect.provideService(ServerShutdown.ShutdownStarted, Deferred.await(shutdownStarted)),
+      () =>
+        Effect.sync(() => {
+          process.off("SIGINT", beginShutdown);
+          process.off("SIGTERM", beginShutdown);
+        }),
+    );
+    yield* ServerShutdown.enforceShutdownDeadline(Deferred.await(shutdownStarted));
+    const run = Effect.raceFirst(
+      DatabaseMaintenance.withReclaimOnExit(
+        config,
+        runServer.pipe(
+          Effect.provideService(ServerConfig.ServerConfig, config),
+          Effect.provideService(ServerShutdown.ShutdownStarted, Deferred.await(shutdownStarted)),
+        ),
       ),
-    ),
-    awaitServiceLauncherStop().pipe(Effect.andThen(Effect.interrupt)),
-  );
-  if (config.mode !== "desktop" || config.desktopBootstrapToken === undefined) return yield* run;
-  return yield* stopOnLauncherLoss(run, { onLoss: beginShutdown }).pipe(
-    Effect.catchTags({
-      MigrationError: (cause) =>
-        Effect.fail(cause.kind === "BadState" ? new IncompatibleDatabaseError({ cause }) : cause),
-    }),
-  );
-});
+      awaitServiceLauncherStop().pipe(Effect.andThen(Effect.interrupt)),
+    );
+    if (config.mode !== "desktop" || config.desktopBootstrapToken === undefined) return yield* run;
+    return yield* stopOnLauncherLoss(run, { onLoss: beginShutdown }).pipe(
+      Effect.catchTags({
+        MigrationError: (cause) =>
+          Effect.fail(cause.kind === "BadState" ? new IncompatibleDatabaseError({ cause }) : cause),
+      }),
+    );
+  },
+  Effect.provideService(References.LogToStderr, false),
+);
 
 export const runDefaultServerCommand = Effect.fnUntraced(function* (flags: CliServerFlags) {
   if (Option.isSome(flags.cwd)) {

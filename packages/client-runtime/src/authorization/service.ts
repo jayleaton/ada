@@ -30,12 +30,27 @@ export interface AuthorizedRemoteEnvironment {
   readonly descriptor?: ExecutionEnvironmentDescriptor;
 }
 
+/**
+ * Both ways to go on from one checked address and DPoP token, where the socket can set headers.
+ * Neither has started: whoever opens the socket decides when, and may run both.
+ */
+export interface HeadersOrTicket<A> {
+  readonly withHeaders: Effect.Effect<A, ConnectionAttemptError>;
+  /** Everything a client without headers does from here on. */
+  readonly withTicket: Effect.Effect<A, ConnectionAttemptError>;
+}
+
+export type AuthorizedSocket =
+  | AuthorizedRemoteEnvironment
+  | HeadersOrTicket<AuthorizedRemoteEnvironment>;
+
 export interface RemoteEnvironmentAuthorizationOptions {
   /**
-   * Send Bearer authorization directly on the WebSocket upgrade instead of minting a ticket first.
-   * Only enable when the runtime `Socket.WebSocketConstructor` accepts a `{ headers }` options object.
+   * Authenticate the WebSocket upgrade with headers instead of a ticket, on direct addresses.
+   * Needs a `Socket.WebSocketConstructor` that accepts `{ headers }`. `"dpop"` leaves Bearer
+   * tokens on tickets: only a DPoP upgrade has a ticket ready in case it does not open.
    */
-  readonly directWebSocketHeaders?: boolean;
+  readonly directWebSocketHeaders?: boolean | "dpop";
 }
 export class RemoteEnvironmentAuthorization extends Context.Service<
   RemoteEnvironmentAuthorization,
@@ -58,6 +73,16 @@ export class RemoteEnvironmentAuthorization extends Context.Service<
     ) => Effect.Effect<void>;
   }
 >()("@t3tools/client-runtime/authorization/service/RemoteEnvironmentAuthorization") {}
+
+/**
+ * What the connect attempt around an authorization has itself just read from an address, while that
+ * still holds. Every direct address counts here, because only that attempt sees it.
+ */
+export const AttemptDescriptor = Context.Reference<
+  (httpBaseUrl: string) => Effect.Effect<Option.Option<ExecutionEnvironmentDescriptor>>
+>("@t3tools/client-runtime/authorization/service/AttemptDescriptor", {
+  defaultValue: () => () => Effect.succeedNone,
+});
 
 const CHECKED_DESCRIPTOR_TTL_NANOS = 5_000_000_000n;
 // A loopback or LAN host answers well inside this, so a dead one frees its attempt sooner.
@@ -98,6 +123,10 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
     }) {
       const checked = checkedDescriptors.get(input.httpBaseUrl);
       checkedDescriptors.delete(input.httpBaseUrl);
+      const attempt = yield* (yield* AttemptDescriptor)(input.httpBaseUrl);
+      if (Option.isSome(attempt) && attempt.value.environmentId === input.expectedEnvironmentId) {
+        return attempt.value;
+      }
       // A remembered mismatch still reads again, so a host that answers for the
       // right environment a moment later is not blocked.
       const descriptor =

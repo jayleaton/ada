@@ -11,6 +11,8 @@ declare module "vite-plus/test/browser" {
     pointerUp: () => Promise<void>;
     /** Defined in vite.config.ts. Runs a full V8 garbage collection in the test page, throttled. */
     collectGarbage: () => Promise<void>;
+    /** Defined in vite.config.ts. Turns the wheel where the mouse is. */
+    pointerWheel: (deltaY: number) => Promise<void>;
   }
 }
 

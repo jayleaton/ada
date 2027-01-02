@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import {
-  stripDesktopOriginHeaders,
+  rewriteMainWindowRequestHeaders,
   type MainWindowRequestHeaderPolicy,
 } from "./RemoteRequestHeaders.ts";
 
@@ -22,7 +22,7 @@ describe("RemoteRequestHeaders", () => {
   it.each(["https://remote.example.com/.well-known/t3/environment"])(
     "strips Origin and Sec-Fetch-* on outbound main-window %s requests",
     (url) => {
-      const headers = stripDesktopOriginHeaders(packagedPolicy, {
+      const headers = rewriteMainWindowRequestHeaders(packagedPolicy, {
         url,
         webContentsId: 42,
         frame: { parent: null },
@@ -45,7 +45,7 @@ describe("RemoteRequestHeaders", () => {
   );
 
   it("strips lowercase origin headers and allows null frames (WebSocket upgrades and workers)", () => {
-    const headers = stripDesktopOriginHeaders(packagedPolicy, {
+    const headers = rewriteMainWindowRequestHeaders(packagedPolicy, {
       url: "wss://remote.example.com/ws",
       webContentsId: 42,
       frame: null,
@@ -72,7 +72,7 @@ describe("RemoteRequestHeaders", () => {
       "ws://devbox.internal:5733/ws",
     ]) {
       assert.isUndefined(
-        stripDesktopOriginHeaders(devPolicy, {
+        rewriteMainWindowRequestHeaders(devPolicy, {
           url,
           webContentsId: 42,
           frame: { parent: null },
@@ -89,7 +89,7 @@ describe("RemoteRequestHeaders", () => {
       "https://remote.example.com/api/auth/bootstrap",
     ]) {
       assert.deepEqual(
-        stripDesktopOriginHeaders(devPolicy, {
+        rewriteMainWindowRequestHeaders(devPolicy, {
           url,
           webContentsId: 42,
           frame: { parent: null },
@@ -106,7 +106,7 @@ describe("RemoteRequestHeaders", () => {
 
   it("never touches sandboxed iframes (Origin: null), subframes, or other webContents", () => {
     assert.isUndefined(
-      stripDesktopOriginHeaders(packagedPolicy, {
+      rewriteMainWindowRequestHeaders(packagedPolicy, {
         url: "https://remote.example.com/api/test",
         webContentsId: 42,
         frame: { parent: null },
@@ -118,7 +118,7 @@ describe("RemoteRequestHeaders", () => {
     );
 
     assert.isUndefined(
-      stripDesktopOriginHeaders(packagedPolicy, {
+      rewriteMainWindowRequestHeaders(packagedPolicy, {
         url: "https://remote.example.com/api/test",
         webContentsId: 42,
         frame: { parent: {} },
@@ -130,7 +130,7 @@ describe("RemoteRequestHeaders", () => {
     );
 
     assert.isUndefined(
-      stripDesktopOriginHeaders(packagedPolicy, {
+      rewriteMainWindowRequestHeaders(packagedPolicy, {
         url: "https://remote.example.com/api/test",
         webContentsId: 99,
         frame: { parent: null },
@@ -142,7 +142,7 @@ describe("RemoteRequestHeaders", () => {
     );
 
     assert.isUndefined(
-      stripDesktopOriginHeaders(packagedPolicy, {
+      rewriteMainWindowRequestHeaders(packagedPolicy, {
         url: "https://remote.example.com/api/test",
         webContentsId: undefined,
         frame: null,
@@ -154,7 +154,7 @@ describe("RemoteRequestHeaders", () => {
     );
 
     assert.isUndefined(
-      stripDesktopOriginHeaders(packagedPolicy, {
+      rewriteMainWindowRequestHeaders(packagedPolicy, {
         url: "https://remote.example.com/api/test",
         webContentsId: 42,
         frame: { parent: null },

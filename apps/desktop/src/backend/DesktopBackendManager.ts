@@ -44,7 +44,7 @@ import {
 } from "@t3tools/shared/databaseMigrationLog";
 import * as NetService from "@t3tools/shared/Net";
 import { waitForHttpReady as waitForHttpReadyShared } from "@t3tools/shared/httpReadiness";
-import { manageTailscaleServe } from "@t3tools/tailscale";
+import { manageTailscaleServe, type TailscaleServeTailnetStore } from "@t3tools/tailscale";
 
 import { m } from "../i18n/messages.ts";
 import * as DesktopObservability from "../app/DesktopObservability.ts";
@@ -60,7 +60,7 @@ const MAX_PREFLIGHT_FAILURE_ATTEMPTS = 5;
 // before telling the user that another server holds the T3 home.
 const STATE_DIR_OWNED_RESTART_ATTEMPTS = 6;
 // Large state databases can take over a minute to become ready.
-const DEFAULT_BACKEND_READINESS_TIMEOUT = Duration.minutes(3);
+export const DEFAULT_BACKEND_READINESS_TIMEOUT = Duration.minutes(3);
 const DEFAULT_BACKEND_READINESS_INTERVAL = Duration.millis(100);
 const DEFAULT_BACKEND_READINESS_REQUEST_TIMEOUT = Duration.seconds(1);
 // Match the service launcher's grace period so backends can stop provider sessions.
@@ -118,6 +118,7 @@ export interface DesktopBackendStartConfig extends BackendProcessContext {
   readonly hostTailscaleServe?: {
     readonly tailscaleServeEnabled: boolean;
     readonly tailscaleServePort: number;
+    readonly tailnetStore?: TailscaleServeTailnetStore;
   };
   readonly runningDistro?: string;
   readonly wslRuntimeId?: string;
@@ -781,6 +782,7 @@ export const runBackendProcess = Effect.fn("runBackendProcess")(function* (
           yield* manageTailscaleServe({
             localPort: options.bootstrap.port,
             servePort: hostServe.tailscaleServePort,
+            ...(hostServe.tailnetStore ? { tailnetStore: hostServe.tailnetStore } : {}),
           }).pipe(Scope.provide(hostServeScope));
         });
 
@@ -1060,7 +1062,7 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
             const stateDirOwned = exitCode === SERVER_EXIT_CODE_STATE_DIR_OWNED;
             const incompatibleDatabase = exitCode === SERVER_EXIT_CODE_INCOMPATIBLE_DATABASE;
             const databaseRefused = exitCode === SERVER_EXIT_CODE_DATABASE_REFUSED;
-            yield* mutex.withPermits(1)(
+            const refusedOwnedHome = yield* mutex.withPermits(1)(
               Effect.gen(function* () {
                 const { isCurrentRun, nextState, pid, exitObserved, stopRequested, wasReady } =
                   yield* SubscriptionRef.modify(
@@ -1139,7 +1141,7 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
                       desiredRunning: false,
                     }));
                     yield* (spec.onDatabaseRefused?.() ?? Effect.void).pipe(Effect.ignore);
-                    return;
+                    return false;
                   }
                   if (
                     (incompatibleDatabase ||
@@ -1151,27 +1153,27 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
                       ...latest,
                       desiredRunning: false,
                     }));
-                    if (stateDirOwned) {
-                      yield* (spec.onStateDirOwned?.(config.value) ?? Effect.void).pipe(
-                        Effect.ignore,
-                      );
-                    } else {
-                      yield* logInstanceError("backend refused incompatible database", { reason });
-                      yield* reportStartupFailure(
-                        m(
-                          msg(
-                            "This version of Ada does not support the database’s migration history. Use the build that last wrote to the database or install a compatible update.",
-                          ),
+                    if (stateDirOwned) return true;
+                    yield* logInstanceError("backend refused incompatible database", { reason });
+                    yield* reportStartupFailure(
+                      m(
+                        msg(
+                          "This version of Ada does not support the database’s migration history. Use the build that last wrote to the database or install a compatible update.",
                         ),
-                        "incompatible-database",
-                      );
-                    }
-                    return;
+                      ),
+                      "incompatible-database",
+                    );
+                    return false;
                   }
                   yield* scheduleRestart(reason, exitCode);
                 }
+                return false;
               }),
             );
+            // Outside the lock: this waits for the user's answer, and quitting needs the lock to stop.
+            if (refusedOwnedHome) {
+              yield* (spec.onStateDirOwned?.(config.value) ?? Effect.void).pipe(Effect.ignore);
+            }
           });
 
           const program = runBackendProcess({

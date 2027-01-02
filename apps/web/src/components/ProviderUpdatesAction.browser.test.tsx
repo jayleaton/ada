@@ -30,6 +30,7 @@ vi.mock(import("~/state/environments"), async () => {
   return {
     useEnvironments: (() => ({ environments: state.environments })) as never,
     useEnvironmentProviders: () => state.providers,
+    useUncheckedProviders: () => new Map(),
     useProviderUpdateCandidates: () =>
       new Map(
         [...state.providers].map(([environmentId, providers]) => [
