@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- in-memory PassThrough streams stand in for the bridge's stdio
 import * as NodeStream from "node:stream";
 
+import { APP_NAME } from "@t3tools/shared/branding";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -584,7 +585,7 @@ describe("AcpMcpStdioBridge", () => {
 
         expect(rpcFailure.rpcError).toEqual({ code: -32602, message: "Invalid params" });
         expect(rpcFailure.message).toBe(
-          "T3 Code MCP endpoint responded with HTTP 400: Invalid params",
+          `${APP_NAME} MCP endpoint responded with HTTP 400: Invalid params`,
         );
         expect(rpcFailure.cause).toEqual({
           jsonrpc: "2.0",
@@ -660,7 +661,7 @@ describe("AcpMcpStdioBridge", () => {
               id: 2,
               error: {
                 code: -32603,
-                message: "T3 Code MCP endpoint responded with HTTP 401.",
+                message: `${APP_NAME} MCP endpoint responded with HTTP 401.`,
               },
             },
           ]),
@@ -718,7 +719,7 @@ describe("AcpMcpStdioBridge", () => {
           {
             jsonrpc: "2.0",
             id: 3,
-            error: { code: -32603, message: "T3 Code MCP endpoint responded with HTTP 500." },
+            error: { code: -32603, message: `${APP_NAME} MCP endpoint responded with HTTP 500.` },
           },
           { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request" } },
           { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request" } },

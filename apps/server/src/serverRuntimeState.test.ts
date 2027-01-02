@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { SERVER_EXIT_CODE_STATE_DIR_OWNED } from "@t3tools/contracts/desktopBootstrap";
+import { APP_NAME } from "@t3tools/shared/branding";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -193,7 +194,7 @@ describe("server ownership", () => {
         { concurrency: "unbounded" },
       );
       assert.equal(exitCode, SERVER_EXIT_CODE_STATE_DIR_OWNED);
-      assert.include(output, `A T3 Code server already owns ${stateDir}.`);
+      assert.include(output, `An ${APP_NAME} server already owns ${stateDir}.`);
       assert.notInclude(output, "ServerAlreadyRunningError");
       assert.notInclude(output, "serverOwnership.ts:");
     }).pipe(Effect.provide(layerOwnership)),

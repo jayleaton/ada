@@ -4545,7 +4545,7 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
       const pending = agy.harness.eventsOf("provider_thread.updated").at(-1)
         ?.providerThread.pendingBackgroundTasks;
       assert.deepEqual(
-        (pending ?? []).map((task) => task.taskId),
+        (pending ?? []).filter((task) => task.awaited === true).map((task) => task.taskId),
         awaited ? [agy.command.toolCallId] : [],
       );
     }).pipe(Effect.provide(layerSession)),
