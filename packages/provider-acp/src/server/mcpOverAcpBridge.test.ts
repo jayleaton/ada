@@ -1,3 +1,4 @@
+import { APP_NAME } from "@t3tools/shared/branding";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -248,7 +249,7 @@ describe("AcpMcpOverAcpBridge", () => {
         .pipe(Effect.flip);
       expect(toAcpRequestError(httpFailure).toProtocolError()).toEqual({
         code: -32603,
-        message: "T3 Code MCP endpoint responded with HTTP 401.",
+        message: `${APP_NAME} MCP endpoint responded with HTTP 401.`,
       });
     }),
   );

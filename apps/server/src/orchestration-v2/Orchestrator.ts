@@ -23390,10 +23390,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (command.type === "thread.metadata.update" &&
         command.limitRecovery !== undefined &&
         command.limitRecovery?.autoResume !== true) ||
-      committed.storedEvents.some(
-        ({ event }) =>
-          event.type === "thread.settled" && event.payload.limitRecovery?.autoResume === false,
-      ) ||
+      ((command.type === "thread.settle" ||
+        command.type === "thread.settlement.follow" ||
+        command.type === "thread.sub-run.settle") &&
+        committed.storedEvents.some(
+          ({ event }) =>
+            event.type === "thread.settled" && event.payload.limitRecovery?.autoResume === false,
+        )) ||
       (command.type === "message.dispatch" &&
         command.usageLimitContinuationOfRunId !== undefined &&
         committed.storedEvents.some(

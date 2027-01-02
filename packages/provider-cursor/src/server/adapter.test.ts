@@ -4298,7 +4298,12 @@ describe("CursorAdapter", () => {
   );
 });
 
-const liveAgentOptions = (model: string, cwd: string, threadId: string, runtimeMode: RuntimeMode) => {
+const liveAgentOptions = (
+  model: string,
+  cwd: string,
+  threadId: string,
+  runtimeMode: RuntimeMode,
+) => {
   const options = makeCursorAgentOptions({
     apiKey: "synthetic-cursor-api-key",
     modelSelection: { instanceId: CURSOR_INSTANCE, model },

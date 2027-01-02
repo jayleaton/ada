@@ -3,6 +3,7 @@ import { ComposerContextId, type ComposerContextRecord } from "@t3tools/contract
 import { describe, expect, it } from "vite-plus/test";
 
 import { serializeAssistantCitation } from "./assistantCitations.ts";
+import { APP_NAME } from "./branding.ts";
 import { SKILL_MENTION_PATTERN } from "./composerInlineTokens.ts";
 import {
   agentContextRecord,
@@ -371,7 +372,7 @@ describe("provider projection", () => {
     expect(Array.from(projected.matchAll(SKILL_MENTION_PATTERN), (match) => match[2])).toEqual([
       "review",
     ]);
-    expect(projected).toContain("sh (T3 Code added the invisible U+2060");
+    expect(projected).toContain(`sh (${APP_NAME} added the invisible U+2060`);
   });
 
   it("projects an attached thread as identity plus a read instruction, never its history", () => {

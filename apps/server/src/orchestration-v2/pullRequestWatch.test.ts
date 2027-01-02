@@ -1050,7 +1050,7 @@ describe("evaluatePullRequestWatch", () => {
     const finished = evaluatePullRequestWatch(unread.next, done, noRemarks);
     assert.deepEqual(finished.changes, [
       { kind: "checks-failed", failed: [e2e] },
-      { kind: "checks-finished", passed: 2, failing: [lint, e2e] },
+      { kind: "checks-finished", passed: 2, failing: [e2e, lint] },
     ]);
     assert.deepEqual(evaluatePullRequestWatch(finished.next, done, noRemarks).changes, []);
 
