@@ -76,6 +76,9 @@ function failureMessage(cause: Cause.Cause<unknown>): string {
 const isCaptainName = (value: string | null | undefined) =>
   value?.trim().toLowerCase() === "captain";
 
+const MAX_CAPTAIN_TITLE_WORDS = 2;
+const captainTitleWordCount = (title: string) => title.trim().split(/\s+/u).filter(Boolean).length;
+
 function isCaptainThread(
   profileSnapshot: OrchestrationV2AppThread["profileSnapshot"],
   profiles: ReadonlyArray<McpGatewayProfile>,
@@ -275,19 +278,33 @@ const make = Effect.gen(function* () {
       const worktreeExists =
         worktreePath !== null &&
         (yield* fileSystem.exists(worktreePath).pipe(Effect.orElseSucceed(() => false)));
-      const result = yield* textGeneration.generateThreadTitle({
-        cwd: worktreeExists ? worktreePath : project.value.workspaceRoot,
-        message: context.message,
-        projectTitle: project.value.title,
-        attachments: context.attachments,
-        ...(input.kind.type === "regenerate" ? { previousTitle: projection.thread.title } : {}),
-        ...(inherited === undefined ? {} : { forkSource: inherited }),
-        ...(referencedTitles.length === 0 ? {} : { referencedThreadTitles: referencedTitles }),
-        instructions: settings.threadTitleInstructions,
-        ...(titleStyle === undefined ? {} : { titleStyle }),
-        modelSelection: settings.textGenerationModelSelection,
-        projectId: projection.thread.projectId,
-      });
+      const generateTitle = (instructions: string | undefined) =>
+        textGeneration.generateThreadTitle({
+          cwd: worktreeExists ? worktreePath : project.value.workspaceRoot,
+          message: context.message,
+          projectTitle: project.value.title,
+          attachments: context.attachments,
+          ...(input.kind.type === "regenerate" ? { previousTitle: projection.thread.title } : {}),
+          ...(inherited === undefined ? {} : { forkSource: inherited }),
+          ...(referencedTitles.length === 0 ? {} : { referencedThreadTitles: referencedTitles }),
+          instructions,
+          ...(titleStyle === undefined ? {} : { titleStyle }),
+          modelSelection: settings.textGenerationModelSelection,
+          projectId: projection.thread.projectId,
+        });
+      const userTitleInstructions = settings.threadTitleInstructions?.trim() ?? "";
+      let result = yield* generateTitle(settings.threadTitleInstructions);
+      if (
+        titleStyle === "captain" &&
+        !result.declined &&
+        !userTitleInstructions &&
+        captainTitleWordCount(result.title) > MAX_CAPTAIN_TITLE_WORDS
+      ) {
+        const first = result;
+        const correction = `The previous title "${result.title}" had ${captainTitleWordCount(result.title)} words. Return a title of at most two words for the same project or initiative.`;
+        result = yield* generateTitle(correction);
+        if (result.declined) result = first;
+      }
       if (result.declined) {
         return {
           status: "failed" as const,
