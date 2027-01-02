@@ -14,8 +14,8 @@
   Never replay mutations automatically.
 - Disconnect preserves drafts, credentials and caches. Explicit removal clears them.
   Loading a catalog saved by a build with T3 Connect drops relay targets, relay-only registrations
-  and relay-minted DPoP tokens while keeping direct routes and showing a one-time notice if an
-  environment has no route left.
+  and relay-minted DPoP tokens while keeping direct routes and their tokens; any environment left
+  with no route is removed and the app shows a one-time notice to pair it again directly.
 - Exclude connecting or retrying `alwaysOn: false` machines from fleet waits when another host
   can connect. Keep explicit opens and blocked connections visible.
   Missing means always on for waits. Automatic downloads require explicit true.

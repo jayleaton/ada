@@ -19,10 +19,13 @@ T3CODE_TRACE_FILE="$PWD/.t3/userdata/logs/server.trace.ndjson" t3 trace summary 
 
 - Stalls over two seconds produce `server.eventLoop.stall` spans and `event-loop-stalls.ndjson`
   beside the trace. For SQLite, check `db.connection` and subtract `db.lock_wait_ms` (queue time).
-- At Info or above with timing enabled, local traces and Diagnostics sample about 1/256 of
-  successful, event-free routine spans under 10 ms. This biases counts and averages for SQLite,
-  routine workflow spans and `routineSpan` operations. Use `T3CODE_TRACE_MIN_LEVEL=Debug` for full
-  traces. OTLP is unaffected.
+- Local trace files keep spans that failed or were interrupted, spans running at least
+  `T3CODE_TRACE_SLOW_SPAN_MS` (default `1000`), root spans such as HTTP requests, `ws.rpc.*` spans,
+  and provider turn/session spans. Other spans are sampled by subtree at `T3CODE_TRACE_SAMPLE_RATE`
+  (default `0.05`; a kept span keeps its active ancestors and sampled children). Client-forwarded
+  browser spans follow the same rules per trace. OTLP export is not sampled. Compare counts and
+  rates at the same `T3CODE_TRACE_SAMPLE_RATE`, or set `T3CODE_TRACE_SAMPLE_RATE=1` for exact
+  traces.
 - Metrics stay in-process without export. Active-span logs become span events unless
   `T3CODE_OTLP_LOGS_URL` exports them directly.
 

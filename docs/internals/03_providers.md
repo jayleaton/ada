@@ -26,9 +26,10 @@ Use `ProviderHost` instead of importing the server. Keep client exports browser 
   Wait for advertised options. `Default` clears model selection.
 - Keep probes passive. Never start MCP, hooks or login in background checks. Update only proven
   installer-owned binaries. Keep uploads outside the workspace.
-- Read `ProviderDriverCreateInput.privacy` at each process spawn (turns, text generation, probes)
-  and overlay with `withProviderPrivacyEnvironment` without overriding user-set variables; never
-  rebuild the instance scope.
+- `ProviderDriverCreateInput.privacy` is a live getter for the synced `providerPrivacy` setting.
+  Read it at each process spawn (turns, text generation, probes) and overlay with
+  `withProviderPrivacyEnvironment`, which never overrides a user-set variable; never rebuild the
+  instance scope.
 - Gate Stop on the provider's turn-start signal. Settle pending tools, subagents and requests
   on every exit. Check pending work and listening servers before recycling a process.
 - Report quota limits as `usage_limit` with the reset time when known. When the provider tells a

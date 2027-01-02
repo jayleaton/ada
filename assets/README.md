@@ -18,6 +18,15 @@ Icon Composer's command-line exporter has no `macOS pre-Tahoe` preset; its `macO
 
 Do not edit the generated PNG, ICO, or WebP files directly.
 
+The macOS desktop app also ships `prod/Assets.car` (used for Ada fork builds and production) or `nightly/Assets.car`, which macOS 26 and newer use instead of `icon.icns`. After changing an Icon Composer project, recompile its catalog with Xcode 26 or newer (shown for `prod`):
+
+```sh
+xcrun actool assets/prod/app-icon.icon --compile assets/prod --app-icon app-icon \
+  --output-partial-info-plist /dev/null --target-device mac --platform macosx \
+  --minimum-deployment-target 26.0
+rm assets/prod/app-icon.icns
+```
+
 ## Mobile launcher, splash, and widget artwork
 
 `vp run icons:export:android` renders the mobile app's assets from `agents/pip.svg` into `apps/mobile/assets/agents/` and the widget's template mark into `apps/mobile/assets/widget/PipMark.svg`. iOS gets a full-bleed navy square because it applies its own mask. Android masks the central 72dp of a 108dp adaptive canvas and the Android 12+ splash screen masks the central two thirds of a 288dp canvas, so Android gets Pip alone, sized to stay inside those safe zones over a navy background. Production and preview builds use that set. Development builds use a white Pip over `dev/app-icon.icon`'s blueprint layers, so the home-screen icon matches their in-app mark.

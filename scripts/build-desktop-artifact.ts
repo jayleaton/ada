@@ -139,6 +139,7 @@ export const readWorkspaceConfig = Effect.fn("readWorkspaceConfig")(function* ()
 
 interface DesktopBuildIconAssets {
   readonly macIconPng: string;
+  readonly macAssetsCar: string;
   readonly linuxIconPng: string;
   readonly windowsIconIco: string;
 }
@@ -2815,6 +2816,7 @@ export function resolveDesktopBuildIconAssets(
   if (brand === "agents") {
     return {
       macIconPng: BRAND_ASSET_PATHS.agentsDesktopIconPng,
+      macAssetsCar: BRAND_ASSET_PATHS.productionMacAssetsCar,
       linuxIconPng: BRAND_ASSET_PATHS.agentsDesktopIconPng,
       windowsIconIco: BRAND_ASSET_PATHS.agentsWindowsIconIco,
     };
@@ -2822,6 +2824,7 @@ export function resolveDesktopBuildIconAssets(
   if (resolveDesktopUpdateChannel(version) === "nightly") {
     return {
       macIconPng: BRAND_ASSET_PATHS.nightlyMacIconPng,
+      macAssetsCar: BRAND_ASSET_PATHS.nightlyMacAssetsCar,
       linuxIconPng: BRAND_ASSET_PATHS.nightlyLinuxIconPng,
       windowsIconIco: BRAND_ASSET_PATHS.nightlyWindowsIconIco,
     };
@@ -2829,6 +2832,7 @@ export function resolveDesktopBuildIconAssets(
 
   return {
     macIconPng: BRAND_ASSET_PATHS.productionMacIconPng,
+    macAssetsCar: BRAND_ASSET_PATHS.productionMacAssetsCar,
     linuxIconPng: BRAND_ASSET_PATHS.productionLinuxIconPng,
     windowsIconIco: BRAND_ASSET_PATHS.productionWindowsIconIco,
   };
@@ -2965,6 +2969,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   if (platform === "mac") {
     const path = yield* Path.Path;
     const repoRoot = yield* RepoRoot;
+    const iconAssets = resolveDesktopBuildIconAssets(version, brand);
     buildConfig.afterPack = path.join(repoRoot, "scripts/macos-after-pack.ts");
     buildConfig.mac = {
       target: target === "dmg" ? [target, "zip"] : [target],
@@ -2972,12 +2977,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       // Without an asset catalog, macOS 26 and newer draw some sizes of our .icns on a grey tile.
       extraResources: [
         {
-          from: path.join(
-            repoRoot,
-            "assets",
-            updateChannel === "nightly" ? "nightly" : "prod",
-            "Assets.car",
-          ),
+          from: path.join(repoRoot, iconAssets.macAssetsCar),
           to: "Assets.car",
         },
       ],
@@ -4277,6 +4277,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     stageResourcesDir,
     {
       macIconPng: path.join(repoRoot, iconAssets.macIconPng),
+      macAssetsCar: path.join(repoRoot, iconAssets.macAssetsCar),
       linuxIconPng: path.join(repoRoot, iconAssets.linuxIconPng),
       windowsIconIco: path.join(repoRoot, iconAssets.windowsIconIco),
     },

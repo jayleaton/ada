@@ -20,6 +20,8 @@ connected hosts once. Client preferences stay local.
 Provider duration and activity end with the provider turn. Until its checkpoint commits,
 readers show capture pending and commands wait behind it. Keep checkpoints off the user's branch.
 Reject unsupported conversation rollback before touching files. Only the server decides settlement.
+Age settlement settles one card and never cascades; the `finished-child` rule settles a done child
+like a manual settle (sub-runs follow and un-settling returns them) and never moves up to the parent.
 
 ## Desktop process isolation
 

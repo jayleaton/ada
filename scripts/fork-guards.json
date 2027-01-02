@@ -272,5 +272,18 @@
     "title": "reports upstream analytics, crash reporting and hosted-app defaults in shipped code only",
     "sha256": "4c2e96275341b95260d51a654f05547137a70bd6f487a3c8e891d60eb78213a4",
     "sources": ["scripts/check-removed-connect.ts", "scripts/removed-connect-paths.json"]
+  },
+  {
+    "fix": "#352-followup",
+    "protects": "macOS desktop builds ship Ada's Pip Assets.car (never upstream T3's) and fork agents nightlies use prod/Assets.car",
+    "test": "scripts/build-desktop-artifact.test.ts",
+    "title": "ships Ada's Pip macOS asset catalog for fork builds and never upstream's T3 mark",
+    "sha256": "96f20654dd805bbcd7ad5092dc1c572d32e06d64ced0d646daf91b71f9186caf",
+    "sources": [
+      "assets/prod/Assets.car",
+      "assets/nightly/Assets.car",
+      "scripts/lib/brand-assets.ts",
+      "scripts/build-desktop-artifact.ts"
+    ]
   }
 ]
