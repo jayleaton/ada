@@ -231,25 +231,37 @@ case "$version" in
     ;;
 esac
 
-# True when release $1 (X.Y.Z) is newer than $2. macOS sort may lack -V.
-newer_release() (
+# True when version $1 (X.Y.Z or X.Y.Z-<track>.<date>.<seq>) is newer than $2. macOS sort may lack -V.
+newer_version() (
+  rel_a="$(printf '%s\n' "$1" | sed -n 's/^\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)\(-.*\)\{0,1\}$/\1/p')"
+  rel_b="$(printf '%s\n' "$2" | sed -n 's/^\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)\(-.*\)\{0,1\}$/\1/p')"
+  [ -n "$rel_a" ] && [ -n "$rel_b" ] || exit 1
+  pre_a="${1#"$rel_a"}"
+  pre_b="${2#"$rel_b"}"
   IFS=.
-  set -- $1 $2
+  set -- $rel_a $rel_b
   [ "$1" -eq "$4" ] || { [ "$1" -gt "$4" ]; exit; }
   [ "$2" -eq "$5" ] || { [ "$2" -gt "$5" ]; exit; }
-  [ "$3" -gt "$6" ]
+  [ "$3" -eq "$6" ] || { [ "$3" -gt "$6" ]; exit; }
+  # Plain X.Y.Z is newer than its own prereleases.
+  if [ -z "$pre_a" ]; then [ -n "$pre_b" ]; exit; fi
+  if [ -z "$pre_b" ]; then exit 1; fi
+  num_a="$(printf '%s\n' "$pre_a" | sed -n 's/^-[a-z][a-z]*\.\([0-9]\{1,\}\)\.\([0-9]\{1,\}\)$/\1.\2/p')"
+  num_b="$(printf '%s\n' "$pre_b" | sed -n 's/^-[a-z][a-z]*\.\([0-9]\{1,\}\)\.\([0-9]\{1,\}\)$/\1.\2/p')"
+  [ -n "$num_a" ] && [ -n "$num_b" ] || exit 1
+  set -- $num_a $num_b
+  [ "$1" -eq "$3" ] || { [ "$1" -gt "$3" ]; exit; }
+  [ "$2" -gt "$4" ]
 )
 # An older t3 cannot open a database the desktop app's newer build has migrated, so the default
 # run keeps the app's t3 command. A chosen version or channel still replaces it.
 if [ -z "${T3CODE_VERSION:-}${T3CODE_CHANNEL:-}" ] &&
   [ "$(readlink "${bin_dir}/t3" 2>/dev/null || true)" = "${t3_home}/bin/t3" ]; then
   # Under `curl | sh` stdin is this script, so the launcher must not read it.
-  desktop_version="$(NO_COLOR=1 "${bin_dir}/t3" --version </dev/null 2>/dev/null | sed -n 's/^\(ada\|t3\) v\([0-9].*\)$/\2/p')"
-  desktop_release="$(printf '%s\n' "$desktop_version" | sed -n 's/^\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)\(-.*\)\{0,1\}$/\1/p')"
-  # The default channel only finds plain X.Y.Z, which is newer than its own prereleases.
-  if [ -n "$desktop_release" ] && newer_release "$desktop_release" "$version"; then
+  desktop_version="$(NO_COLOR=1 "${bin_dir}/t3" --version </dev/null 2>/dev/null | sed -En 's/^(ada|t3) v([0-9].*)$/\2/p')"
+  if [ -n "$desktop_version" ] && newer_version "$desktop_version" "$version"; then
     if "$interactive"; then printf '\r\033[2K' >&2; fi
-    printf '  Kept the ada command from your desktop app: it runs %s, newer than %s.\n  To replace it anyway, set T3CODE_CHANNEL=stable and run this again.\n\n' "$desktop_version" "$version" >&2
+    printf '  Kept the ada command from your desktop app: it runs %s, newer than %s.\n  To replace it anyway, set T3CODE_CHANNEL=%s and run this again.\n\n' "$desktop_version" "$version" "$channel" >&2
     case ":${PATH}:" in
       *":${bin_dir}:"* | *":${bin_dir}/:"*) ;;
       *) printf '  %s is not on your PATH yet. Add it in the desktop app under Settings > About > t3 command.\n\n' "$bin_dir" ;;

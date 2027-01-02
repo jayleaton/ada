@@ -341,7 +341,14 @@ describe("t3 pair", () => {
           }),
         });
 
-        const pair = runCli(["pair", "--base-dir", baseDir, "--tailscale"]).pipe(
+        const pair = runCli([
+          "pair",
+          "--base-dir",
+          baseDir,
+          "--tailscale",
+          "--tailscale-serve-port",
+          "443",
+        ]).pipe(
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
           Effect.provideService(HostProcess.Platform, "linux"),
           Effect.provideService(FetchHttpClient.Fetch, async (input, init) => {

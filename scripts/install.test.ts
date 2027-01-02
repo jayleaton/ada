@@ -107,12 +107,14 @@ async function installOver(input: {
   readonly script: "install.sh" | "install.ps1";
   readonly home: string;
   readonly binDir: string;
+  readonly version?: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly cwd?: string;
 }) {
-  const target = NodePath.join(input.home, "runtime", "versions", "1.2.3");
+  const version = input.version ?? "1.2.3";
+  const target = NodePath.join(input.home, "runtime", "versions", version);
   await NodeFSP.mkdir(target, { recursive: true });
-  await NodeFSP.writeFile(NodePath.join(target, ".install-complete"), "1.2.3\n");
+  await NodeFSP.writeFile(NodePath.join(target, ".install-complete"), `${version}\n`);
   const binary = input.script === "install.sh" ? "t3" : "t3.exe";
   await NodeFSP.writeFile(NodePath.join(target, binary), "", { mode: 0o755 });
   const installer = NodePath.resolve(import.meta.dirname, input.script);
@@ -126,7 +128,7 @@ async function installOver(input: {
     env: {
       ...process.env,
       T3CODE_CHANNEL: "",
-      T3CODE_VERSION: "1.2.3",
+      T3CODE_VERSION: version,
       T3CODE_HOME: input.home,
       T3CODE_INSTALL_BIN_DIR: input.binDir,
       T3CODE_RELEASE_BASE_URL: "http://127.0.0.1:9",
@@ -318,10 +320,21 @@ echo 'v1.2.4-nightly.20261226.1'
       }
       await NodeFSP.writeFile(NodePath.join(home, "bin/t3"), desktop, { mode: 0o755 });
       await NodeFSP.symlink(NodePath.join(home, "bin/t3"), link);
-      // Answers the latest stable release lookup; the output file is curl's last argument.
+      // Answers nightly (default) and stable release lookups; the output file is curl's last argument.
       await NodeFSP.writeFile(
         NodePath.join(tools, "curl"),
-        `#!/bin/sh\nfor out; do :; done\necho '{"tag_name": "v1.2.3"}' > "$out"\nprintf 200\n`,
+        `#!/bin/sh
+url=""
+for arg; do
+  case "$arg" in https://*) url="$arg" ;; esac
+  out="$arg"
+done
+case "$url" in
+  */releases/latest) echo '{"tag_name": "v1.2.3"}' > "$out" ;;
+  *) echo '[{"tag_name": "v1.2.3-nightly.20261226.1"}]' > "$out" ;;
+esac
+printf 200
+`,
         { mode: 0o755 },
       );
 
@@ -332,29 +345,45 @@ echo 'v1.2.4-nightly.20261226.1'
         FORCE_COLOR: "1",
         NO_COLOR: "",
       };
-      const result = await installOver({ script: "install.sh", home, binDir, env });
+      const nightlyVersion = "1.2.3-nightly.20261226.1";
+      const result = await installOver({
+        script: "install.sh",
+        home,
+        binDir,
+        version: nightlyVersion,
+        env,
+      });
       expect(await NodeFSP.readFile(link, "utf8"), result.output).toBe(desktop);
       expect(result.code, result.output).toBe(0);
-      expect(result.output).toContain("it runs 1.2.4-nightly.20261226.1, newer than 1.2.3");
+      expect(result.output).toContain(
+        `it runs 1.2.4-nightly.20261226.1, newer than ${nightlyVersion}`,
+      );
 
       const chosen = await installOver({
         script: "install.sh",
         home,
         binDir,
-        env: { ...env, T3CODE_CHANNEL: "stable" },
+        version: nightlyVersion,
+        env: { ...env, T3CODE_CHANNEL: "nightly" },
       });
       expect(await NodeFSP.readFile(link, "utf8"), chosen.output).toBe(
         launcherScript(NodePath.join(chosen.target, "t3")),
       );
 
-      // A stable release is newer than its own nightlies.
+      // A newer nightly replaces an older nightly on the same version.
       await NodeFSP.writeFile(
         NodePath.join(home, "bin/t3"),
-        "#!/bin/sh\necho 't3 v1.2.3-nightly.20261226.1'\n",
+        "#!/bin/sh\necho 't3 v1.2.3-nightly.20261225.1'\n",
       );
       await NodeFSP.rm(link);
       await NodeFSP.symlink(NodePath.join(home, "bin/t3"), link);
-      const upgrade = await installOver({ script: "install.sh", home, binDir, env });
+      const upgrade = await installOver({
+        script: "install.sh",
+        home,
+        binDir,
+        version: nightlyVersion,
+        env,
+      });
       expect(await NodeFSP.readFile(link, "utf8"), upgrade.output).toBe(
         launcherScript(NodePath.join(upgrade.target, "t3")),
       );

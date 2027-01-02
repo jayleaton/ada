@@ -371,9 +371,13 @@ describe("DesktopLinuxUrlHandler", () => {
         },
       });
       const launcher = recorded.files.find((file) =>
-        file.path.endsWith("com.jayleaton.t3agents.desktop"),
+        file.path.endsWith(`com.jayleaton.t3agents.desktop.${process.pid}.tmp`),
       );
       assert.isDefined(launcher);
+      assert.deepInclude(recorded.renames, {
+        from: launcher!.path,
+        to: "/home/alice/.local/share/applications/com.jayleaton.t3agents.desktop",
+      });
       assert.include(launcher!.content, `Icon=${iconPath}`);
       assert.include(launcher!.content, "StartupWMClass=t3agents");
       assert.notInclude(launcher!.content, "NoDisplay=true");

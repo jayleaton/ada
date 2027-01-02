@@ -6849,9 +6849,11 @@ describe("OrchestratorMcpService thread stop", () => {
             })
             .pipe(TestClock.withLive);
           assert.deepEqual(blocked, {
+            environmentId: EnvironmentId.make("environment:mcp-service-test"),
             threadId: parentThreadId,
             runId: parentRun.id,
             status: "completed",
+            workState: "waiting_for_children",
             timedOut: true,
           });
           const launched = (yield* readOutside(parentThreadId)).thread;

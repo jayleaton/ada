@@ -1502,9 +1502,19 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
         orchestrator.getThreadRecords(merged.threadId, ["messages"]),
         ({ messages }) => messages.flatMap((message) => message.notification?.summary ?? []),
       );
+      const mergedWoke = yield* orchestrator.streamDomainEventsFrom(0).pipe(
+        Stream.filter(
+          (event) =>
+            event.threadId === merged.threadId &&
+            event.type === "message.updated" &&
+            event.payload.notification?.summary === "#7: merged, stopped watching",
+        ),
+        Stream.runHead,
+        Effect.forkChild,
+      );
       const sweep = yield* Effect.forkChild(reactor.sweep);
       yield* Deferred.await(slowRead);
-      yield* TestClock.adjust("1 minute");
+      yield* Fiber.join(mergedWoke);
       const duringSlowRead = yield* wakes;
       yield* TestClock.adjust("5 minutes");
       yield* Fiber.join(sweep);
