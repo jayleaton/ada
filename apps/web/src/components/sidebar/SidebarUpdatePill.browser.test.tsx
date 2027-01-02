@@ -49,11 +49,14 @@ vi.mock("../../env", async (importOriginal) => ({
 vi.mock("./useUpdateEverything", () => ({
   useUpdateEverything: () => ({
     hasUpdates: mocks.hasUpdates,
+    hasRefusedServer: false,
     summary: "Update everything",
     version: null,
     providerCount: 0,
     rows: mocks.rows,
+    machines: [],
     restarts: [],
+    uncheckedProvidersNote: null,
   }),
 }));
 vi.mock("../ProviderUpdatesAction", () => ({

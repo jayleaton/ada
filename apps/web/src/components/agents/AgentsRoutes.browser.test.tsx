@@ -75,7 +75,7 @@ vi.mock("../ChatView", () => ({
   },
 }));
 import { AppSidebarLayout } from "../AppSidebarLayout";
-import { AgentsThreadView } from "../../routes/agents.$environmentId.$threadId";
+import { AgentsThreadView } from "./AgentsThreadView";
 
 // The open state persists across cases and files, so a toggle here would carry over.
 function persistedSidebarStateReset() {

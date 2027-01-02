@@ -50,8 +50,10 @@ export function releasedGuestAttachmentIds(
 }
 
 /** Keeps every pending message and only the newest resolved ones. */
-function trimResolved(messages: ReadonlyArray<ThreadGuestMessage>): Array<ThreadGuestMessage> {
-  let resolvedBudget = GUEST_RESOLVED_MESSAGE_LIMIT;
+function trimResolved(
+  messages: ReadonlyArray<ThreadGuestMessage>,
+  resolvedBudget = GUEST_RESOLVED_MESSAGE_LIMIT,
+): Array<ThreadGuestMessage> {
   const kept: Array<ThreadGuestMessage> = [];
   for (const message of messages.toReversed()) {
     if (message.status !== "pending") {
@@ -72,12 +74,13 @@ const resolveMessage = (
   if (message === undefined || message.status !== "pending") {
     return Result.fail(`Guest message ${guestMessageId} is not pending.`);
   }
+  // Make room while the request is still pending. Trimming after the decision can drop an
+  // older request from its own update, which the milestone service reads as a closed link.
+  const messages = trimResolved(share.messages, GUEST_RESOLVED_MESSAGE_LIMIT - 1);
   return Result.succeed({
     ...share,
-    messages: trimResolved(
-      share.messages.map((candidate) =>
-        candidate.id === guestMessageId ? { ...candidate, status } : candidate,
-      ),
+    messages: messages.map((candidate) =>
+      candidate.id === guestMessageId ? { ...candidate, status } : candidate,
     ),
   });
 };
@@ -95,7 +98,9 @@ export function decideGuestShareCommand(input: {
 
   switch (command.type) {
     case "thread.guest-share.close":
-      return share === null ? Result.succeed(thread) : withShare(null);
+      return share === null || (command.shareId !== undefined && command.shareId !== share.id)
+        ? Result.succeed(thread)
+        : withShare(null);
     case "thread.guest-message.dismiss": {
       if (share === null) return Result.fail("This thread has no guest link.");
       return Result.map(resolveMessage(share, command.guestMessageId, "dismissed"), (next) => ({

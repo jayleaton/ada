@@ -11,6 +11,7 @@ import {
   type EnvironmentScopeRequiredError,
 } from "@t3tools/contracts/environmentHttp";
 import * as HttpObservability from "@t3tools/shared/httpObservability";
+import { readPlainHttpUrl } from "@t3tools/shared/url";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -141,6 +142,8 @@ export const layerRemoteHttpClient = (
   );
 
 const remoteApiBaseUrl = (httpBaseUrl: string): string => {
+  const plain = readPlainHttpUrl(httpBaseUrl);
+  if (plain !== null) return `${plain.origin}/`;
   const url = new URL(httpBaseUrl);
   url.pathname = "/";
   url.search = "";
@@ -250,12 +253,13 @@ const failRemoteRequest = (
 const REMOTE_REQUEST_HEDGE_DELAY = Duration.seconds(2);
 
 /**
- * Starts one identical attempt if an idempotent request has not settled after
+ * Starts `hedge`, by default an identical attempt, if an idempotent request has not settled after
  * `REMOTE_REQUEST_HEDGE_DELAY`: Tailscale can black-hole the first connection after a wake.
  * Once both run, the first success wins; it fails only when both attempts fail.
  */
 export const hedgeIdempotentRequest = <A, E, R>(
   request: Effect.Effect<A, E, R>,
+  hedge: Effect.Effect<A, E, R> = request,
 ): Effect.Effect<A, E, R> =>
   Effect.scopedWith((scope) =>
     Effect.forkIn(request, scope, { startImmediately: true }).pipe(
@@ -263,7 +267,7 @@ export const hedgeIdempotentRequest = <A, E, R>(
         Fiber.join(first).pipe(
           Effect.timeoutOrElse({
             duration: REMOTE_REQUEST_HEDGE_DELAY,
-            orElse: () => Effect.race(Fiber.join(first), request),
+            orElse: () => Effect.race(Fiber.join(first), hedge),
           }),
         ),
       ),

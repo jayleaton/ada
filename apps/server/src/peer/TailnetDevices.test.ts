@@ -218,7 +218,11 @@ const serveDeviceOn = (
               Ref.get(url).pipe(
                 Effect.map((origin) => [{ kind: "tailnet" as const, httpBaseUrl: `${origin}/` }]),
               );
-            return { resolve, resolveAvailable: resolve };
+            return {
+              resolve,
+              resolveAvailable: resolve,
+              subscribeChanges: Effect.succeed(Stream.empty),
+            };
           }),
         ),
       ),

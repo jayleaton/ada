@@ -42,6 +42,7 @@ import * as SourceControlRepositoryService from "../../sourceControl/SourceContr
 import * as ThreadTaskService from "../../threadTask/ThreadTaskService.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import * as McpGatewayBrokerModule from "../McpGatewayBroker.ts";
+import * as LaunchNotices from "../LaunchNotices.ts";
 import { McpGatewayBroker } from "../McpGatewayBroker.ts";
 import {
   layerAgentsToolkit,
@@ -350,6 +351,7 @@ const makeLayer = (
           threadId: input.threadId,
           projection: {
             thread: { id: input.threadId, projectId: input.projectId, modelSelection },
+            messages: [],
             runs: [],
           },
           resumed: false,
@@ -380,6 +382,7 @@ const makeLayer = (
       followUp: (_scope, _environmentId, _request, sent) => Effect.succeed(sent),
     }),
     Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
+    Layer.mock(LaunchNotices.LaunchNotices)({ watch: () => Effect.void }),
     Layer.mock(PeerLinks.PeerLinks)({ get: () => Effect.succeedNone }),
     Layer.mock(TailnetDevices.TailnetDevices)({}),
     Layer.mock(SourceControlRepositoryService.SourceControlRepositoryService)({}),

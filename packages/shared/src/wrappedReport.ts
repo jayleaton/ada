@@ -1,11 +1,15 @@
 import type { WrappedFamily, WrappedModel } from "@t3tools/contracts/wrapped";
 import type { WrappedMachines } from "./wrappedMachines.ts";
 
+/** Every IANA time zone offset is a multiple of this, so a quarter hour is in one local hour. */
+export const QUARTER_HOUR_MS = 900_000;
+
 const DRIVER_FAMILY: Readonly<Record<string, WrappedFamily>> = {
   claudeAgent: "claude",
   codex: "codex",
   antigravity: "gemini",
   cursor: "cursor",
+  grok: "cursor",
   opencode: "opencode",
   kiro: "kiro",
   muse: "muse",
@@ -23,6 +27,10 @@ export const WRAPPED_VENDOR_NAMES: Readonly<Record<string, string>> = {
   kiro: "Kiro",
   muse: "Muse Code",
 };
+
+/** The retired Grok driver lists no models, so everything it ran goes by its vendor's name. */
+export const retiredVendorName = (driver: string | null) =>
+  driver === "grok" ? WRAPPED_VENDOR_NAMES[driver] : undefined;
 
 export function wrappedFamilyOf(driver: string | null, model: string): WrappedFamily {
   if (/claude/i.test(model)) return "claude";

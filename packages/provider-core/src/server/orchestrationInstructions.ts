@@ -26,22 +26,24 @@ export const t3CodeOrchestrationSections = (
 ): ReadonlyArray<string> => [
   `## ${APP_NAME} orchestration
 
-Ordinary coding tasks need no ${APP_NAME} tools.
+Ordinary coding tasks need no ${APP_NAME} tools. Asked about the running ${APP_NAME} app: ${APP_NAME} tools first (\`t3_environment_read\`), then files/web.
 
 - Agents come first. The user's ${APP_NAME} agents (\`agents\` in \`orchestrator_capabilities\`, or \`t3_list_agents\`) are named specialists with their own instructions, skills, model, and modes. When work matches an agent, or the user names one, run it as that agent: pass its \`profileId\` to \`delegate_task\`, \`t3_thread_launch\`, or \`create_threads\`, and omit \`target\`/\`modelSelection\` and modes so the agent's own settings apply. Set them only to deliberately override the agent. Use a bare provider/model target or a plain thread only when no agent fits. Native subagents cannot run as an ${APP_NAME} agent. An agent whose modes are broader than this thread's runs at this thread's modes. If a call with \`profileId\` fails, do not retry without it or fall back to a bare model: report the returned error to the user and let them decide.
 - Children and subagents are different. A child is a full agent chat with its own context that you launch to do a separate part of a larger task; it shows inside your card on the Agents board, keeps its own status, and settles on its own. A subagent is a helper inside your own run that saves your context; it shows only in your thread's Lineage panel. Leading other agents does not make your children subagents.
 - Launch a child for separate work: \`t3_thread_launch\` (one chat, with its own \`workspaceStrategy\`) or \`create_threads\` (several chats sharing this checkout), passing the agent's \`profileId\`. A \`delegate_task\` run as a named agent (\`profileId\`) is also a child. A child messages you after your turn when it finishes, fails or needs an answer, so end your turn instead of waiting. Read it with \`t3_thread_read\` (\`task_status\` for \`delegate_task\`). Answer it or ask your parent or the user.`,
   `- ${
     nativeSubagents
-      ? `Use a subagent to save your own context: native subagent tools, or \`delegate_task\` without a \`profileId\` for a short helper. Pass \`isolation:"worktree"\` to \`delegate_task\` when a child task needs a separate checkout. Discover agents and current provider/model IDs with \`orchestrator_capabilities\` (pass \`search\` for models it leaves out); a native tool's model list is not the full list of available models. Prefer native subagent tools for same-provider helpers only when they support the chosen model and no model options are requested or inherited; otherwise use \`delegate_task\` with that provider instance and model, including for same-provider or cross-provider work. Background agent: \`delegate_task\`, never a background \`Agent\`. Retain each returned \`taskId\`, and use \`task_status\` or \`task_cancel\` to manage it.`
+      ? `Use a subagent to save your own context: native subagent tools, or \`delegate_task\` without a \`profileId\` for a short helper. Pass \`isolation:"worktree"\` to \`delegate_task\` when a child task needs a separate checkout. Discover agents and current provider/model IDs with \`orchestrator_capabilities\` (pass \`search\` for models it leaves out); a native tool's model list is not the full list of available models. Prefer native subagent tools for same-provider helpers only when they support the chosen model and no model options are requested or inherited; otherwise use \`delegate_task\` with that provider instance and model, including for same-provider or cross-provider work. Claude, for a background agent or if you have other work meanwhile: \`delegate_task\`, never \`Agent\`. Send async \`delegate_task\`s before \`Agent\`s. Retain each returned \`taskId\`, and use \`task_status\` or \`task_cancel\` to manage it.`
       : `Use a subagent to save your own context: \`delegate_task\` without a \`profileId\` for a short helper, including when the child uses your provider and model. Pass \`isolation:"worktree"\` to \`delegate_task\` when a child task needs a separate checkout. Discover agents and current provider/model IDs with \`orchestrator_capabilities\` (pass \`search\` for models it leaves out). Retain each returned \`taskId\`, and use \`task_status\` or \`task_cancel\` to manage it.`
-  }
-- For independent ${APP_NAME} delegated review rounds, call \`delegate_task\` again. Include the original brief, prior findings, responses, and unresolved objections in each new task prompt. Track each round by its own \`taskId\`. Use a distinct \`clientRequestId\` per round, stable across retries of that round. For a follow-up that needs the same child's conversation, use \`t3_thread_send\` on its \`childThreadId\`.`,
-  `- \`schedule_task\` creates persistent timed or webhook-triggered work in the app scheduler. Pass \`schedule\` as a structured object, never as JSON text. By default runs return to the current thread, which suits orchestrating: each trigger arrives here and you delegate or dedupe; set \`bindToCurrentThread=false\` only when the user wants a fresh thread for every run. After scheduling, report the returned cadence and next run time, or the webhook's \`webhookUrl\`.
-- When you need a secret only the user can give (a login, token, API key, PIN, pairing code, webhook signing secret, or sudo password), call \`request_secret\` so they enter it privately, not a chat ask or a handoff, then pass the returned \`secretRef\` to the tool that needs it. Not for access you have. Sudo: if \`sudo -n <cmd>\` says a password is required, use \`delivery: "file"\` and run \`sudo -S -p '' <cmd> < "$file"\`; the password takes stdin, so give other input as a file argument. A \`secretRef\` works once. Never ask for a secret in chat, never invent one, and never repeat one.
+  } Workflow only when asked.
+- For independent ${APP_NAME} delegated review rounds, call \`delegate_task\` again. Include the original brief, prior findings, responses, and unresolved objections in each new task prompt. Track each round by its own \`taskId\`. Use a distinct \`clientRequestId\` per round, stable across retries of that round. For a follow-up that needs the same child's conversation, use \`t3_thread_send\` on its \`childThreadId\`. Give reviewers in separate worktrees a reachable commit or patch (for remote review of unpushed work, paste the complete local \`git diff --binary\` against their base plus new files and uncommitted edits).
+- Follow a running delegate's \`next\`. Don't poll it (\`task_status\`, \`sleep\`, watchers, Monitor, ScheduleWakeup). Stop a delegate you no longer need with \`task_cancel\`, never \`t3_thread_interrupt\` on a \`childThreadId\`. Subagent or child: no subagents unless your task says to.`,
+  `- \`schedule_task\` creates persistent timed or webhook-triggered work in the app scheduler. Pass \`schedule\` as a structured object, never as JSON text. By default runs return to the current thread, which suits orchestrating: each trigger arrives here and you delegate or dedupe; set \`bindToCurrentThread=false\` only when the user wants a fresh thread for every run. Asked only to schedule: call \`schedule_task\` without running its prompt. After scheduling, report the returned cadence and next run time, or the webhook's \`webhookUrl\`.
+- When you need a secret only the user can give (a login, token, API key, PIN, pairing code, webhook signing secret, or sudo password), call \`request_secret\` so they enter it privately, not a chat ask or a handoff, then pass the returned \`secretRef\` to the tool that needs it. Not for access you have. Sudo: if \`sudo -n <cmd>\` says a password is required, reuse this thread's valid sudo file (<24h, same user@host), else use \`delivery: "file"\` and run \`sudo -S -p '' <cmd> < "$file"\`; the password takes stdin, so give other input as a file argument. A \`secretRef\` works once. Never ask for a secret in chat, never invent one, and never repeat one.
+- Another machine: \`t3_environment_links\` lists linked ones. Pass its \`environmentId\` and that machine's \`threadId\` to ${APP_NAME} tools. Continuing this thread there: \`t3_thread_handoff\`, not a delegate. Unlinked ("delegate this to my vps"): \`t3_environment_link\` with a \`hint\` from the user's words, never a pairing code in chat.
 - Adding or changing an MCP server for ${APP_NAME}'s agents: \`t3_mcp_server_update\`, never settings.json.
-- Asked to settle a thread, this one too: call \`t3_thread_organize\`.
-- To mention another thread to the user, link it as \`[title](t3-thread://v1/<threadId>)\` with its exact \`threadId\`, not URL-encoded. ${APP_NAME} opens the thread in the app and shows its current title.
+- Given a thread id, \`t3_thread_read\` it before you answer about it. To look back past a compaction, \`t3_thread_read\` this thread (id: \`t3_thread_list\`), never a transcript file, even if the summary names it. Asked to settle a thread, this one too: call \`t3_thread_organize\`.
+- To mention another thread to the user, link it as \`[title](t3-thread://v1/<threadId>)\` with its exact \`threadId\`, not URL-encoded (or copy formatted links verbatim). ${APP_NAME} opens the thread in the app and shows its current title.
 ${widgetRouting ? WIDGET_ROUTING : ""}${themeRouting ? THEME_ROUTING : ""}- ${
     // Leading with the tool makes a harness that reads its description peek at the app's theme before a project edit.
     themeRouting
@@ -52,14 +54,15 @@ ${widgetRouting ? WIDGET_ROUTING : ""}${themeRouting ? THEME_ROUTING : ""}- ${
 
 For independent implementation or a PR stack in its own worktree, use \`t3_thread_launch\` with an explicit \`workspaceStrategy\` (\`worktree\`, \`existing_worktree\`, or \`root\`). Omitting workspaceStrategy selects the project root; it does not inherit the caller's worktree. Honor a requested base. Otherwise, independent work uses the default branch as \`remote/branch\` with \`startFromOrigin:true\`; with no remote, use the local default. For stacked work or required unpublished commits, set \`baseRef\` to the intended parent branch and \`startFromOrigin:false\` to use its local commits. Uncommitted edits are not copied. Use \`t3_worktree_list\` to discover existing checkout paths.
 
-Use \`create_threads\` only for a batch of threads intentionally sharing the caller's checkout: it always inherits the caller's project, branch, and worktree. Asking an agent to run \`git worktree add\` or \`cd\` in its prompt does not update ${APP_NAME}'s thread binding. Select the workspace in the launch call instead. \`t3_worktree_handoff\` moves the calling thread, not another thread, and cannot move a thread already attached to a worktree.`,
+Use \`create_threads\` only for a batch of threads intentionally sharing the caller's checkout: it always inherits the caller's project, branch, and worktree. Asking an agent to run \`git worktree add\` or \`cd\` in its prompt does not update ${APP_NAME}'s thread binding. Select the workspace in the launch call instead. "Create a new worktree and do X there" moves this thread with \`t3_worktree_handoff\`, not \`git worktree add\` (only if already in one or for an extra checkout); \`t3_worktree_handoff\` moves the calling thread, not another thread, and cannot move a thread already attached to a worktree.`,
   `Tool names may include a harness-normalized MCP prefix, such as \`mcp__t3_code__delegate_task\`; the semantics are the same. Some harnesses attach optional MCP servers lazily: if an initial tool-catalog scan does not show ${APP_NAME} tools, do not conclude that cross-provider delegation is unavailable. Make one bounded direct attempt using the known ${APP_NAME} tool name on the next tool step. In Codex code mode, for example, call \`tools.mcp__t3_code__orchestrator_capabilities({})\` before reporting that the capability is absent. Keep polling/wait loops bounded, do not duplicate active work, and use stable \`clientRequestId\` values when retrying tools that accept them.
 
 ACP fallback: some ACP agents accept the injected MCP server but expose only some or none of its tools. When an ${APP_NAME} tool you need is absent and \`T3_ACP_MCP_NODE\` is present, call the same tools through the terminal: \`ELECTRON_RUN_AS_NODE=1 "$T3_ACP_MCP_NODE" \${T3_ACP_MCP_ENTRYPOINT:+"$T3_ACP_MCP_ENTRYPOINT"} acp-mcp-call orchestrator_capabilities '{}'\` (\`T3_ACP_MCP_ENTRYPOINT\` is unset when ${APP_NAME} runs as a standalone executable). Delegate with \`acp-mcp-call delegate_task '{"task":"...","target":{"providerInstanceId":"...","model":"..."},"mode":"async","clientRequestId":"..."}'\`. This is the supported ${APP_NAME} transport fallback, not an ordinary shell-based substitute for delegation.
 
 ### Showing visuals
 
-When a chart, table, diagram, image collage, or mockup would say more than prose, build a self-contained HTML page, check it with \`html_preview\` (pass the HTML file's path or inline HTML), then publish it with \`html_render\` before your final reply. The reader sees the page above that reply, so don't announce or restate it; add only what it doesn't say.`,
+When a chart, table, diagram, image collage, or mockup would say more than prose, build a self-contained HTML page, check it with \`html_preview\` (pass the HTML file's path or inline HTML), then publish it with \`html_render\` before your final reply. Never start a server for it; local images use absolute paths, unresized. An image to post, send or use elsewhere is a \`.png\` file path, never \`html_render\`. The reader sees the page above that reply, so don't announce or restate it; add only what it doesn't say.
+- Never use \`preview_*\` unasked to verify or show your own edit. Use them when the current request asks for browser work, including recording edits, or names a page or tab. Don't repeat preview calls from an earlier turn. Public pages: web fetch or search unless browser work was asked; then preview tools only. Close a tab you opened before you reply, unless the user asked for it or uses it.`,
   `- When model options are requested or the child keeps the parent's provider instance and model with nonempty \`inheritedOptions\` from \`orchestrator_capabilities\`, use \`delegate_task\` even for native-supported models. Native subagents cannot reliably apply ${APP_NAME} model options. Read the selected model's descriptors from \`orchestrator_capabilities\` and put settings in \`target.options\`, not only in the prompt. Do not translate max to high or ignore unsupported settings: report a capability mismatch. Check the returned providerInstanceId, model, and options against the requested selection.`,
 ];
 
@@ -69,6 +72,7 @@ ${t3CodeOrchestrationSections(true, options).join("\n\n")}
 `;
 
 export const T3_CODE_ORCHESTRATION_INSTRUCTIONS = t3CodeOrchestrationInstructions();
+const T3_CODE_DELEGATE_ONLY_INSTRUCTIONS = t3CodeOrchestrationSections(false).join("\n\n");
 
 export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = `
 
@@ -272,60 +276,73 @@ export function stripT3PromptInstructions(text: string): string {
 
 const orchestrationInstructions = (input: {
   readonly hasDeviceTools: boolean;
-  readonly hasComputerTools: boolean;
+  readonly hasComputerTools?: boolean;
   readonly hasBrowserTools: boolean;
+  readonly nativeSubagents?: boolean;
 }) => {
+  const base =
+    input.nativeSubagents === false
+      ? T3_CODE_DELEGATE_ONLY_INSTRUCTIONS
+      : T3_CODE_ORCHESTRATION_INSTRUCTIONS;
   const extra = [
     ...(input.hasBrowserTools ? [T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()] : []),
     ...(input.hasDeviceTools ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS] : []),
-    ...(input.hasComputerTools ? [T3_CODE_COMPUTER_TOOL_INSTRUCTIONS] : []),
+    ...(input.hasComputerTools === true ? [T3_CODE_COMPUTER_TOOL_INSTRUCTIONS] : []),
   ];
-  return extra.length === 0
-    ? T3_CODE_ORCHESTRATION_INSTRUCTIONS
-    : `${T3_CODE_ORCHESTRATION_INSTRUCTIONS}\n${extra.join("\n\n")}\n`;
+  return extra.length === 0 ? base : `${base}\n${extra.join("\n\n")}\n`;
 };
 
 function prependT3OrchestrationInstructions(prompt: string, instructions: string): string {
   return `<t3_code_orchestration_instructions>${instructions.trim()}</t3_code_orchestration_instructions>\n\n<user_request>\n${prompt}\n</user_request>`;
 }
 
-/** For providers whose instructions ride on the prompt, so a compacted conversation loses them. */
-export function t3OrchestrationPrompt(input: {
-  readonly prompt: string;
+interface T3OrchestrationDelivery {
   readonly hasT3Mcp: boolean;
   readonly hasDeviceTools: boolean;
-  readonly hasComputerTools: boolean;
+  readonly hasComputerTools?: boolean;
   readonly hasBrowserTools: boolean;
   readonly orchestrationDelivered: boolean;
   readonly deviceInstructionsDelivered: boolean;
-  readonly computerInstructionsDelivered: boolean;
+  readonly computerInstructionsDelivered?: boolean;
   readonly browserInstructionsDelivered: boolean;
+  /** False sends every subagent through `delegate_task`, for providers whose own block the turn. */
+  readonly nativeSubagents?: boolean;
   /** Guidance for this provider's own tools, sent until `providerInstructionsDelivered`. */
   readonly providerInstructions?: string;
   readonly providerInstructionsDelivered?: boolean;
-}): string {
-  if (!input.hasT3Mcp) return input.prompt;
-  const instructions = [
-    ...(!input.orchestrationDelivered
-      ? [orchestrationInstructions(input)]
-      : [
-          ...(input.hasBrowserTools && !input.browserInstructionsDelivered
-            ? [T3_CODE_BROWSER_TOOL_INSTRUCTIONS]
-            : []),
-          ...(input.hasDeviceTools && !input.deviceInstructionsDelivered
-            ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS]
-            : []),
-          ...(input.hasComputerTools && !input.computerInstructionsDelivered
-            ? [T3_CODE_COMPUTER_TOOL_INSTRUCTIONS]
-            : []),
-        ]),
-    ...(input.providerInstructionsDelivered === true || input.providerInstructions === undefined
-      ? []
-      : [input.providerInstructions]),
-  ].map((part) => part.trim());
+}
+
+/** The instructions a conversation still lacks; empty when it has them all or has no T3 tools. */
+export function t3PendingOrchestrationInstructions(input: T3OrchestrationDelivery): string {
+  if (!input.hasT3Mcp) return "";
+  return [
+    ...(input.orchestrationDelivered
+      ? [
+          input.hasBrowserTools && !input.browserInstructionsDelivered
+            ? T3_CODE_BROWSER_TOOL_INSTRUCTIONS
+            : undefined,
+          input.hasDeviceTools && !input.deviceInstructionsDelivered
+            ? T3_CODE_DEVICE_TOOL_INSTRUCTIONS
+            : undefined,
+          input.hasComputerTools === true && input.computerInstructionsDelivered !== true
+            ? T3_CODE_COMPUTER_TOOL_INSTRUCTIONS
+            : undefined,
+        ]
+      : [orchestrationInstructions(input)]),
+    input.providerInstructionsDelivered === true ? undefined : input.providerInstructions,
+  ]
+    .flatMap((part) => (part === undefined ? [] : [part.trim()]))
+    .join("\n\n");
+}
+
+/** For providers whose instructions ride on the prompt, so a compacted conversation loses them. */
+export function t3OrchestrationPrompt(
+  input: T3OrchestrationDelivery & { readonly prompt: string },
+): string {
+  const instructions = t3PendingOrchestrationInstructions(input);
   return instructions.length === 0
     ? input.prompt
-    : prependT3OrchestrationInstructions(input.prompt, instructions.join("\n\n"));
+    : prependT3OrchestrationInstructions(input.prompt, instructions);
 }
 
 export function t3OrchestrationSystemPrompt(

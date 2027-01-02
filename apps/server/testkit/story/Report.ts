@@ -58,6 +58,8 @@ export const describeStep = (step: Step): string => {
       return `${step.threadId} focus=${String(step.expected)}`;
     case "FailWrites":
       return step.failing ? "event writes fail" : "event writes work again";
+    case "CloseSession":
+      return `${step.threadId} session closed by T3 Code`;
     case "ResumeQueuedRuns":
       return "resumeQueuedRuns";
     case "Advance":
@@ -66,6 +68,8 @@ export const describeStep = (step: Step): string => {
       return step.abortInFlightCalls ? `${step.trigger} (abort in-flight calls)` : step.trigger;
     case "UpdateSettings":
       return "updateSettings";
+    case "RestartWhileLocked":
+      return `restart with ${step.events.length} provider events waiting for the database`;
   }
 };
 

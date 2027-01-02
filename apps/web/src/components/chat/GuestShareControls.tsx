@@ -54,7 +54,7 @@ export function GuestShareIndicator({ threadRef }: { readonly threadRef: ScopedT
           setClosing(true);
           await closeGuestShare({
             environmentId: threadRef.environmentId,
-            input: { threadId: threadRef.threadId },
+            input: { threadId: threadRef.threadId, shareId: share.id },
           });
           setClosing(false);
         }}

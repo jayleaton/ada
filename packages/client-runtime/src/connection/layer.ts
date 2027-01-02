@@ -13,6 +13,7 @@ import * as RpcSession from "../rpc/session.ts";
 export type ConnectionLayerOptions = RpcSession.RpcSessionOptions &
   RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorizationOptions & {
     readonly routeOrder?: ConnectionDriver.RouteOrder;
+    readonly skipConnectedStatusChecks?: boolean;
   };
 
 export function layerWithOptions(options: ConnectionLayerOptions) {
@@ -47,7 +48,9 @@ export function layerWithOptions(options: ConnectionLayerOptions) {
     Layer.provideMerge(layerConnectionServices),
     Layer.provideMerge(
       RemoteEnvironmentAuthorization.layerWithOptions(
-        options.directWebSocketHeaders === true ? { directWebSocketHeaders: true } : {},
+        options.directWebSocketHeaders === undefined
+          ? {}
+          : { directWebSocketHeaders: options.directWebSocketHeaders },
       ),
     ),
   );

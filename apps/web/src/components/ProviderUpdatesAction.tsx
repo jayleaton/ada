@@ -11,7 +11,11 @@ import {
 import { useRef, useState } from "react";
 import { T, useMessages } from "gt-react";
 
-import { useEnvironmentProviders, useEnvironments } from "~/state/environments";
+import {
+  useEnvironmentProviders,
+  useEnvironments,
+  useUncheckedProviders,
+} from "~/state/environments";
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { serverEnvironment } from "~/state/server";
 import {
@@ -24,6 +28,7 @@ import { isHostedByThisApp } from "~/connection/desktopLocal";
 import {
   getProviderUpdateRunToastView,
   type ProviderUpdateRun,
+  uncheckedProvidersNote,
   updateProvidersOn,
 } from "@t3tools/client-runtime/provider-update-all";
 import { collectProviderUpdateTargets } from "./sidebar/updateEverything.logic";
@@ -111,6 +116,7 @@ export function useProviderUpdates() {
         stackedThreadToast({
           ...view,
           description: <span className="whitespace-pre-line">{view.description}</span>,
+          data: { copyText: view.description },
         }),
       );
     }
@@ -118,6 +124,27 @@ export function useProviderUpdates() {
   };
 
   return { machines, skipped, updateAll };
+}
+
+/** Names the machines whose provider versions could not be checked, or null. */
+export function useUncheckedProvidersNote() {
+  const m = useMessages();
+  const { environments } = useEnvironments();
+  const manageableIds = useEnvironmentsWithScope(environments, AuthProvidersManageScope);
+  const uncheckedByEnvironment = useUncheckedProviders();
+  return uncheckedProvidersNote(
+    environments.flatMap(({ environmentId, label, connection }) =>
+      connection.phase === "connected" && manageableIds.has(environmentId)
+        ? [{ label, names: uncheckedByEnvironment.get(environmentId) ?? "" }]
+        : [],
+    ),
+    m,
+  );
+}
+
+export function UncheckedProvidersNote() {
+  const note = useUncheckedProvidersNote();
+  return note === null ? null : <span className="wrap-anywhere">{note}</span>;
 }
 
 export function ProviderUpdatesAction() {

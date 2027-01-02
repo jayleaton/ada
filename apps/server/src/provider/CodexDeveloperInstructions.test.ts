@@ -54,7 +54,9 @@ describe("Codex orchestration context", () => {
       .join("\n");
 
     NodeAssert.ok(
-      orchestration.includes("Background agent: `delegate_task`, never a background `Agent`."),
+      orchestration.includes(
+        "Claude, for a background agent or if you have other work meanwhile: `delegate_task`, never `Agent`.",
+      ),
     );
     NodeAssert.ok(
       orchestration.includes(

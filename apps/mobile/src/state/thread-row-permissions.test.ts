@@ -51,6 +51,7 @@ describe("createThreadRowPermissionsAtom", () => {
     const moveB = Atom.make(false);
 
     const permissionsAtom = createThreadRowPermissionsAtom({
+      launchFreshAtom: Atom.make(true),
       environmentIdsAtom: environmentIds,
       configsAtom: configs,
       sessionStateAtom: (id) => (id === ENV_A ? sessionA : sessionB),
@@ -78,6 +79,7 @@ describe("createThreadRowPermissionsAtom", () => {
       triageOnly: false,
       canMoveThreads: true,
       canGroupThreads: false,
+      captainsEnabled: false,
     });
     expect(granted.get(ENV_B)).toBe(previousB);
 
@@ -89,7 +91,47 @@ describe("createThreadRowPermissionsAtom", () => {
       triageOnly: false,
       canMoveThreads: false,
       canGroupThreads: false,
+      captainsEnabled: false,
     });
     expect(deniedB.get(ENV_A)).toBe(granted.get(ENV_A));
+  });
+
+  it("asks for no session until the launch is fresh, then follows each of them", () => {
+    const registry = AtomRegistry.make();
+    const launchFreshAtom = Atom.make(false);
+    const reads = new Set<string>();
+    const reading = <A>(name: string, value: A) =>
+      Atom.family((id: EnvironmentId) =>
+        Atom.make(() => {
+          reads.add(`${name}:${id}`);
+          return value;
+        }),
+      );
+    const permissionsAtom = createThreadRowPermissionsAtom({
+      launchFreshAtom,
+      environmentIdsAtom: Atom.make([ENV_A, ENV_B]),
+      configsAtom: Atom.make(new Map([[ENV_A, serverConfig({})]])),
+      sessionStateAtom: reading(
+        "session",
+        AsyncResult.success(sessionState([AuthOrchestrationOperateScope])),
+      ),
+      moveThreadPermissionAtom: reading("move", true),
+    });
+    const unmount = registry.mount(permissionsAtom);
+
+    expect([...registry.get(permissionsAtom).values()]).toEqual([
+      DEFAULT_THREAD_ROW_PERMISSIONS,
+      DEFAULT_THREAD_ROW_PERMISSIONS,
+    ]);
+    expect(reads.size).toBe(0);
+
+    registry.set(launchFreshAtom, true);
+    expect(registry.get(permissionsAtom).get(ENV_A)).toMatchObject({
+      canOperateThread: true,
+      triageOnly: false,
+      canMoveThreads: true,
+    });
+    expect(reads.size).toBe(4);
+    unmount();
   });
 });

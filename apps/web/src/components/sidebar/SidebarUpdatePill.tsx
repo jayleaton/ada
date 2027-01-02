@@ -309,8 +309,10 @@ function UpdateControl({
   // The desktop updates this machine, whose policy the primary environment reports.
   const updatesDenial = managedUpdatesDenial(usePrimaryManagedPolicy(), messages);
   const [isActionPending, setIsActionPending] = useState(false);
-  const [check, setCheck] = useState<"button" | "dialog" | null>(null);
-  const isCheckingEverything = check === "button";
+  const [isCheckingEverything, setIsCheckingEverything] = useState(false);
+  // Reopening the dialog can start a check while an earlier one still runs.
+  const [runningDialogChecks, setRunningDialogChecks] = useState(0);
+  const [dialogCheckFailed, setDialogCheckFailed] = useState(false);
   const [isConfirmingEverything, setIsConfirmingEverything] = useState(false);
   const [checkAnimationKey, setCheckAnimationKey] = useState(0);
   const [releaseNotesPopoverHandle] = useState(() => PopoverCreateHandle());
@@ -347,7 +349,10 @@ function UpdateControl({
     isConfirmingEverything && action === "download",
   );
   const checkForUpdates = useCheckForUpdates();
-  const runsEverything = everything.hasUpdates && !isDownloading;
+  // With nothing else to update, the button still opens the dialog that says why a server is behind.
+  const showsRefusalOnly =
+    everything.hasRefusedServer && !everything.hasUpdates && action === "none";
+  const runsEverything = (everything.hasUpdates || showsRefusalOnly) && !isDownloading;
   // A local update alone still confirms through the dialog when it would leave servers behind.
   const confirmsEverything =
     runsEverything ||
@@ -373,7 +378,9 @@ function UpdateControl({
   const idleTooltip =
     !showUpdateDetails && !isChecking ? getDesktopUpdateIdleTooltip(state, updatesDenial) : null;
   const tooltip = runsEverything
-    ? everything.summary
+    ? showsRefusalOnly
+      ? gt`Update available`
+      : everything.summary
     : showUpdateDetails
       ? state
         ? getDesktopUpdateButtonTooltip(state, messages)
@@ -415,8 +422,10 @@ function UpdateControl({
       setIsConfirmingEverything(true);
       // A newer build of this app, and machines that cached an older latest version, add their rows
       // while the dialog is open.
-      setCheck("dialog");
-      void checkForUpdates({ errorsOnly: true }).finally(() => setCheck(null));
+      setRunningDialogChecks((count) => count + 1);
+      void checkForUpdates({ errorsOnly: true })
+        .then((items) => setDialogCheckFailed(items.some((item) => item.result.status === "error")))
+        .finally(() => setRunningDialogChecks((count) => count - 1));
       return;
     }
 
@@ -439,8 +448,8 @@ function UpdateControl({
       setIsCheckAnimationLatched(true);
       setCheckAnimationKey((key) => key + 1);
     }
-    setCheck("button");
-    void checkForUpdates().finally(() => setCheck(null));
+    setIsCheckingEverything(true);
+    void checkForUpdates().finally(() => setIsCheckingEverything(false));
   };
 
   const runEverything = async () => {
@@ -505,18 +514,22 @@ function UpdateControl({
       serversOnly={localUpdateVersion === null}
       providerCount={everything.providerCount}
       rows={everything.rows}
-      notes={
-        manualVersion
+      notes={[
+        ...(manualVersion
           ? [gt`Update Ada to ${{ version: manualVersion }} manually on this machine.`]
-          : []
-      }
+          : []),
+        ...(everything.uncheckedProvidersNote === null ? [] : [everything.uncheckedProvidersNote]),
+      ]}
       releaseNotes={
         localUpdateVersion !== null && state && state.releaseNotes.length > 0 ? (
           <SidebarUpdateReleaseNotes embedded shell={window.desktopBridge} state={state} />
         ) : null
       }
       restarts={everything.restarts}
-      checking={check === "dialog"}
+      checking={runningDialogChecks > 0}
+      checkFailed={
+        state?.status === "error" || dialogCheckFailed || everything.uncheckedProvidersNote !== null
+      }
       onConfirm={() => void runEverything()}
     />
   );

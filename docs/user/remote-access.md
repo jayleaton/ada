@@ -4,8 +4,8 @@ Connect a phone, browser, or another desktop app to Ada running on a different
 machine. That machine must stay running and reachable while you work.
 
 In **Settings → Environments**, open a machine’s **More actions** menu to rename it or
-choose its icon (including desktop, laptop, and server). Names and icons are saved on
-that machine and shown on connected devices. **Reset name** restores the original name.
+choose its icon (including desktop, laptop, and server), or run `ada environment name "Big Box"`. Names and icons are saved on
+that machine and shown on connected devices. **Reset name** restores the original name. On Windows and Linux with a system tray, **Settings → Labs → Keep running in tray** lets you close the last window while keeping the host running.
 
 Other devices reach the machine directly: over your local network, over
 Tailscale, or through SSH from the desktop app.
@@ -32,7 +32,7 @@ guest links went with it.
 
 ## Pair over a LAN or private network
 
-Use direct pairing when the other device can reach the host's network address.
+Use direct pairing when the other device can reach the host's network address. Only use plain HTTP on a trusted network, and allow Ada through Windows Firewall if prompted.
 
 On a desktop host, open **Settings → Environments**, enable **Network access**,
 then create a pairing link using an address the other device can reach. Changing
@@ -149,7 +149,11 @@ Mobile keeps its manual environment selection.
 ### Tailscale HTTPS
 
 Join both devices to the same tailnet. In the desktop app, enable **Tailscale
-HTTPS** in **Settings → Environments**. Turn it off there to remove that route.
+HTTPS** in **Settings → Environments** (in WSL-only mode, sign in to Tailscale on
+Windows and keep WSL localhost forwarding enabled). It stays with the tailnet you
+turned it on for: on another one it pauses, and comes back when you switch back. To
+use it on another tailnet instead, turn it off and on there. Turn it off there to
+remove that route.
 
 Your tailnet needs MagicDNS and HTTPS certificates enabled; see
 [Tailscale's HTTPS setup](https://tailscale.com/docs/how-to/set-up-https-certificates).
@@ -211,7 +215,7 @@ credentials, and agent work stay on the remote machine.
 The remote host must be Linux or an Apple Silicon Mac with `curl` or `wget`,
 `tar`, `sha256sum` or `shasum`, and [provider setup](./install.md#providers).
 The first launch downloads Ada's server to `~/.t3/runtime` on the host, so
-it takes longer than later ones.
+it takes longer than later ones. Without internet, preinstall the exact `ada` version requested on the host's `PATH` or use a previously cached matching release.
 Provider CLIs must be on the `PATH` of a non-interactive login shell there;
 check with:
 
@@ -349,8 +353,7 @@ command to run on the host:
 sudo ada browser setup
 ```
 
-The server shows the exact line for how you started it, and keeps your `PATH`
-when you started it with `npx` and Node is installed only for your user. Where `ada` is not on your `PATH`, such as with only the
+The server shows the exact line for how you started it. Where `ada` is not on your `PATH`, such as with only the
 desktop app installed, it names the full path of the app's own `ada` instead. It allows Chrome's sandbox with an AppArmor profile and installs
 any missing libraries and system fonts with apt; pages that load without text
 can mean the host has no fonts. It is safe to run again, and each run reloads
@@ -377,7 +380,7 @@ environment of an already running Ada server.
 
 ## Connect an outside agent
 
-Claude Code, Codex, ChatGPT and other agents Ada did not start can drive
+Claude Code, Codex, and other agents Ada did not start can drive
 threads on an environment through its MCP server. See
 [outside agents](./outside-agents.md) for setup.
 
@@ -386,7 +389,9 @@ threads on an environment through its MCP server. See
 Link two machines, such as your laptop and a VPS, and agents on one can work on
 the other: launch, message, wait on and stop its threads, answer their
 questions, and manage their queues. Linked agents cannot change the other
-machine's projects, settings or scheduled tasks.
+machine's projects, settings or scheduled tasks. Prefer HTTPS or Tailscale; for a
+private LAN IP over plain HTTP, put the exact IP in `NO_PROXY` to keep credentials
+out of proxies. An encrypted link won't fall back to plain HTTP.
 
 Open **Settings → Environments → Machines** on web, desktop and mobile. Your
 machines are one network: each reaches every other, and every app opens all of
@@ -577,7 +582,7 @@ points there, and the thread opens read-only, streamed through the machine you
 are connected to over its link. It follows the thread live. On web and desktop
 it opens as a tab in the right panel, beside the thread you are in, or in the
 main view with ⌘/Ctrl-click, like
-[subagents and side chats](thread-sidebar.md#open-a-thread-beside-the-one-you-are-in).
+[subagents and side chats](thread-sidebar.md#side-chats).
 On mobile it opens in the inspector on layouts that have one, where Maximize
 fills the screen, and as its own screen elsewhere. It shows the same timeline as
 any other thread on web and desktop, and a shorter read-only list on mobile.
@@ -603,9 +608,9 @@ any other thread on web and desktop, and a shorter read-only list on mobile.
 
 ### Continue a thread on another machine
 
-A thread can move to a linked machine with its conversation and its code: commits you have not pushed, uncommitted edits and new files. Choose **Continue on another machine** from the thread's menu or the command palette (the thread's long-press menu on mobile), then pick the machine. The thread has to be idle.
+Update both machines. Finish or stop subagents. On an idle thread choose **Continue on another machine** from the menu (long-press on mobile), select the destination and confirm. Choose **Add project and move** to clone a missing project.
 
-You can also tell the agent to move it, for example "I need to wrap up, move this to my VPS". The agent can only ask: a card in the thread lets you pick the machine and confirm, or decline. Once you accept, the agent finishes its reply, then the thread moves and picks up where it said it would. Sending a message before then cancels the move.
+The original becomes read-only. Recent messages travel with the thread. Recreate scheduled tasks on the destination.
 
 If you choose a machine this app is connected to and it still needs a link, you can set up that link from the move card. If the project is missing, choose **Add project and move** to clone it on the destination as part of the move.
 
@@ -621,7 +626,7 @@ Update Ada on both machines before moving a thread with Git LFS files or subagen
 
 Git LFS files arrive as pointers. To download their contents, the other machine needs Git LFS installed and a trusted LFS endpoint. If the agent cannot verify the endpoint, it will ask you to confirm it before downloading.
 
-Let subagents finish or stop them before moving. Their threads stay on the original machine. The conversation brings their tasks and last reports, with shorter summaries for older tasks when space is limited.
+Let subagents finish or stop them before moving. Their threads stay on the original machine. If one resumes after a usage limit, its result goes to the moved thread; when that machine is off, Ada keeps trying for about a week and then says so in the copy left behind. The conversation brings their tasks and last reports, with shorter summaries for older tasks when space is limited.
 
 If a subagent’s separate checkout has only pushed commits that the thread’s branch lacks, the report gives the remote commit. Unpushed work travels as a branch named `t3code/moved/…`. Its last commit includes any uncommitted changes. If the staged version differed, the preceding commit preserves it. These branches travel with the thread on later moves. The report lists work left behind, for example when a checkout contains unpushed LFS files or the bundle would exceed 50 MB.
 

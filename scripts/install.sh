@@ -22,6 +22,8 @@ set -eu
 repo="jayleaton/ada"
 base_url="${T3CODE_RELEASE_BASE_URL:-https://github.com/${repo}/releases/download}"
 t3_home="${T3CODE_HOME:-$HOME/.t3}"
+# A quoted value or a service file leaves `~` for us to expand, as the server does.
+case "$t3_home" in "~" | "~/"*) t3_home="$HOME${t3_home#"~"}" ;; esac
 case "$t3_home" in
   /*) ;;
   *)
@@ -192,17 +194,23 @@ if [ -z "$version" ]; then
     nightly | preview) tag_pattern="v\([0-9][^\"]*-${channel}\.[0-9]*\.[0-9]*\)" ;;
     *) fail "T3CODE_CHANNEL must be stable, nightly, or preview" ;;
   esac
+  # GitHub can return an entire release page on one line. Match fields in API order.
+  first_release_version() {
+    LC_ALL=C tr '{},' '\n\n\n' < "$tmp_index" |
+      LC_ALL=C sed -n "s/^[[:space:]]*\"tag_name\"[[:space:]]*:[[:space:]]*\"${tag_pattern}\"[[:space:]]*$/\1/p" |
+      head -n 1
+  }
   tmp_index="$(mktemp)"
   if [ "$channel" = stable ]; then
     # release.yml marks only plain stable releases latest. This is a github.com
     # page, so it is not cut off by a page of newer nightlies or the API quota.
     fetch "https://github.com/${repo}/releases/latest" "$tmp_index" application/json
-    version="$(sed -n "s/.*\"tag_name\": *\"${tag_pattern}\".*/\1/p" "$tmp_index" | head -n 1)"
+    version="$(first_release_version)"
   else
     page=1
     while [ -z "$version" ] && [ "$page" -le 10 ]; do
       fetch "https://api.github.com/repos/${repo}/releases?per_page=100&page=${page}" "$tmp_index"
-      version="$(sed -n "s/.*\"tag_name\": *\"${tag_pattern}\".*/\1/p" "$tmp_index" | head -n 1)"
+      version="$(first_release_version)"
       grep -q '"tag_name"' "$tmp_index" || break
       page=$((page + 1))
     done
@@ -222,6 +230,45 @@ case "$version" in
     fi
     ;;
 esac
+
+# True when version $1 (X.Y.Z or X.Y.Z-<track>.<date>.<seq>) is newer than $2. macOS sort may lack -V.
+newer_version() (
+  rel_a="$(printf '%s\n' "$1" | sed -n 's/^\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)\(-.*\)\{0,1\}$/\1/p')"
+  rel_b="$(printf '%s\n' "$2" | sed -n 's/^\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)\(-.*\)\{0,1\}$/\1/p')"
+  [ -n "$rel_a" ] && [ -n "$rel_b" ] || exit 1
+  pre_a="${1#"$rel_a"}"
+  pre_b="${2#"$rel_b"}"
+  IFS=.
+  set -- $rel_a $rel_b
+  [ "$1" -eq "$4" ] || { [ "$1" -gt "$4" ]; exit; }
+  [ "$2" -eq "$5" ] || { [ "$2" -gt "$5" ]; exit; }
+  [ "$3" -eq "$6" ] || { [ "$3" -gt "$6" ]; exit; }
+  # Plain X.Y.Z is newer than its own prereleases.
+  if [ -z "$pre_a" ]; then [ -n "$pre_b" ]; exit; fi
+  if [ -z "$pre_b" ]; then exit 1; fi
+  num_a="$(printf '%s\n' "$pre_a" | sed -n 's/^-[a-z][a-z]*\.\([0-9]\{1,\}\)\.\([0-9]\{1,\}\)$/\1.\2/p')"
+  num_b="$(printf '%s\n' "$pre_b" | sed -n 's/^-[a-z][a-z]*\.\([0-9]\{1,\}\)\.\([0-9]\{1,\}\)$/\1.\2/p')"
+  [ -n "$num_a" ] && [ -n "$num_b" ] || exit 1
+  set -- $num_a $num_b
+  [ "$1" -eq "$3" ] || { [ "$1" -gt "$3" ]; exit; }
+  [ "$2" -gt "$4" ]
+)
+# An older t3 cannot open a database the desktop app's newer build has migrated, so the default
+# run keeps the app's t3 command. A chosen version or channel still replaces it.
+if [ -z "${T3CODE_VERSION:-}${T3CODE_CHANNEL:-}" ] &&
+  [ "$(readlink "${bin_dir}/t3" 2>/dev/null || true)" = "${t3_home}/bin/t3" ]; then
+  # Under `curl | sh` stdin is this script, so the launcher must not read it.
+  desktop_version="$(NO_COLOR=1 "${bin_dir}/t3" --version </dev/null 2>/dev/null | sed -En 's/^(ada|t3) v([0-9].*)$/\2/p')"
+  if [ -n "$desktop_version" ] && newer_version "$desktop_version" "$version"; then
+    if "$interactive"; then printf '\r\033[2K' >&2; fi
+    printf '  Kept the ada command from your desktop app: it runs %s, newer than %s.\n  To replace it anyway, set T3CODE_CHANNEL=%s and run this again.\n\n' "$desktop_version" "$version" "$channel" >&2
+    case ":${PATH}:" in
+      *":${bin_dir}:"* | *":${bin_dir}/:"*) ;;
+      *) printf '  %s is not on your PATH yet. Add it in the desktop app under Settings > About > t3 command.\n\n' "$bin_dir" ;;
+    esac
+    exit 0
+  fi
+fi
 
 stem="t3-${version}-${platform}-${arch}"
 archive="${stem}.tar.gz"

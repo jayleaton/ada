@@ -1,5 +1,9 @@
 import { scheduledTaskArchiveLabel } from "@t3tools/client-runtime/scheduled-task-archive";
-import { scheduledTaskDeletesAt, type ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import {
+  scheduledTaskDeletesAt,
+  scheduledTaskEffectiveIntervalMs,
+  type ScheduledTask,
+} from "@t3tools/contracts/scheduledTask";
 import { mSource, msg, plural, part } from "gt-react-native";
 
 import type { MessageResolver } from "../../i18n/messages";
@@ -84,9 +88,10 @@ const INTERVAL_UNITS = [
 ] as const;
 
 export function formatScheduledTaskInterval(
-  everyMs: number,
+  storedMs: number,
   resolve: MessageResolver = mSource,
 ): string {
+  const everyMs = scheduledTaskEffectiveIntervalMs(storedMs);
   let remaining = everyMs;
   const parts: string[] = [];
   for (const [size, every, amount] of INTERVAL_UNITS) {

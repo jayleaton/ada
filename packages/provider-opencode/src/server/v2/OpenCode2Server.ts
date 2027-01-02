@@ -8,6 +8,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Option from "effect/Option";
+import type * as Path from "effect/Path";
 import * as P from "effect/Predicate";
 import * as PubSub from "effect/PubSub";
 import * as Redacted from "effect/Redacted";
@@ -61,6 +62,10 @@ const generatePassword = Effect.gen(function* () {
 });
 
 const decodeInlineConfig = Schema.decodeOption(fromLenientJson(Schema.Unknown));
+
+export const configDirectory = (path: Path.Path, env: NodeJS.ProcessEnv, home: string) =>
+  env.OPENCODE_CONFIG_DIR ??
+  path.join(env.XDG_CONFIG_HOME ?? path.join(env.HOME ?? home, ".config"), "opencode");
 
 /** OPENCODE_PASSWORD overrides OPENCODE_SERVER_PASSWORD; drop the inherited 1.x variable. */
 const serverEnvironment = (

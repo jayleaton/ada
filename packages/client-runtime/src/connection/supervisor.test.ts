@@ -150,9 +150,7 @@ const connectedRouteId = (supervisor: EnvironmentSupervisor.EnvironmentSuperviso
 // After a mobile resume the second connect is the replacement. Failing it
 // leaves the probe and the socket check to decide.
 const failingReplacement = (attempt: number, target: ConnectionTarget) =>
-  attempt === 2
-    ? Effect.fail(transient("Replacement failed."))
-    : Effect.succeed(preparedFor(target));
+  attempt === 2 ? Effect.fail(blocked("Replacement failed.")) : Effect.succeed(preparedFor(target));
 
 function transient(message = "Connection failed.") {
   return new ConnectionTransientError({
@@ -297,6 +295,7 @@ const makeHarness = Effect.fn("TestConnectionHarness.make")(function* (options?:
             Stream.map((config) => ({ version: 1 as const, type: "snapshot" as const, config })),
           ),
         ready: options?.ready?.(attempt) ?? Effect.void,
+        socketOpened: Effect.void,
         probe: options?.probe?.(attempt) ?? Effect.void,
         inboundFrames: options?.inboundFrames ?? Effect.succeed(0),
         awaitingReply: options?.awaitingReply?.(attempt) ?? Effect.succeed(false),
@@ -1617,7 +1616,7 @@ describe("EnvironmentSupervisor", () => {
     Effect.gen(function* () {
       const frames = yield* Ref.make(0);
       const harness = yield* makeHarness({
-        prepare: (_attempt, target) => Effect.succeed(preparedFor(target)),
+        prepare: failingReplacement,
         initialConfig: () => Effect.succeed(PROBE_CAPABLE_CONFIG),
         probe: (attempt) => (attempt === 1 ? Effect.never : Effect.void),
         inboundFrames: Ref.get(frames),
@@ -1628,9 +1627,9 @@ describe("EnvironmentSupervisor", () => {
       }).pipe(Effect.provide(harness.dependencies));
 
       yield* awaitState(supervisor.state, (state) => state.phase === "connected");
-      yield* harness.wake("network-changed");
+      yield* harness.wake("application-active-probe");
       yield* TestClock.adjust("550 millis");
-      // The resume arms a replacement for 700 ms, and the frame arrives first.
+      // The second resume arms a replacement for 700 ms, and the frame arrives first.
       yield* harness.wake("application-active-probe");
       yield* Ref.update(frames, (count) => count + 1);
       yield* TestClock.adjust("450 millis");
@@ -1784,7 +1783,10 @@ describe("EnvironmentSupervisor", () => {
     Effect.gen(function* () {
       const frames = yield* Ref.make(0);
       const harness = yield* makeHarness({
-        prepare: failingReplacement,
+        prepare: (attempt, target) =>
+          attempt === 2 || attempt === 3
+            ? Effect.fail(blocked("Replacement failed."))
+            : Effect.succeed(preparedFor(target)),
         initialConfig: () => Effect.succeed(PROBE_CAPABLE_CONFIG),
         probe: (attempt) => (attempt === 1 ? Effect.never : Effect.void),
         inboundFrames: Ref.get(frames),
@@ -1879,7 +1881,7 @@ describe("EnvironmentSupervisor", () => {
 
   it.effect("checks the host when a network change arrives during a foreground probe", () =>
     Effect.gen(function* () {
-      const harness = yield* makeSilentSocketHarness();
+      const harness = yield* makeSilentSocketHarness({ replacement: "fails" });
       const supervisor = yield* EnvironmentSupervisor.make(LAN_ENTRY, {
         initiallyDesired: true,
       }).pipe(Effect.provide(harness.dependencies));
@@ -2481,7 +2483,7 @@ describe("EnvironmentSupervisor routes", () => {
         yield* Deferred.await(checkingLan);
         yield* TestClock.adjust("2500 millis");
         yield* awaitState(supervisor.state, (state) => state.phase === "backoff");
-        expect(attempted).toEqual([REMOTE_TARGET.connectionId]);
+        expect(attempted).toEqual([REMOTE_TARGET.connectionId, REMOTE_TARGET.connectionId]);
       }).pipe(Effect.provide(TestClock.layer())),
   );
 
@@ -2933,7 +2935,7 @@ describe("EnvironmentSupervisor routes", () => {
       }),
   );
 
-  it.effect("keeps checking a LAN route every minute when it answers but cannot be prepared", () =>
+  it.effect("backs off a LAN route when it answers but cannot be prepared", () =>
     Effect.gen(function* () {
       const lanPreflights = yield* Ref.make(0);
       const harness = yield* makeHarness({
@@ -2955,7 +2957,7 @@ describe("EnvironmentSupervisor routes", () => {
       for (let minute = 0; minute < 10; minute += 1) {
         yield* TestClock.adjust("60 seconds");
       }
-      expect(yield* Ref.get(lanPreflights)).toBe(10);
+      expect(yield* Ref.get(lanPreflights)).toBe(3);
     }),
   );
 
@@ -3766,6 +3768,7 @@ describe("EnvironmentSupervisor background fibers", () => {
                     initialConfig: Effect.never,
                     subscribeServerConfig: () => Stream.never,
                     ready: Effect.void,
+                    socketOpened: Effect.void,
                     probe: Deferred.succeed(probed, undefined).pipe(Effect.andThen(Effect.never)),
                     inboundFrames: Effect.succeed(0),
                     awaitingReply: Effect.succeed(false),
@@ -3804,4 +3807,86 @@ describe("EnvironmentSupervisor background fibers", () => {
       expect(connectionRouteId(active.target)).toBe(connectionRouteId(REMOTE_TARGET));
     });
   });
+
+  it.effect("checks the old host before a replacement only while the network is the same", () =>
+    Effect.gen(function* () {
+      const wakeups = yield* Queue.unbounded<ConnectionWakeups.ConnectionWakeup>();
+      const dialed = yield* Queue.unbounded<number>();
+      const probed = yield* Queue.unbounded<void>();
+      let dials = 0;
+      let hostChecks = 0;
+      const dependencies = Layer.mergeAll(
+        Layer.succeed(
+          Connectivity.Connectivity,
+          Connectivity.Connectivity.of({ status: Effect.succeed("online"), changes: Stream.never }),
+        ),
+        Layer.succeed(
+          ConnectionWakeups.ConnectionWakeups,
+          ConnectionWakeups.ConnectionWakeups.of({ changes: Stream.fromQueue(wakeups) }),
+        ),
+        Layer.succeed(
+          ConnectionDriver.ConnectionDriver,
+          ConnectionDriver.ConnectionDriver.of({
+            connect: () =>
+              Queue.offer(dialed, ++dials).pipe(
+                Effect.as({
+                  prepared: {
+                    environmentId: TARGET.environmentId,
+                    label: "Host",
+                    httpBaseUrl: "https://host.example.test",
+                    socketUrl: "wss://host.example.test/ws",
+                    httpAuthorization: null,
+                    target: REMOTE_TARGET,
+                  },
+                  session: {
+                    client: {} as WsRpcProtocolClient,
+                    // Keeps the silent socket check, which also asks the host, out of this test.
+                    initialConfig: Effect.never,
+                    subscribeServerConfig: () => Stream.never,
+                    ready: Effect.void,
+                    probe: Queue.offer(probed, undefined).pipe(Effect.andThen(Effect.never)),
+                    socketOpened: Effect.void,
+                    inboundFrames: Effect.succeed(0),
+                    awaitingReply: Effect.succeed(false),
+                    closed: Effect.never,
+                  },
+                  refusedRouteIds: [],
+                }),
+              ),
+            preflight: () => Effect.succeed("silent"),
+            checkHost: () =>
+              Effect.suspend(() => {
+                hostChecks += 1;
+                return Effect.never;
+              }),
+          }),
+        ),
+      );
+      const supervisor = yield* EnvironmentSupervisor.make(REMOTE_ENTRY, {
+        initiallyDesired: true,
+      }).pipe(Effect.provide(dependencies));
+      const connected = (generation: number) =>
+        SubscriptionRef.changes(supervisor.state).pipe(
+          Stream.filter((state) => state.phase === "connected" && state.generation === generation),
+          Stream.runHead,
+        );
+      yield* connected(1);
+      expect(yield* Queue.take(dialed)).toBe(1);
+
+      // The clock stands still: the replacement needs neither a timer nor the old host.
+      yield* Queue.offer(wakeups, "network-changed");
+      expect(yield* Queue.take(dialed)).toBe(2);
+      expect(hostChecks).toBe(0);
+      yield* connected(2);
+
+      yield* Queue.clear(probed);
+      yield* Queue.offer(wakeups, "application-active-probe");
+      yield* Queue.take(probed);
+      // The live socket gets 150 ms to answer, and its host then a second.
+      yield* TestClock.adjust("150 millis");
+      yield* TestClock.adjust("1 second");
+      expect(yield* Queue.take(dialed)).toBe(3);
+      expect(hostChecks).toBe(3);
+    }),
+  );
 });

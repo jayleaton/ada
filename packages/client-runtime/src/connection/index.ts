@@ -1,3 +1,4 @@
+export { setBackgroundUse } from "./backgroundUse.ts";
 export * from "./catalog.ts";
 export * from "./diagnosis.ts";
 export * as Connectivity from "./connectivity.ts";
@@ -6,6 +7,7 @@ export { type ConnectionDriverProgress, type EnvironmentConnectionLease } from "
 export * from "./errors.ts";
 export * from "./pullRequestRoutingPermissions.ts";
 export * from "./networkMembers.ts";
+export { HeaderAddressStore } from "./headerAddressStore.ts";
 export * from "./hostFreeze.ts";
 export * as Connection from "./layer.ts";
 export * from "./model.ts";

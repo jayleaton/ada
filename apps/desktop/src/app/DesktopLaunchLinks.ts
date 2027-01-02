@@ -24,6 +24,7 @@ import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as DesktopUserData from "./DesktopUserData.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import * as DesktopPreReadyPlatform from "./DesktopPreReadyPlatform.ts";
 import * as DesktopState from "./DesktopState.ts";
 import * as DesktopWebLinks from "./DesktopWebLinks.ts";
 
@@ -77,6 +78,7 @@ export const make = Effect.gen(function* () {
   const shell = yield* ElectronShell.ElectronShell;
   const dialog = yield* ElectronDialog.ElectronDialog;
   const path = yield* Path.Path;
+  const preReady = yield* DesktopPreReadyPlatform.DesktopPreReadyElectronOptions;
 
   // The single-instance lock is keyed by userData, so set it before taking the lock.
   const userDataPath = yield* DesktopUserData.resolveUserDataPath(environment);
@@ -90,6 +92,7 @@ export const make = Effect.gen(function* () {
   const app = baseName;
   // Interrupt before runtime construction because quit is asynchronous.
   if (!(yield* electronApp.requestSingleInstanceLock({ stageLabel, execPath }))) {
+    yield* preReady.completeForwardedLaunch;
     const holder = DesktopUserData.otherProfileOwner({
       recorded: yield* DesktopUserData.readProfileOwner(userDataPath),
       app,
@@ -113,6 +116,10 @@ export const make = Effect.gen(function* () {
     return yield* Effect.interrupt;
   }
   yield* DesktopUserData.recordProfileOwner({ userDataPath, app, pid: process.pid });
+  yield* (
+    preReady.configureAfterSingleInstanceLock ??
+    DesktopPreReadyPlatform.configureAfterSingleInstanceLock()
+  );
   // Chromium opens these caches at the first event-loop turn, before ready.
   yield* DesktopUserData.clearStaleGpuCaches({
     userDataPath,

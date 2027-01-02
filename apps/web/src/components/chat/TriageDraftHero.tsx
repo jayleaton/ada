@@ -1,4 +1,4 @@
-import { T } from "gt-react";
+import { T, useGT } from "gt-react";
 import { TRIAGE_CLI_GUIDANCE } from "~/hooks/useStartTriage";
 
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -11,7 +11,9 @@ import { APP_NAME } from "@t3tools/shared/branding";
 export function TriageDraftHero(props: {
   readonly machineLabel: string | null;
   readonly serverVersion: string | null;
+  readonly connected: boolean;
 }) {
+  const gt = useGT();
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
       <h1 className="w-full text-center font-normal text-2xl text-foreground tracking-tight sm:text-3xl">
@@ -25,7 +27,11 @@ export function TriageDraftHero(props: {
         >
           {props.machineLabel ?? <T>This machine</T>}
           {props.serverVersion === null ? null : (
-            <span className="ml-1.5 font-normal text-muted-foreground">v{props.serverVersion}</span>
+            <span className="ml-1.5 font-normal text-muted-foreground">
+              {props.connected
+                ? `v${props.serverVersion}`
+                : gt`Last known host version ${{ version: props.serverVersion }}`}
+            </span>
           )}
         </SharedTooltipTrigger>
         <span aria-hidden className="text-muted-foreground">
